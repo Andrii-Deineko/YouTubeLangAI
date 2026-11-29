@@ -12,11 +12,12 @@ const PROVIDER_ID = 'google' as const;
 interface GtxParseResult {
   translation: string;
   alternatives: string[];
+  sourceSynonyms: string[];
   partOfSpeech?: string;
   detectedLang?: string;
 }
 
-function parseGtxJson(raw: unknown): GtxParseResult {
+function parseGtxJson(raw: unknown, queryWord = ''): GtxParseResult {
   if (!Array.isArray(raw) || !Array.isArray(raw[0])) {
     throw new Error('Invalid GTX response');
   }
@@ -28,7 +29,20 @@ function parseGtxJson(raw: unknown): GtxParseResult {
     throw new Error('Invalid GTX translation');
   }
 
+  const lowerQuery = queryWord.trim().toLowerCase();
   const alternatives: string[] = [];
+  const sourceSynonyms: string[] = [];
+  const seenSourceSyns = new Set<string>();
+  const addSourceSyn = (value: unknown): void => {
+    if (typeof value !== 'string') return;
+    const clean = value.trim();
+    if (!clean || !isValidTranslationText(clean)) return;
+    const key = clean.toLowerCase();
+    if (key === lowerQuery || seenSourceSyns.has(key)) return;
+    seenSourceSyns.add(key);
+    sourceSynonyms.push(clean);
+  };
+
   let partOfSpeech: string | undefined;
   if (Array.isArray(raw[1])) {
     for (const entry of raw[1]) {
@@ -46,12 +60,34 @@ function parseGtxJson(raw: unknown): GtxParseResult {
           alternatives.push(candidate.trim());
         }
       }
+      // Reverse dictionary entries in entry[2]: [targetWord, [sourceSynonym1, sourceSynonym2, ...], ...]
+      const reverseEntries = Array.isArray(entry[2]) ? entry[2] : [];
+      for (const rev of reverseEntries) {
+        if (!Array.isArray(rev) || !Array.isArray(rev[1])) continue;
+        for (const backWord of rev[1]) {
+          addSourceSyn(backWord);
+        }
+      }
+    }
+  }
+
+  // Synonym blocks from `&dt=ss` live in raw[11]: [[pos, [[[syn1, syn2, ...], ...], ...]], ...]
+  if (Array.isArray(raw[11])) {
+    for (const posGroup of raw[11]) {
+      if (!Array.isArray(posGroup) || !Array.isArray(posGroup[1])) continue;
+      for (const cluster of posGroup[1]) {
+        if (!Array.isArray(cluster) || !Array.isArray(cluster[0])) continue;
+        for (const syn of cluster[0]) {
+          addSourceSyn(syn);
+        }
+      }
     }
   }
 
   return {
     translation,
     alternatives: alternatives.slice(0, 6),
+    sourceSynonyms: sourceSynonyms.slice(0, 8),
     partOfSpeech,
     detectedLang: typeof raw[2] === 'string' ? raw[2] : undefined
   };
@@ -67,7 +103,7 @@ async function fetchGtx(
   if (await isProviderPaused(PROVIDER_ID)) {
     throw new Error('GTX cooldown');
   }
-  const dt = includeDict ? '&dt=t&dt=bd&dt=rm' : '&dt=t';
+  const dt = includeDict ? '&dt=t&dt=bd&dt=rm&dt=ss' : '&dt=t';
   const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}${dt}&q=${encodeURIComponent(query)}`;
   const res = await fetch(url, { signal });
   if (res.status === 429 || res.status === 403) {
@@ -82,7 +118,7 @@ async function fetchGtx(
     await setProviderCooldown(PROVIDER_ID, COOLDOWN_MS);
     throw new Error('GTX challenge');
   }
-  return parseGtxJson(JSON.parse(body));
+  return parseGtxJson(JSON.parse(body), query);
 }
 
 export const googleGtxProvider: TranslationProviderPlugin = {
@@ -108,6 +144,7 @@ export const googleGtxProvider: TranslationProviderPlugin = {
       word: clean,
       translation: parsed.translation,
       alternatives: parsed.alternatives,
+      ...(parsed.sourceSynonyms.length > 0 ? { sourceSynonyms: parsed.sourceSynonyms } : {}),
       detectedLang: parsed.detectedLang ?? 'auto',
       partOfSpeech: parsed.partOfSpeech,
       fromCache: false

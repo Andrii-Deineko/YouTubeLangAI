@@ -9,12 +9,17 @@ import { isAbortError } from './shared';
 
 const PROVIDER_ID = 'googleDict' as const;
 
-async function fetchGoogleDict(
+interface GoogleDictItem {
+  translation: string | null;
+  detectedLang?: string;
+}
+
+async function fetchGoogleDictDetailed(
   texts: string[],
   sl: string,
   tl: string,
   signal?: AbortSignal
-): Promise<Array<string | null>> {
+): Promise<GoogleDictItem[]> {
   if (await isProviderPaused(PROVIDER_ID)) {
     throw new Error('Google Dict cooldown');
   }
@@ -43,14 +48,30 @@ async function fetchGoogleDict(
 
   return texts.map((_, index) => {
     const item = raw[index];
-    const translated =
-      Array.isArray(item) && typeof item[0] === 'string'
-        ? item[0].trim()
-        : typeof item === 'string'
-          ? item.trim()
-          : '';
-    return isValidTranslationText(translated) ? translated : null;
+    if (Array.isArray(item)) {
+      const translated = typeof item[0] === 'string' ? item[0].trim() : '';
+      const detected =
+        typeof item[1] === 'string' && item[1].trim() ? item[1].trim() : undefined;
+      return {
+        translation: isValidTranslationText(translated) ? translated : null,
+        detectedLang: detected
+      };
+    }
+    const translated = typeof item === 'string' ? item.trim() : '';
+    return {
+      translation: isValidTranslationText(translated) ? translated : null
+    };
   });
+}
+
+async function fetchGoogleDict(
+  texts: string[],
+  sl: string,
+  tl: string,
+  signal?: AbortSignal
+): Promise<Array<string | null>> {
+  const items = await fetchGoogleDictDetailed(texts, sl, tl, signal);
+  return items.map((item) => item.translation);
 }
 
 export const googleDictProvider: TranslationProviderPlugin = {
@@ -71,13 +92,13 @@ export const googleDictProvider: TranslationProviderPlugin = {
     if (!clean) return null;
     const sl = sourceLang && sourceLang !== 'unknown' ? sourceLang : 'auto';
     const tl = targetLang || 'ru';
-    const [translation] = await fetchGoogleDict([clean], sl, tl, options?.signal);
-    if (!translation) return null;
+    const [first] = await fetchGoogleDictDetailed([clean], sl, tl, options?.signal);
+    if (!first?.translation) return null;
     return {
       word: clean,
-      translation,
+      translation: first.translation,
       alternatives: [],
-      detectedLang: sl === 'auto' ? 'auto' : sl,
+      detectedLang: first.detectedLang ?? (sl === 'auto' ? 'auto' : sl),
       fromCache: false
     };
   },

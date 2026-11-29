@@ -2,7 +2,9 @@ import {
   DEFAULT_BLACKLISTED_DOMAINS,
   DEFAULT_KEYBINDINGS,
   DEFAULT_SETTINGS,
+  getMasteryLevel,
   type ActiveListeningMode,
+  type CardEncounter,
   type ControlsScale,
   type FontFamily,
   type FontWeight,
@@ -12,16 +14,27 @@ import {
   type SubtitleBoxSize,
   type SubtitlePosition,
   type SubtitleTrackMode,
+  type SubtitleVocabIndexEntry,
   type TextOutline,
   type ThemeId,
   type TranslationProvider,
   type UserSettings,
   type VocabularyCard
 } from '@langai/contracts';
+import { normalizeLanguageCode } from '@langai/subtitle-kit';
 import {
+  createEncounterId,
+  mergeUniqueStrings,
+  normalizeLemmaKey,
+  resolveCardSourceLang
+} from './cardFactory';
+import {
+  deleteCardMedia,
   deleteVocabularyCardFromDB,
   getAllVocabularyCardsFromDB,
-  getVocabularyCardsByMediaIdFromDB,
+  getVocabularyCardByLangLemmaFromDB,
+  getVocabularyCardFromDB,
+  getVocabularyCardsByLangFromDB,
   putVocabularyCardInDB,
   saveCardMedia
 } from './db';
@@ -305,6 +318,29 @@ export function mergeSettings(raw: unknown): UserSettings {
         ? 'ru'
         : DEFAULT_SETTINGS.secondaryLang;
 
+  const rawLearningLangs = Array.isArray(obj.learningLangs)
+    ? obj.learningLangs
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .map((code) => normalizeLanguageCode(code))
+        .filter((code) => code !== 'auto')
+    : [];
+  const learningLangs =
+    rawLearningLangs.length > 0
+      ? Array.from(new Set(rawLearningLangs))
+      : [...DEFAULT_SETTINGS.learningLangs];
+
+  const activeTrainerLang =
+    typeof obj.activeTrainerLang === 'string' && obj.activeTrainerLang.trim()
+      ? obj.activeTrainerLang.trim() === 'mix'
+        ? 'mix'
+        : normalizeLanguageCode(obj.activeTrainerLang)
+      : DEFAULT_SETTINGS.activeTrainerLang;
+
+  const highlightSavedWords =
+    typeof obj.highlightSavedWords === 'boolean'
+      ? obj.highlightSavedWords
+      : DEFAULT_SETTINGS.highlightSavedWords;
+
   const reversePair =
     typeof obj.reversePair === 'boolean' ? obj.reversePair : DEFAULT_SETTINGS.reversePair;
 
@@ -476,6 +512,9 @@ export function mergeSettings(raw: unknown): UserSettings {
     nativeLang,
     sourceLang,
     secondaryLang,
+    learningLangs,
+    activeTrainerLang,
+    highlightSavedWords,
     reversePair,
     subtitleTrackMode,
     activeListeningMode,
@@ -554,13 +593,48 @@ function normalizeLegacyVocabularyCard(raw: unknown): VocabularyCard | null {
       ? obj.screenshotBase64
       : null;
 
+  const lemma = typeof obj.lemma === 'string' && obj.lemma.trim() ? obj.lemma.trim() : obj.word;
+  const normalizedLemma =
+    typeof obj.normalizedLemma === 'string' && obj.normalizedLemma.trim()
+      ? obj.normalizedLemma.trim().toLowerCase()
+      : normalizeLemmaKey(lemma || obj.word);
+  const contextSentence = typeof obj.contextSentence === 'string' ? obj.contextSentence : '';
+  const translation = typeof obj.translation === 'string' ? obj.translation : '';
+  const aiExplanation = (obj.aiExplanation as VocabularyCard['aiExplanation']) ?? null;
+  const resolvedSourceLang = resolveCardSourceLang(
+    typeof obj.sourceLang === 'string' ? obj.sourceLang : 'auto',
+    `${contextSentence} ${obj.word}`.trim()
+  );
+
   return {
     id: obj.id,
     word: obj.word,
-    lemma: typeof obj.lemma === 'string' ? obj.lemma : obj.word,
-    translation: typeof obj.translation === 'string' ? obj.translation : '',
-    aiExplanation: (obj.aiExplanation as VocabularyCard['aiExplanation']) ?? null,
-    contextSentence: typeof obj.contextSentence === 'string' ? obj.contextSentence : '',
+    lemma,
+    normalizedLemma,
+    surfaceForms: mergeUniqueStrings(
+      Array.isArray(obj.surfaceForms) ? (obj.surfaceForms as string[]) : undefined,
+      [obj.word, lemma]
+    ),
+    synonyms: mergeUniqueStrings(
+      Array.isArray(obj.synonyms) ? (obj.synonyms as string[]) : undefined,
+      aiExplanation?.synonyms
+    ),
+    acceptedTranslations: mergeUniqueStrings(
+      Array.isArray(obj.acceptedTranslations) ? (obj.acceptedTranslations as string[]) : undefined,
+      [translation, aiExplanation?.contextualTranslation ?? '']
+    ),
+    ...(typeof obj.partOfSpeech === 'string' && obj.partOfSpeech.trim()
+      ? { partOfSpeech: obj.partOfSpeech.trim() }
+      : aiExplanation?.partOfSpeech
+        ? { partOfSpeech: aiExplanation.partOfSpeech }
+        : {}),
+    ...(obj.originDirection === 'from-foreign' || obj.originDirection === 'from-native'
+      ? { originDirection: obj.originDirection }
+      : {}),
+    ...(Array.isArray(obj.encounters) ? { encounters: obj.encounters as CardEncounter[] } : {}),
+    translation,
+    aiExplanation,
+    contextSentence,
     contextTranslation:
       typeof obj.contextTranslation === 'string' ? obj.contextTranslation : '',
     videoId: typeof obj.videoId === 'string' ? obj.videoId : '',
@@ -570,7 +644,7 @@ function normalizeLegacyVocabularyCard(raw: unknown): VocabularyCard | null {
       ? { mediaBlobKey: obj.mediaBlobKey }
       : {}),
     ...(screenshotBase64 ? { screenshotBase64 } : {}),
-    sourceLang: typeof obj.sourceLang === 'string' ? obj.sourceLang : 'auto',
+    sourceLang: resolvedSourceLang,
     nativeLang: typeof obj.nativeLang === 'string' ? obj.nativeLang : 'en',
     createdAt:
       typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString(),
@@ -699,8 +773,8 @@ export async function getSettings(): Promise<UserSettings> {
 }
 
 export async function saveSettings(partial: Partial<UserSettings>): Promise<UserSettings> {
+  await migrateLegacyStorageIfNeeded();
   return withStorageLock(STORAGE_LOCK_NAME, async () => {
-    await migrateLegacyStorageIfNeeded();
     const current = isChromeStorageAvailable()
       ? mergeSettings((await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY])
       : mergeSettings(undefined);
@@ -800,52 +874,273 @@ export async function getVocabulary(): Promise<VocabularyCard[]> {
   }
 }
 
-export async function saveVocabularyCard(card: VocabularyCard): Promise<VocabularyCard[]> {
+const MAX_ENCOUNTERS = 10;
+
+function ensureCardV3Fields(card: VocabularyCard): VocabularyCard {
+  const cleanWord = card.word.trim();
+  const cleanLemma = (card.lemma || card.aiExplanation?.lemma || cleanWord).trim() || cleanWord;
+  const normalizedLemma =
+    card.normalizedLemma?.trim().toLowerCase() || normalizeLemmaKey(cleanLemma || cleanWord);
+  const resolvedSourceLang = resolveCardSourceLang(
+    card.sourceLang,
+    `${card.contextSentence || ''} ${cleanWord}`.trim()
+  );
+  const resolvedNativeLang = normalizeLanguageCode(card.nativeLang || 'uk');
+
+  const surfaceForms = mergeUniqueStrings(card.surfaceForms, [cleanWord, cleanLemma]);
+  const synonyms = mergeUniqueStrings(card.synonyms, card.aiExplanation?.synonyms).filter(
+    (syn) =>
+      normalizeLemmaKey(syn) !== normalizedLemma &&
+      syn.toLowerCase() !== cleanWord.toLowerCase()
+  );
+  const acceptedTranslations = mergeUniqueStrings(card.acceptedTranslations, [
+    card.translation,
+    card.aiExplanation?.contextualTranslation ?? ''
+  ]);
+  const partOfSpeech = card.partOfSpeech?.trim() || card.aiExplanation?.partOfSpeech?.trim();
+
+  return {
+    ...card,
+    word: cleanWord,
+    lemma: cleanLemma,
+    normalizedLemma,
+    surfaceForms,
+    synonyms,
+    acceptedTranslations,
+    ...(partOfSpeech ? { partOfSpeech } : {}),
+    sourceLang: resolvedSourceLang,
+    nativeLang: resolvedNativeLang === 'auto' ? 'en' : resolvedNativeLang,
+    timestampSec: Math.max(0, Math.floor(card.timestampSec || 0))
+  };
+}
+
+function buildEncounterFromCard(card: VocabularyCard, mediaBlobKey?: string): CardEncounter {
+  return {
+    id: createEncounterId(),
+    surfaceWord: card.word,
+    contextSentence: card.contextSentence,
+    contextTranslation: card.contextTranslation,
+    videoId: card.videoId,
+    videoTitle: card.videoTitle,
+    timestampSec: Math.max(0, Math.floor(card.timestampSec || 0)),
+    source: card.source,
+    ...(card.sourceLabel ? { sourceLabel: card.sourceLabel } : {}),
+    ...(card.sourceUrl ? { sourceUrl: card.sourceUrl } : {}),
+    ...(mediaBlobKey ? { mediaBlobKey } : {}),
+    createdAt: new Date().toISOString()
+  };
+}
+
+export async function saveVocabularyCardAndGetCard(
+  rawCard: VocabularyCard
+): Promise<{ card: VocabularyCard; cards: VocabularyCard[] }> {
+  await migrateLegacyStorageIfNeeded();
   return withStorageLock(STORAGE_LOCK_NAME, async () => {
-    await migrateLegacyStorageIfNeeded();
 
-    let existingId = card.id;
-    let existingMediaBlobKey = card.mediaBlobKey;
+    const incoming = ensureCardV3Fields(rawCard);
 
+    let existing: VocabularyCard | null = null;
     try {
-      const sameVideoCards = await getVocabularyCardsByMediaIdFromDB(card.videoId);
-      const duplicate = sameVideoCards.find(
-        (c) =>
-          c.id === card.id ||
-          (c.word.toLowerCase() === card.word.toLowerCase() &&
-            Math.abs(c.timestampSec - card.timestampSec) < 2)
+      existing = await getVocabularyCardByLangLemmaFromDB(
+        incoming.sourceLang,
+        incoming.normalizedLemma
       );
-      if (duplicate) {
-        existingId = duplicate.id;
-        existingMediaBlobKey = existingMediaBlobKey ?? duplicate.mediaBlobKey;
+      if (!existing && incoming.id) {
+        existing = await getVocabularyCardFromDB(incoming.id);
       }
     } catch {
-      // ignore index lookup failure
+      existing = null;
     }
 
-    const toStore: VocabularyCard = {
-      ...card,
-      id: existingId
-    };
+    const isSameEncounter = (a: CardEncounter, bVideoId: string, bTs: number): boolean =>
+      a.videoId === bVideoId && Math.abs(a.timestampSec - bTs) < 3;
 
-    if (toStore.screenshotBase64 && toStore.screenshotBase64.startsWith('data:image/')) {
-      const mediaKey = existingMediaBlobKey || `media:${toStore.id}`;
+    let savedMediaKey: string | undefined = incoming.mediaBlobKey;
+    if (incoming.screenshotBase64 && incoming.screenshotBase64.startsWith('data:image/')) {
+      const targetId = existing ? existing.id : incoming.id;
+      const encounterSuffix = existing
+        ? `${Date.now().toString(36)}`
+        : '';
+      const mediaKey = existing
+        ? `media:${targetId}:${encounterSuffix}`
+        : incoming.mediaBlobKey || `media:${targetId}`;
       try {
-        await saveCardMedia(mediaKey, toStore.screenshotBase64);
-        toStore.mediaBlobKey = mediaKey;
-        toStore.screenshotBase64 = null;
+        await saveCardMedia(mediaKey, incoming.screenshotBase64);
+        savedMediaKey = mediaKey;
       } catch {
         // Keep inline screenshot if media store fails
       }
-    } else if (existingMediaBlobKey) {
-      toStore.mediaBlobKey = existingMediaBlobKey;
+    }
+
+    let toStore: VocabularyCard;
+    const orphanedMediaKeys: string[] = [];
+
+    if (existing) {
+      const normExisting = ensureCardV3Fields(existing);
+      const existingEncounters: CardEncounter[] = Array.isArray(normExisting.encounters) &&
+        normExisting.encounters.length > 0
+        ? [...normExisting.encounters]
+        : [
+            {
+              id: createEncounterId(),
+              surfaceWord: normExisting.word,
+              contextSentence: normExisting.contextSentence,
+              contextTranslation: normExisting.contextTranslation,
+              videoId: normExisting.videoId,
+              videoTitle: normExisting.videoTitle,
+              timestampSec: normExisting.timestampSec,
+              source: normExisting.source,
+              ...(normExisting.sourceLabel ? { sourceLabel: normExisting.sourceLabel } : {}),
+              ...(normExisting.sourceUrl ? { sourceUrl: normExisting.sourceUrl } : {}),
+              ...(normExisting.mediaBlobKey ? { mediaBlobKey: normExisting.mediaBlobKey } : {}),
+              createdAt: normExisting.createdAt
+            }
+          ];
+
+      const newEnc = buildEncounterFromCard(incoming, savedMediaKey);
+      const matchIdx = existingEncounters.findIndex((enc) =>
+        isSameEncounter(enc, newEnc.videoId, newEnc.timestampSec)
+      );
+
+      if (matchIdx >= 0) {
+        const prevEnc = existingEncounters[matchIdx];
+        if (prevEnc.mediaBlobKey && savedMediaKey && prevEnc.mediaBlobKey !== savedMediaKey) {
+          orphanedMediaKeys.push(prevEnc.mediaBlobKey);
+        }
+        existingEncounters[matchIdx] = {
+          ...prevEnc,
+          ...newEnc,
+          id: prevEnc.id,
+          mediaBlobKey: savedMediaKey ?? prevEnc.mediaBlobKey
+        };
+      } else {
+        existingEncounters.push(newEnc);
+      }
+
+      // Cap at MAX_ENCOUNTERS (keep newest) and collect evicted media keys
+      while (existingEncounters.length > MAX_ENCOUNTERS) {
+        const evicted = existingEncounters.shift();
+        if (evicted?.mediaBlobKey) {
+          orphanedMediaKeys.push(evicted.mediaBlobKey);
+        }
+      }
+
+      const nextMediaBlobKey = savedMediaKey ?? normExisting.mediaBlobKey;
+      const mergedSynonyms = mergeUniqueStrings(
+        normExisting.synonyms,
+        incoming.synonyms,
+        incoming.aiExplanation?.synonyms
+      ).filter(
+        (syn) =>
+          normalizeLemmaKey(syn) !== normExisting.normalizedLemma &&
+          syn.toLowerCase() !== incoming.word.toLowerCase()
+      );
+
+      toStore = {
+        ...normExisting,
+        word: incoming.word || normExisting.word,
+        lemma: incoming.lemma || normExisting.lemma,
+        normalizedLemma: normExisting.normalizedLemma,
+        surfaceForms: mergeUniqueStrings(normExisting.surfaceForms, incoming.surfaceForms, [
+          incoming.word,
+          incoming.lemma
+        ]),
+        synonyms: mergedSynonyms,
+        acceptedTranslations: mergeUniqueStrings(
+          normExisting.acceptedTranslations,
+          incoming.acceptedTranslations,
+          [incoming.translation, incoming.aiExplanation?.contextualTranslation ?? '']
+        ),
+        partOfSpeech: incoming.partOfSpeech ?? normExisting.partOfSpeech,
+        originDirection: incoming.originDirection ?? normExisting.originDirection,
+        encounters: existingEncounters,
+        translation: incoming.translation || normExisting.translation,
+        aiExplanation: incoming.aiExplanation ?? normExisting.aiExplanation,
+        contextSentence: incoming.contextSentence || normExisting.contextSentence,
+        contextTranslation: incoming.contextTranslation || normExisting.contextTranslation,
+        videoId: incoming.videoId || normExisting.videoId,
+        videoTitle: incoming.videoTitle || normExisting.videoTitle,
+        timestampSec: incoming.timestampSec,
+        source: incoming.source || normExisting.source,
+        sourceLabel: incoming.sourceLabel ?? normExisting.sourceLabel,
+        sourceUrl: incoming.sourceUrl ?? normExisting.sourceUrl,
+        sourceTitle: incoming.sourceTitle ?? incoming.videoTitle ?? normExisting.sourceTitle,
+        ...(nextMediaBlobKey ? { mediaBlobKey: nextMediaBlobKey } : {}),
+        screenshotBase64: savedMediaKey ? null : (incoming.screenshotBase64 ?? null),
+        // Preserve FSRS scheduling state!
+        fsrsState: normExisting.fsrsState
+      };
+    } else {
+      const initialEncounters =
+        Array.isArray(incoming.encounters) && incoming.encounters.length > 0
+          ? incoming.encounters.slice(-MAX_ENCOUNTERS).map((enc, idx, arr) =>
+              idx === arr.length - 1 && savedMediaKey
+                ? { ...enc, mediaBlobKey: savedMediaKey }
+                : enc
+            )
+          : [buildEncounterFromCard(incoming, savedMediaKey)];
+
+      toStore = {
+        ...incoming,
+        encounters: initialEncounters,
+        ...(savedMediaKey ? { mediaBlobKey: savedMediaKey } : {}),
+        screenshotBase64: savedMediaKey ? null : (incoming.screenshotBase64 ?? null)
+      };
     }
 
     await putVocabularyCardInDB(toStore);
+
+    // Clean up evicted/replaced media blobs that are no longer referenced
+    if (orphanedMediaKeys.length > 0) {
+      const stillReferenced = new Set<string>();
+      if (toStore.mediaBlobKey) stillReferenced.add(toStore.mediaBlobKey);
+      for (const enc of toStore.encounters ?? []) {
+        if (enc.mediaBlobKey) stillReferenced.add(enc.mediaBlobKey);
+      }
+      for (const key of orphanedMediaKeys) {
+        if (!stillReferenced.has(key)) {
+          await deleteCardMedia(key).catch(() => undefined);
+        }
+      }
+    }
+
     const updated = await getAllVocabularyCardsFromDB();
     await notifyVocabularyChanged(updated);
-    return updated;
+    return { card: toStore, cards: updated };
   });
+}
+
+export async function saveVocabularyCard(card: VocabularyCard): Promise<VocabularyCard[]> {
+  const { cards } = await saveVocabularyCardAndGetCard(card);
+  return cards;
+}
+
+/**
+ * Returns a compact subtitle-highlighting index for a single ISO language,
+ * omitting heavy fields (AI explanations, encounters, screenshots).
+ */
+export async function getSubtitleVocabIndex(lang: string): Promise<SubtitleVocabIndexEntry[]> {
+  const normLang = normalizeLanguageCode(lang);
+  if (!normLang || normLang === 'auto') return [];
+  try {
+    await migrateLegacyStorageIfNeeded();
+    const cards = await getVocabularyCardsByLangFromDB(normLang);
+    return cards.map((card) => ({
+      cardId: card.id,
+      word: card.word,
+      lemma: card.lemma || card.word,
+      normalizedLemma: card.normalizedLemma || normalizeLemmaKey(card.lemma || card.word),
+      surfaceForms:
+        Array.isArray(card.surfaceForms) && card.surfaceForms.length > 0
+          ? card.surfaceForms
+          : mergeUniqueStrings([card.word, card.lemma]),
+      translation: card.aiExplanation?.contextualTranslation || card.translation,
+      sourceLang: card.sourceLang,
+      masteryLevel: getMasteryLevel(card.fsrsState)
+    }));
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -853,7 +1148,7 @@ export async function saveVocabularyCard(card: VocabularyCard): Promise<Vocabula
  * without rewriting the entire vocabulary collection.
  */
 export async function updateVocabularyCard(card: VocabularyCard): Promise<VocabularyCard[]> {
-  const toStore: VocabularyCard = { ...card };
+  const toStore: VocabularyCard = ensureCardV3Fields(card);
   if (toStore.screenshotBase64 && toStore.screenshotBase64.startsWith('data:image/')) {
     const mediaKey = toStore.mediaBlobKey || `media:${toStore.id}`;
     try {

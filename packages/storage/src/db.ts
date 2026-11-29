@@ -5,6 +5,11 @@ import {
   type QuickTranslationResult,
   type VocabularyCard
 } from '@langai/contracts';
+import {
+  mergeUniqueStrings,
+  normalizeLemmaKey,
+  resolveCardSourceLang
+} from './cardFactory';
 
 export interface CardMediaEntry {
   key: string;
@@ -38,6 +43,8 @@ interface LangAIDBSchema extends DBSchema {
       due: string;
       source: string;
       mediaId: string;
+      sourceLang: string;
+      langLemma: [string, string];
     };
   };
   card_media: {
@@ -68,7 +75,7 @@ interface LangAIDBSchema extends DBSchema {
 }
 
 export const DB_NAME = 'yt-lang-ai-cache';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const TRANSLATION_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 export const TRANSLATION_CACHE_MAX_ENTRIES = 500;
@@ -86,12 +93,14 @@ type CacheStoreName = 'subtitles' | 'translations' | 'ai_explanations';
 export function getDB(): Promise<IDBPDatabase<LangAIDBSchema>> {
   if (!dbPromise) {
     dbPromise = openDB<LangAIDBSchema>(DB_NAME, DB_VERSION, {
-      upgrade(db, _oldVersion, _newVersion, tx) {
+      async upgrade(db, oldVersion, _newVersion, tx) {
         if (!db.objectStoreNames.contains('vocabulary_cards')) {
           const vocabStore = db.createObjectStore('vocabulary_cards', { keyPath: 'id' });
           vocabStore.createIndex('due', 'fsrsState.due');
           vocabStore.createIndex('source', 'source');
           vocabStore.createIndex('mediaId', 'videoId');
+          vocabStore.createIndex('sourceLang', 'sourceLang');
+          vocabStore.createIndex('langLemma', ['sourceLang', 'normalizedLemma']);
         } else {
           const vocabStore = tx.objectStore('vocabulary_cards');
           if (!vocabStore.indexNames.contains('due')) {
@@ -102,6 +111,45 @@ export function getDB(): Promise<IDBPDatabase<LangAIDBSchema>> {
           }
           if (!vocabStore.indexNames.contains('mediaId')) {
             vocabStore.createIndex('mediaId', 'videoId');
+          }
+          if (!vocabStore.indexNames.contains('sourceLang')) {
+            vocabStore.createIndex('sourceLang', 'sourceLang');
+          }
+          if (!vocabStore.indexNames.contains('langLemma')) {
+            vocabStore.createIndex('langLemma', ['sourceLang', 'normalizedLemma']);
+          }
+
+          if (oldVersion > 0 && oldVersion < 3) {
+            let cursor = await vocabStore.openCursor();
+            while (cursor) {
+              const card = cursor.value;
+              const lemma = (card.lemma || card.word || '').trim();
+              const normalizedLemma =
+                card.normalizedLemma?.trim().toLowerCase() ||
+                normalizeLemmaKey(lemma || card.word);
+              const surfaceForms = mergeUniqueStrings(card.surfaceForms, [card.word, lemma]);
+              const synonyms = mergeUniqueStrings(card.synonyms, card.aiExplanation?.synonyms);
+              const acceptedTranslations = mergeUniqueStrings(card.acceptedTranslations, [
+                card.translation,
+                card.aiExplanation?.contextualTranslation ?? ''
+              ]);
+              const sourceLang = resolveCardSourceLang(
+                card.sourceLang,
+                `${card.contextSentence || ''} ${card.word || ''}`.trim()
+              );
+
+              const upgraded: VocabularyCard = {
+                ...card,
+                lemma: lemma || card.word,
+                normalizedLemma,
+                surfaceForms,
+                synonyms,
+                acceptedTranslations,
+                sourceLang
+              };
+              await cursor.update(upgraded);
+              cursor = await cursor.continue();
+            }
           }
         }
 
@@ -214,6 +262,24 @@ export async function getVocabularyCardsByMediaIdFromDB(
   return db.getAllFromIndex('vocabulary_cards', 'mediaId', videoId);
 }
 
+export async function getVocabularyCardsByLangFromDB(
+  sourceLang: string
+): Promise<VocabularyCard[]> {
+  const db = await getDB();
+  return db.getAllFromIndex('vocabulary_cards', 'sourceLang', sourceLang);
+}
+
+export async function getVocabularyCardByLangLemmaFromDB(
+  sourceLang: string,
+  normalizedLemma: string
+): Promise<VocabularyCard | null> {
+  const db = await getDB();
+  return (
+    (await db.getFromIndex('vocabulary_cards', 'langLemma', [sourceLang, normalizedLemma])) ??
+    null
+  );
+}
+
 export async function getDueVocabularyCardsFromDB(
   now: Date = new Date()
 ): Promise<VocabularyCard[]> {
@@ -237,8 +303,17 @@ export async function deleteVocabularyCardFromDB(cardId: string): Promise<void> 
   const mediaStore = tx.objectStore('card_media');
   const existing = await vocabStore.get(cardId);
   await vocabStore.delete(cardId);
+  const mediaKeys = new Set<string>();
   if (existing?.mediaBlobKey) {
-    await mediaStore.delete(existing.mediaBlobKey);
+    mediaKeys.add(existing.mediaBlobKey);
+  }
+  for (const enc of existing?.encounters ?? []) {
+    if (enc.mediaBlobKey) {
+      mediaKeys.add(enc.mediaBlobKey);
+    }
+  }
+  for (const key of mediaKeys) {
+    await mediaStore.delete(key);
   }
   await tx.done;
 }

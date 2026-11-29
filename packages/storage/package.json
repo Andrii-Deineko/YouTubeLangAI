@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@langai/contracts": "workspace:*",
+    "@langai/subtitle-kit": "workspace:*",
     "idb": "^8.0.0",
     "ts-fsrs": "^5.0.0"
   }

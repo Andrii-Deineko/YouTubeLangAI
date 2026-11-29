@@ -1,8 +1,26 @@
-import type { AIExplanation, FSRSState, VocabularyCard } from '@langai/contracts';
+import type {
+  AIExplanation,
+  CardEncounter,
+  CardOriginDirection,
+  FSRSState,
+  VocabularyCard
+} from '@langai/contracts';
+import {
+  detectLanguageFromCues,
+  normalizeLanguageCode,
+  normalizeWord
+} from '@langai/subtitle-kit';
 
 export interface CreateCardInput {
   word: string;
   lemma?: string;
+  normalizedLemma?: string;
+  surfaceForms?: string[];
+  synonyms?: string[];
+  acceptedTranslations?: string[];
+  partOfSpeech?: string;
+  originDirection?: CardOriginDirection;
+  encounters?: CardEncounter[];
   translation: string;
   aiExplanation?: AIExplanation | null;
   contextSentence: string;
@@ -18,6 +36,73 @@ export interface CreateCardInput {
   sourceLabel?: string;
   sourceUrl?: string;
   sourceTitle?: string;
+}
+
+export function normalizeLemmaKey(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[’`´]/g, "'")
+    .replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+  if (cleaned.includes(' ')) {
+    return cleaned
+      .split(' ')
+      .map((part) => normalizeWord(part) || part)
+      .filter(Boolean)
+      .join(' ');
+  }
+  return normalizeWord(cleaned) || cleaned;
+}
+
+export function mergeUniqueStrings(
+  ...lists: Array<readonly string[] | undefined | null>
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const list of lists) {
+    if (!list) continue;
+    for (const item of list) {
+      if (typeof item !== 'string') continue;
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(trimmed);
+    }
+  }
+  return result;
+}
+
+/**
+ * Resolves a concrete ISO language code for a card's `sourceLang`.
+ * Never returns `'auto'`, `'unknown'`, `'und'`, or empty string.
+ */
+export function resolveCardSourceLang(
+  rawLang: string | undefined | null,
+  textSample?: string,
+  fallbackLang = 'en'
+): string {
+  const normalized = normalizeLanguageCode(rawLang);
+  if (normalized && normalized !== 'auto' && normalized !== 'unknown' && normalized !== 'und') {
+    return normalized;
+  }
+
+  const sample = (textSample ?? '').trim();
+  if (sample) {
+    const detected = detectLanguageFromCues(
+      [{ id: 'sample', startTime: 0, endTime: 1, text: sample, tokens: [] }],
+      fallbackLang
+    );
+    const normDetected = normalizeLanguageCode(detected);
+    if (normDetected && normDetected !== 'auto') {
+      return normDetected;
+    }
+  }
+
+  const normFallback = normalizeLanguageCode(fallbackLang);
+  return normFallback && normFallback !== 'auto' ? normFallback : 'en';
 }
 
 export function createInitialFsrsState(now: Date = new Date()): FSRSState {
@@ -55,11 +140,21 @@ function formatDefaultSourceLabel(source: string): string {
   }
 }
 
+export function createEncounterId(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `enc-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
 export function createVocabularyCard(
   input: CreateCardInput,
   now: Date = new Date()
 ): VocabularyCard {
   const cleanWord = input.word.trim();
+  const cleanLemma = (input.lemma ?? input.aiExplanation?.lemma ?? cleanWord).trim() || cleanWord;
+  const normalizedLemma =
+    input.normalizedLemma?.trim().toLowerCase() || normalizeLemmaKey(cleanLemma || cleanWord);
+
   const id =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
@@ -71,22 +166,64 @@ export function createVocabularyCard(
   const mediaBlobKey =
     input.mediaBlobKey?.trim() || (screenshotBase64 ? `media:${id}` : undefined);
 
+  const resolvedSourceLang = resolveCardSourceLang(
+    input.sourceLang,
+    `${input.contextSentence} ${cleanWord}`.trim()
+  );
+  const resolvedNativeLang = normalizeLanguageCode(input.nativeLang || 'uk');
+
+  const surfaceForms = mergeUniqueStrings(input.surfaceForms, [cleanWord, cleanLemma]);
+  const synonyms = mergeUniqueStrings(input.synonyms, input.aiExplanation?.synonyms).filter(
+    (syn) => normalizeLemmaKey(syn) !== normalizedLemma && syn.toLowerCase() !== cleanWord.toLowerCase()
+  );
+  const cleanTranslation = input.translation.trim();
+  const acceptedTranslations = mergeUniqueStrings(
+    input.acceptedTranslations,
+    [cleanTranslation, input.aiExplanation?.contextualTranslation ?? '']
+  );
+
+  const partOfSpeech = input.partOfSpeech?.trim() || input.aiExplanation?.partOfSpeech?.trim();
+  const timestampSec = Math.max(0, Math.floor(input.timestampSec));
+  const createdAt = now.toISOString();
+
+  const initialEncounter: CardEncounter = {
+    id: createEncounterId(),
+    surfaceWord: cleanWord,
+    contextSentence: input.contextSentence.trim(),
+    contextTranslation: input.contextTranslation.trim(),
+    videoId: input.videoId,
+    videoTitle: input.videoTitle,
+    timestampSec,
+    source,
+    sourceLabel,
+    ...(input.sourceUrl?.trim() ? { sourceUrl: input.sourceUrl.trim() } : {}),
+    ...(mediaBlobKey ? { mediaBlobKey } : {}),
+    createdAt
+  };
+
   return {
     id,
     word: cleanWord,
-    lemma: (input.lemma ?? input.aiExplanation?.lemma ?? cleanWord).trim(),
-    translation: input.translation.trim(),
+    lemma: cleanLemma,
+    normalizedLemma,
+    surfaceForms,
+    synonyms,
+    acceptedTranslations,
+    ...(partOfSpeech ? { partOfSpeech } : {}),
+    ...(input.originDirection ? { originDirection: input.originDirection } : {}),
+    encounters: input.encounters ?? [initialEncounter],
+    translation: cleanTranslation,
     aiExplanation: input.aiExplanation ?? null,
     contextSentence: input.contextSentence.trim(),
     contextTranslation: input.contextTranslation.trim(),
     videoId: input.videoId,
     videoTitle: input.videoTitle,
-    timestampSec: Math.max(0, Math.floor(input.timestampSec)),
+    timestampSec,
     ...(mediaBlobKey ? { mediaBlobKey } : {}),
     screenshotBase64,
-    sourceLang: input.sourceLang,
-    nativeLang: input.nativeLang,
-    createdAt: now.toISOString(),
+    sourceLang: resolvedSourceLang,
+    nativeLang: resolvedNativeLang === 'auto' ? 'en' : resolvedNativeLang,
+    createdAt,
     fsrsState: createInitialFsrsState(now),
     source,
     sourceLabel,

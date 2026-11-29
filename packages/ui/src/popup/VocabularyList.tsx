@@ -17,6 +17,7 @@ import type {
   VocabularyCard
 } from '@langai/contracts';
 import { State, getCardStateLabel } from '@langai/storage';
+import { formatShortLangCode } from '@langai/subtitle-kit';
 import { getUiStrings } from '../i18n/translations';
 import {
   buildTelegramShareUrl,
@@ -27,6 +28,10 @@ import {
 import { ensureHostPermissionForUrl } from '../utils/permissions';
 import { CardThumbnail } from './CardThumbnail';
 import { MarqueeText } from './MarqueeText';
+import {
+  buildDynamicLanguageOptions,
+  filterCardsByLanguage
+} from './trainer/languageFilter';
 
 type VocabFilter = 'all' | 'due' | 'new' | 'learning' | 'review';
 
@@ -69,6 +74,7 @@ export function VocabularyList({
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<VocabFilter>('all');
+  const [langFilter, setLangFilter] = useState<string>('mix');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [ankiLoading, setAnkiLoading] = useState(false);
   const [exportStatus, setExportStatus] = useState<{
@@ -77,9 +83,24 @@ export function VocabularyList({
   } | null>(null);
   const [copiedTelegram, setCopiedTelegram] = useState(false);
 
+  const langOptions = useMemo(
+    () =>
+      buildDynamicLanguageOptions(
+        cards,
+        settings.learningLangs?.length ? settings.learningLangs : ['en', 'sv'],
+        t.langFilterAll
+      ),
+    [cards, settings.learningLangs, t.langFilterAll]
+  );
+
+  const langFilteredCards = useMemo(
+    () => filterCardsByLanguage(cards, langFilter),
+    [cards, langFilter]
+  );
+
   const sourceTabs = useMemo(() => {
     const map = new Map<string, string>();
-    for (const card of cards) {
+    for (const card of langFilteredCards) {
       const id = card.source || 'other';
       if (!map.has(id)) {
         map.set(id, card.sourceLabel || id);
@@ -89,13 +110,13 @@ export function VocabularyList({
       { id: 'all', label: t.allSources },
       ...Array.from(map.entries()).map(([id, label]) => ({ id, label }))
     ];
-  }, [cards, t.allSources]);
+  }, [langFilteredCards, t.allSources]);
 
   const filteredCards = useMemo(() => {
     const nowMs = Date.now();
     const q = query.trim().toLowerCase();
 
-    return cards.filter((card) => {
+    return langFilteredCards.filter((card) => {
       if (sourceFilter !== 'all' && (card.source || 'other') !== sourceFilter) {
         return false;
       }
@@ -127,7 +148,7 @@ export function VocabularyList({
         (card.sourceTitle?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [cards, filter, sourceFilter, query]);
+  }, [langFilteredCards, filter, sourceFilter, query]);
 
   const handleAnkiExport = async (): Promise<void> => {
     if (filteredCards.length === 0 || ankiLoading) return;
@@ -204,22 +225,40 @@ export function VocabularyList({
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
       {/* Search & Filters */}
       <div className="shrink-0 space-y-2">
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-          />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t.searchPlaceholder}
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+            />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              style={{
+                backgroundColor: 'var(--ytai-surface)',
+                borderColor: 'var(--ytai-border)'
+              }}
+              className="ytai-input w-full rounded-xl border py-2 pl-9 pr-3 text-xs"
+            />
+          </div>
+          <select
+            value={langFilter}
+            onChange={(e) => setLangFilter(e.target.value)}
             style={{
               backgroundColor: 'var(--ytai-surface)',
-              borderColor: 'var(--ytai-border)'
+              borderColor: 'var(--ytai-border)',
+              color: 'var(--ytai-text-primary)'
             }}
-            className="ytai-input w-full rounded-xl border py-2 pl-9 pr-3 text-xs"
-          />
+            className="shrink-0 max-w-[9.5rem] rounded-xl border px-2 py-2 text-xs font-medium focus:outline-none cursor-pointer"
+          >
+            {langOptions.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.label} ({opt.totalCount})
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Dynamic Platform Source Tabs */}
@@ -412,6 +451,16 @@ export function VocabularyList({
                           style={{ color: 'var(--ytai-text-primary)' }}
                         >
                           {card.word}
+                        </span>
+                        <span
+                          className="inline-flex shrink-0 items-center rounded border px-1 py-0.5 font-mono text-[9px] font-bold uppercase"
+                          style={{
+                            backgroundColor: 'var(--ytai-control-bg)',
+                            borderColor: 'var(--ytai-border)',
+                            color: 'var(--ytai-text-primary)'
+                          }}
+                        >
+                          {formatShortLangCode(card.sourceLang)}
                         </span>
                         <span
                           className="inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider"

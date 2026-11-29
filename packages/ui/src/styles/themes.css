@@ -18,6 +18,16 @@
   --ytai-text-shadow: 0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95);
   --ytai-text-stroke: 1.5px #000000;
   --ytai-backdrop-blur: 12px;
+  --ytai-vocab-lvl-1: #fb923c;
+  --ytai-vocab-lvl-1-rgb: 251, 146, 60;
+  --ytai-vocab-lvl-2: #38bdf8;
+  --ytai-vocab-lvl-2-rgb: 56, 189, 248;
+  --ytai-vocab-lvl-3: #34d399;
+  --ytai-vocab-lvl-3-rgb: 52, 211, 153;
+  --ytai-trainer-correct: #34d399;
+  --ytai-trainer-warn: #fbbf24;
+  --ytai-trainer-error: #fb7185;
+  --ytai-trainer-synonym: #38bdf8;
 }
 
 /* Cinema Minimal Theme */
@@ -37,6 +47,16 @@
   --ytai-text-shadow: 0 0 3px #000, -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000, 0 2px 6px #000;
   --ytai-text-stroke: 1.8px #000000;
   --ytai-backdrop-blur: 6px;
+  --ytai-vocab-lvl-1: #fb7185;
+  --ytai-vocab-lvl-1-rgb: 251, 113, 133;
+  --ytai-vocab-lvl-2: #38bdf8;
+  --ytai-vocab-lvl-2-rgb: 56, 189, 248;
+  --ytai-vocab-lvl-3: #4ade80;
+  --ytai-vocab-lvl-3-rgb: 74, 222, 128;
+  --ytai-trainer-correct: #4ade80;
+  --ytai-trainer-warn: #fbbf24;
+  --ytai-trainer-error: #fb7185;
+  --ytai-trainer-synonym: #38bdf8;
 }
 
 /* Nordic Frost Theme */
@@ -56,6 +76,16 @@
   --ytai-text-shadow: 0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95);
   --ytai-text-stroke: 1.5px #000000;
   --ytai-backdrop-blur: 10px;
+  --ytai-vocab-lvl-1: #ebcb8b;
+  --ytai-vocab-lvl-1-rgb: 235, 203, 139;
+  --ytai-vocab-lvl-2: #88c0d0;
+  --ytai-vocab-lvl-2-rgb: 136, 192, 208;
+  --ytai-vocab-lvl-3: #a3be8c;
+  --ytai-vocab-lvl-3-rgb: 163, 190, 140;
+  --ytai-trainer-correct: #a3be8c;
+  --ytai-trainer-warn: #ebcb8b;
+  --ytai-trainer-error: #bf616a;
+  --ytai-trainer-synonym: #88c0d0;
 }
 
 /* Warm Espresso Theme */
@@ -75,6 +105,16 @@
   --ytai-text-shadow: 0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95);
   --ytai-text-stroke: 1.5px #000000;
   --ytai-backdrop-blur: 10px;
+  --ytai-vocab-lvl-1: #ebcb8b;
+  --ytai-vocab-lvl-1-rgb: 235, 203, 139;
+  --ytai-vocab-lvl-2: #88c0d0;
+  --ytai-vocab-lvl-2-rgb: 136, 192, 208;
+  --ytai-vocab-lvl-3: #a3be8c;
+  --ytai-vocab-lvl-3-rgb: 163, 190, 140;
+  --ytai-trainer-correct: #a3be8c;
+  --ytai-trainer-warn: #ebcb8b;
+  --ytai-trainer-error: #bf616a;
+  --ytai-trainer-synonym: #88c0d0;
 }
 
 /* Emerald Noir Theme */
@@ -94,6 +134,16 @@
   --ytai-text-shadow: 0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95);
   --ytai-text-stroke: 1.6px #000000;
   --ytai-backdrop-blur: 10px;
+  --ytai-vocab-lvl-1: #fb923c;
+  --ytai-vocab-lvl-1-rgb: 251, 146, 60;
+  --ytai-vocab-lvl-2: #38bdf8;
+  --ytai-vocab-lvl-2-rgb: 56, 189, 248;
+  --ytai-vocab-lvl-3: #34d399;
+  --ytai-vocab-lvl-3-rgb: 52, 211, 153;
+  --ytai-trainer-correct: #34d399;
+  --ytai-trainer-warn: #f59e0b;
+  --ytai-trainer-error: #f87171;
+  --ytai-trainer-synonym: #38bdf8;
 }
 
 /* OLED Black Theme */
@@ -113,6 +163,16 @@
   --ytai-text-shadow: 0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95);
   --ytai-text-stroke: 1.4px #000000;
   --ytai-backdrop-blur: 8px;
+  --ytai-vocab-lvl-1: #f59e0b;
+  --ytai-vocab-lvl-1-rgb: 245, 158, 11;
+  --ytai-vocab-lvl-2: #38bdf8;
+  --ytai-vocab-lvl-2-rgb: 56, 189, 248;
+  --ytai-vocab-lvl-3: #34d399;
+  --ytai-vocab-lvl-3-rgb: 52, 211, 153;
+  --ytai-trainer-correct: #34d399;
+  --ytai-trainer-warn: #fbbf24;
+  --ytai-trainer-error: #fb7185;
+  --ytai-trainer-synonym: #38bdf8;
 }
 
 /* Theme-aware range slider styling */

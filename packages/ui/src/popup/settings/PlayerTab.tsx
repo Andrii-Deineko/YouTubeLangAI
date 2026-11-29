@@ -164,6 +164,49 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
           </p>
         </div>
 
+        {/* Learning Languages (for bidirectional save & Trainer selector) */}
+        <div
+          className="space-y-1.5 border-t pt-2.5"
+          style={{ borderColor: 'var(--ytai-border)' }}
+        >
+          <div className="text-[0.6875rem] font-medium" style={mutedTextStyle}>
+            {t.learningLangsLabel}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const currentLearning = settings.learningLangs?.length
+                ? settings.learningLangs
+                : ['en', 'sv'];
+              const isSelected = currentLearning.includes(opt.code);
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => {
+                    const next = isSelected
+                      ? currentLearning.length > 1
+                        ? currentLearning.filter((c) => c !== opt.code)
+                        : currentLearning
+                      : [...currentLearning, opt.code];
+                    void onUpdateSettings({ learningLangs: next });
+                  }}
+                  style={isSelected ? activePillStyle : mutedTextStyle}
+                  className={`rounded-lg border px-2 py-0.5 font-mono text-[0.625rem] transition cursor-pointer ${
+                    isSelected
+                      ? 'border-transparent font-bold shadow-sm'
+                      : 'border-[var(--ytai-border)] hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
+                  }`}
+                >
+                  {formatShortLangCode(opt.code)}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[0.625rem] leading-tight" style={mutedTextStyle}>
+            {t.learningLangsHint}
+          </p>
+        </div>
+
         {/* Translation Provider */}
         <div
           className="space-y-2 border-t pt-2.5"
@@ -371,6 +414,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
 
         {(
           [
+            { key: 'highlightSavedWords' as const, label: t.toggleHighlightSavedWords },
             { key: 'autoHideControls' as const, label: t.toggleAutoHide },
             { key: 'pauseOnAltHold' as const, label: t.toggleAltHold },
             { key: 'autoPauseOnWordClick' as const, label: t.togglePauseOnWord }

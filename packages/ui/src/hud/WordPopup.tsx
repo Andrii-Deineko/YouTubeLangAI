@@ -19,12 +19,21 @@ import {
 import type {
   AIExplainResponse,
   AIExplanation,
+  CardOriginDirection,
+  MasteryLevel,
   QuickTranslateResponse,
   QuickTranslationResult,
   RuntimeRequest,
+  SubtitleVocabIndexEntry,
   TranslationProvider,
   UserSettings
 } from '@langai/contracts';
+import {
+  SUPPORTED_LANGUAGES,
+  formatShortLangCode,
+  isSameBaseLang,
+  normalizeLanguageCode
+} from '@langai/subtitle-kit';
 import { getUiStrings } from '../i18n/translations';
 import { isLlmConfigured } from '../utils/llm';
 import { speakText } from '../utils/tts';
@@ -36,16 +45,25 @@ export interface WordPopupProps {
   videoId: string;
   videoTitle: string;
   sourceLang: string;
+  nativeLang?: string;
   settings: UserSettings;
   prevSentence: string;
   nextSentence: string;
   contextTranslation?: string;
   isSaved: boolean;
+  savedEntry?: SubtitleVocabIndexEntry | null;
   onSaveCard: (params: {
     word: string;
     translation: string;
+    alternatives?: string[];
+    sourceSynonyms?: string[];
+    partOfSpeech?: string;
     aiExplanation: AIExplanation | null;
+    contextSentence?: string;
     contextTranslation?: string;
+    sourceLang?: string;
+    targetLearningLang?: string;
+    originDirection?: CardOriginDirection;
   }) => Promise<void>;
   onClose: (allowAutoResume?: boolean) => void;
 }
@@ -165,23 +183,47 @@ export function WordPopup({
   videoId,
   videoTitle,
   sourceLang,
+  nativeLang,
   settings,
   prevSentence,
   nextSentence,
   contextTranslation: initialContextTranslation,
   isSaved,
+  savedEntry,
   onSaveCard,
   onClose
 }: WordPopupProps): ReactElement {
+  const userNativeLang = normalizeLanguageCode(nativeLang || settings.nativeLang || 'uk');
+  const clickedWordLang = normalizeLanguageCode(selection.wordLang || sourceLang || 'auto');
+  const isNativeWord =
+    clickedWordLang !== 'auto' && isSameBaseLang(clickedWordLang, userNativeLang);
+
+  const learningPills = (settings.learningLangs?.length ? settings.learningLangs : ['en', 'sv'])
+    .map((code) => normalizeLanguageCode(code))
+    .filter((code) => code !== 'auto' && !isSameBaseLang(code, userNativeLang));
+  const defaultTargetLearningLang =
+    learningPills[0] ?? (isSameBaseLang(userNativeLang, 'en') ? 'sv' : 'en');
+
+  const [targetLearningLang, setTargetLearningLang] = useState<string>(defaultTargetLearningLang);
+  const [selectedAlternative, setSelectedAlternative] = useState<string | null>(null);
+  const [savedTargetLangs, setSavedTargetLangs] = useState<string[]>([]);
+
   const [quickLoading, setQuickLoading] = useState(true);
   const [quickError, setQuickError] = useState<string | null>(null);
   const [quickResult, setQuickResult] = useState<QuickTranslationResult | null>(null);
 
+  const activeClickedSentence = selection.clickedSentence || selection.cue.text;
+  const effectiveSourceForTranslate = isNativeWord ? userNativeLang : clickedWordLang;
+  const effectiveTargetForTranslate = isNativeWord ? targetLearningLang : settings.nativeLang;
+
+  const canReuseInitialContextTrans =
+    !isNativeWord && Boolean(initialContextTranslation);
+
   const [sentenceTranslation, setSentenceTranslation] = useState<string>(
-    initialContextTranslation || ''
+    canReuseInitialContextTrans ? initialContextTranslation || '' : ''
   );
   const [sentenceLoading, setSentenceLoading] = useState<boolean>(
-    !initialContextTranslation
+    !canReuseInitialContextTrans
   );
 
   const [aiLoading, setAiLoading] = useState(false);
@@ -194,7 +236,14 @@ export function WordPopup({
   const activeRequestKeyRef = useRef('');
   const popupRef = useRef<HTMLDivElement | null>(null);
 
-  const requestKey = `${settings.translationProvider}:${videoId}:${selection.cue.id}:${selection.target}`;
+  const selectionIdentityKey = `${videoId}:${selection.cue.id}:${selection.target}:${selection.trackLine ?? 'primary'}`;
+  useEffect(() => {
+    setSavedTargetLangs([]);
+    setSelectedAlternative(null);
+    setTargetLearningLang(defaultTargetLearningLang);
+  }, [selectionIdentityKey, defaultTargetLearningLang]);
+
+  const requestKey = `${settings.translationProvider}:${selectionIdentityKey}:${effectiveSourceForTranslate}->${effectiveTargetForTranslate}`;
   const llmConfigured = isLlmConfigured(settings.llm);
 
   useEffect(() => {
@@ -237,12 +286,13 @@ export function WordPopup({
     setQuickLoading(true);
     setQuickError(null);
     setQuickResult(null);
+    setSelectedAlternative(null);
     setAiLoading(false);
     setAiError(null);
     setAiResult(null);
     setShowExamples(false);
 
-    if (initialContextTranslation) {
+    if (canReuseInitialContextTrans && initialContextTranslation) {
       setSentenceTranslation(initialContextTranslation);
       setSentenceLoading(false);
     } else {
@@ -252,8 +302,8 @@ export function WordPopup({
 
     void fetchQuickTranslate(
       selection.target,
-      sourceLang,
-      settings.nativeLang,
+      effectiveSourceForTranslate,
+      effectiveTargetForTranslate,
       settings.translationProvider,
       t.extensionUpdatedReload,
       t.emptyWorkerResponse
@@ -276,16 +326,16 @@ export function WordPopup({
         }
       });
 
-    if (!initialContextTranslation && selection.cue.text) {
-      const cleanCueText = selection.cue.text.trim();
+    if (!canReuseInitialContextTrans && activeClickedSentence) {
+      const cleanCueText = activeClickedSentence.trim();
       const cleanWord = selection.target.trim();
       if (cleanCueText.toLowerCase() === cleanWord.toLowerCase()) {
         setSentenceLoading(false);
       } else {
         void fetchQuickTranslate(
           cleanCueText,
-          sourceLang,
-          settings.nativeLang,
+          effectiveSourceForTranslate,
+          effectiveTargetForTranslate,
           settings.translationProvider,
           t.extensionUpdatedReload,
           t.emptyWorkerResponse
@@ -307,10 +357,11 @@ export function WordPopup({
   }, [
     requestKey,
     selection.target,
-    selection.cue.text,
-    sourceLang,
-    settings.nativeLang,
+    activeClickedSentence,
+    effectiveSourceForTranslate,
+    effectiveTargetForTranslate,
     settings.translationProvider,
+    canReuseInitialContextTrans,
     initialContextTranslation,
     t.extensionUpdatedReload,
     t.emptyWorkerResponse,
@@ -393,23 +444,57 @@ export function WordPopup({
     }
   }, [requestKey, selection.isPhrase, llmConfigured]);
 
-  const effectiveSentenceTranslation = initialContextTranslation || sentenceTranslation;
+  const effectiveSentenceTranslation = canReuseInitialContextTrans
+    ? initialContextTranslation || sentenceTranslation
+    : sentenceTranslation;
+
+  const isSavedForCurrentTarget = isNativeWord
+    ? savedTargetLangs.includes(targetLearningLang)
+    : isSaved;
 
   const handleSave = async (): Promise<void> => {
     if (saving) return;
     setSaving(true);
     try {
-      const bestTranslation =
-        aiResult?.contextualTranslation || quickResult?.translation || selection.target;
+      const chosenTranslation =
+        selectedAlternative ||
+        aiResult?.contextualTranslation ||
+        quickResult?.translation ||
+        selection.target;
+
       await onSaveCard({
         word: selection.target,
-        translation: bestTranslation,
+        translation: chosenTranslation,
+        alternatives: quickResult?.alternatives,
+        sourceSynonyms: quickResult?.sourceSynonyms,
+        partOfSpeech: aiResult?.partOfSpeech || quickResult?.partOfSpeech,
         aiExplanation: aiResult,
-        contextTranslation: effectiveSentenceTranslation || undefined
+        contextSentence: activeClickedSentence,
+        contextTranslation: effectiveSentenceTranslation || undefined,
+        sourceLang: isNativeWord
+          ? userNativeLang
+          : quickResult?.detectedLang && quickResult.detectedLang !== 'auto'
+            ? quickResult.detectedLang
+            : clickedWordLang,
+        targetLearningLang: isNativeWord ? targetLearningLang : undefined,
+        originDirection: isNativeWord ? 'from-native' : 'from-foreign'
       });
+
+      if (isNativeWord) {
+        setSavedTargetLangs((prev) =>
+          prev.includes(targetLearningLang) ? prev : [...prev, targetLearningLang]
+        );
+      }
     } finally {
       setSaving(false);
     }
+  };
+
+  const masteryMeta: Record<MasteryLevel, { label: string; colorVar: string }> = {
+    1: { label: t.masteryNew, colorVar: 'var(--ytai-vocab-lvl-1)' },
+    2: { label: t.masteryLearning, colorVar: 'var(--ytai-vocab-lvl-2)' },
+    3: { label: t.masteryFamiliar, colorVar: 'var(--ytai-vocab-lvl-3)' },
+    4: { label: t.masteryMastered, colorVar: 'var(--ytai-vocab-lvl-3)' }
   };
 
   // Compute safe position relative to the passed playerContainer element
@@ -520,7 +605,107 @@ export function WordPopup({
 
       {/* 2. Scrollable Middle Body */}
       <div className="flex-1 min-h-0 overflow-y-auto space-y-2 py-2 pr-0.5">
-        {/* Quick Translation & Compact Synonyms */}
+        {/* Saved Vocabulary Mastery Badge */}
+        {savedEntry && !isNativeWord && (
+          <div
+            className="flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11px]"
+            style={{
+              backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.6)',
+              borderColor: masteryMeta[savedEntry.masteryLevel].colorVar
+            }}
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+                style={{
+                  backgroundColor: masteryMeta[savedEntry.masteryLevel].colorVar,
+                  color: '#0f172a'
+                }}
+              >
+                {masteryMeta[savedEntry.masteryLevel].label}
+              </span>
+              <span className="truncate" style={{ color: 'var(--ytai-text-secondary)' }}>
+                {t.savedTranslationBadge}{' '}
+                <strong style={{ color: 'var(--ytai-text-primary)' }}>
+                  {savedEntry.translation}
+                </strong>
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Bidirectional Learning Language Selector (Scenario B: native word clicked) */}
+        {isNativeWord && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px]"
+            style={{
+              backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.6)',
+              borderColor: 'var(--ytai-border)'
+            }}
+          >
+            <span className="font-medium shrink-0" style={{ color: 'var(--ytai-text-secondary)' }}>
+              {t.translateToLearningLang}
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              {learningPills.map((langCode) => {
+                const active = targetLearningLang === langCode;
+                const alreadySaved = savedTargetLangs.includes(langCode);
+                return (
+                  <button
+                    key={langCode}
+                    type="button"
+                    onClick={() => setTargetLearningLang(langCode)}
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--ytai-accent)',
+                            color: 'var(--ytai-accent-fg, #ffffff)',
+                            borderColor: 'var(--ytai-accent)'
+                          }
+                        : {
+                            backgroundColor: 'var(--ytai-surface)',
+                            color: 'var(--ytai-text-secondary)',
+                            borderColor: 'var(--ytai-border)'
+                          }
+                    }
+                    className="rounded-lg border px-2 py-0.5 font-mono text-[10px] font-bold transition hover:opacity-90 cursor-pointer"
+                  >
+                    {formatShortLangCode(langCode)}
+                    {alreadySaved ? ' ✓' : ''}
+                  </button>
+                );
+              })}
+              <select
+                aria-label={t.otherLanguageOption}
+                value={learningPills.includes(targetLearningLang) ? '' : targetLearningLang}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    setTargetLearningLang(e.target.value);
+                  }
+                }}
+                style={{
+                  backgroundColor: 'var(--ytai-surface)',
+                  borderColor: 'var(--ytai-border)',
+                  color: 'var(--ytai-text-secondary)'
+                }}
+                className="rounded-lg border px-1.5 py-0.5 text-[10px] focus:outline-none cursor-pointer"
+              >
+                <option value="">{t.otherLanguageOption}</option>
+                {SUPPORTED_LANGUAGES.filter(
+                  (opt) =>
+                    !isSameBaseLang(opt.code, userNativeLang) &&
+                    !learningPills.includes(normalizeLanguageCode(opt.code))
+                ).map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {/* Quick Translation & Compact Alternatives */}
         <div
           className="rounded-xl border p-2.5 text-xs"
           style={{
@@ -537,32 +722,86 @@ export function WordPopup({
             <div className="text-xs text-rose-400">{quickError}</div>
           ) : quickResult ? (
             <div>
-              <div className="text-sm font-semibold" style={{ color: 'var(--ytai-accent)' }}>
-                {quickResult.translation}
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-sm font-semibold" style={{ color: 'var(--ytai-accent)' }}>
+                  {selectedAlternative || quickResult.translation}
+                </div>
+                {isNativeWord && (
+                  <button
+                    type="button"
+                    title={t.pronounce}
+                    onClick={() =>
+                      speakText(selectedAlternative || quickResult.translation, targetLearningLang)
+                    }
+                    style={{ color: 'var(--ytai-accent)' }}
+                    className="rounded-lg p-1 transition hover:bg-[rgba(var(--ytai-accent-rgb),0.2)] shrink-0"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
               {quickResult.alternatives.length > 0 && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                  {quickResult.alternatives.slice(0, 4).map((alt) => (
-                    <span
-                      key={alt}
-                      className="rounded-md border px-1.5 py-0.5 text-[11px]"
-                      style={{
-                        backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.75)',
-                        borderColor: 'var(--ytai-border)',
-                        color: 'var(--ytai-text-secondary)'
-                      }}
-                    >
-                      {alt}
-                    </span>
-                  ))}
-                  {quickResult.alternatives.length > 4 && (
-                    <span
-                      className="text-[10px] opacity-75"
+                <div className="mt-1.5">
+                  {isNativeWord && (
+                    <div
+                      className="mb-1 text-[10px]"
                       style={{ color: 'var(--ytai-text-secondary)' }}
                     >
-                      +{quickResult.alternatives.length - 4}
-                    </span>
+                      {t.pickEquivalentHint}
+                    </div>
                   )}
+                  <div className="flex flex-wrap items-center gap-1">
+                    {quickResult.alternatives.slice(0, 5).map((alt) => {
+                      const isPicked =
+                        isNativeWord &&
+                        (selectedAlternative ?? quickResult.translation).toLowerCase() ===
+                          alt.toLowerCase();
+                      return isNativeWord ? (
+                        <button
+                          key={alt}
+                          type="button"
+                          onClick={() => setSelectedAlternative(alt)}
+                          className="rounded-md border px-1.5 py-0.5 text-[11px] transition cursor-pointer hover:opacity-90"
+                          style={
+                            isPicked
+                              ? {
+                                  backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.28)',
+                                  borderColor: 'var(--ytai-accent)',
+                                  color: 'var(--ytai-text-primary)',
+                                  fontWeight: 600
+                                }
+                              : {
+                                  backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.75)',
+                                  borderColor: 'var(--ytai-border)',
+                                  color: 'var(--ytai-text-secondary)'
+                                }
+                          }
+                        >
+                          {alt}
+                        </button>
+                      ) : (
+                        <span
+                          key={alt}
+                          className="rounded-md border px-1.5 py-0.5 text-[11px]"
+                          style={{
+                            backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.75)',
+                            borderColor: 'var(--ytai-border)',
+                            color: 'var(--ytai-text-secondary)'
+                          }}
+                        >
+                          {alt}
+                        </span>
+                      );
+                    })}
+                    {quickResult.alternatives.length > 5 && (
+                      <span
+                        className="text-[10px] opacity-75"
+                        style={{ color: 'var(--ytai-text-secondary)' }}
+                      >
+                        +{quickResult.alternatives.length - 5}
+                      </span>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -570,7 +809,7 @@ export function WordPopup({
         </div>
 
         {/* Full Context Subtitle Block */}
-        {selection.cue.text && (
+        {activeClickedSentence && (
           <div
             className="rounded-xl border p-2.5 text-xs transition-all duration-200"
             style={{
@@ -590,7 +829,12 @@ export function WordPopup({
                 title={t.pronounceSentence}
                 onClick={(e) => {
                   e.stopPropagation();
-                  speakText(selection.cue.text, quickResult?.detectedLang || sourceLang);
+                  speakText(
+                    activeClickedSentence,
+                    isNativeWord
+                      ? userNativeLang
+                      : quickResult?.detectedLang || sourceLang
+                  );
                 }}
                 style={{ color: 'var(--ytai-accent)' }}
                 className="shrink-0 p-1 transition hover:opacity-80 rounded-md hover:bg-[rgba(var(--ytai-accent-rgb),0.15)]"
@@ -603,7 +847,7 @@ export function WordPopup({
               className="mt-1 text-xs leading-relaxed"
               style={{ color: 'var(--ytai-text-primary)' }}
             >
-              &ldquo;{renderHighlightedSentence(selection.cue.text, selection.target)}&rdquo;
+              &ldquo;{renderHighlightedSentence(activeClickedSentence, selection.target)}&rdquo;
             </div>
 
             {effectiveSentenceTranslation ? (
@@ -781,6 +1025,27 @@ export function WordPopup({
                 </div>
               )}
 
+              {aiResult.synonyms && aiResult.synonyms.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                  <span className="font-medium" style={{ color: 'var(--ytai-accent)' }}>
+                    {t.trainerSynonymsLabel}
+                  </span>
+                  {aiResult.synonyms.map((syn) => (
+                    <span
+                      key={syn}
+                      className="rounded-md border px-1.5 py-0.5 text-[10px]"
+                      style={{
+                        backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.65)',
+                        borderColor: 'var(--ytai-border)',
+                        color: 'var(--ytai-text-primary)'
+                      }}
+                    >
+                      {syn}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {Boolean(aiResult.examples && aiResult.examples.length > 0) && (
                 <div
                   className="border-t pt-1.5"
@@ -855,7 +1120,7 @@ export function WordPopup({
           disabled={saving || quickLoading}
           onClick={() => void handleSave()}
           style={
-            isSaved
+            isSavedForCurrentTarget
               ? {
                   backgroundColor: 'var(--ytai-accent)',
                   color: 'var(--ytai-accent-fg, #ffffff)'
@@ -865,17 +1130,25 @@ export function WordPopup({
                   color: 'rgb(var(--ytai-bg-rgb))'
                 }
           }
-          className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition hover:opacity-90 disabled:opacity-50 shrink-0 shadow-sm"
+          className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition hover:opacity-90 disabled:opacity-50 shrink-0 shadow-sm cursor-pointer"
         >
-          {isSaved ? (
+          {isSavedForCurrentTarget ? (
             <>
               <BookmarkCheck className="h-3.5 w-3.5" />
-              <span>{t.savedBtn}</span>
+              <span>
+                {isNativeWord
+                  ? t.savedToLangBtn(formatShortLangCode(targetLearningLang))
+                  : t.savedBtn}
+              </span>
             </>
           ) : (
             <>
               <Bookmark className="h-3.5 w-3.5" />
-              <span>{t.saveWordBtn}</span>
+              <span>
+                {isNativeWord
+                  ? t.saveToLangBtn(formatShortLangCode(targetLearningLang))
+                  : t.saveWordBtn}
+              </span>
             </>
           )}
         </button>

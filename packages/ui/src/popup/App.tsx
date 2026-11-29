@@ -20,7 +20,7 @@ import {
   onSettingsChanged,
   onVocabularyChanged,
   saveSettings,
-  saveVocabularyCard
+  updateVocabularyCard
 } from '@langai/storage';
 import { getUiStrings } from '../i18n/translations';
 import { FlashcardTrainer } from './FlashcardTrainer';
@@ -188,7 +188,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
   };
 
   const handleUpdateCard = async (updated: VocabularyCard): Promise<void> => {
-    await saveVocabularyCard(updated);
+    await updateVocabularyCard(updated);
     setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
   };
 
@@ -404,8 +404,10 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
             <div className={isFullscreen ? '' : 'min-h-0 flex-1 overflow-y-auto pr-0.5'}>
               <FlashcardTrainer
                 cards={cards}
+                settings={settings}
                 uiLanguage={settings.uiLanguage}
                 onUpdateCard={handleUpdateCard}
+                onUpdateSettings={handleUpdateSettings}
               />
             </div>
           ) : activeTab === 'vocabulary' ? (

@@ -291,6 +291,45 @@ export interface UiTranslationStrings {
   popupShortcuts: string;
   savedBtn: string;
   saveWordBtn: string;
+
+  // Vocab v3, Highlighting, Bidirectional Save & 3-Level Trainer
+  learningLangsLabel: string;
+  learningLangsHint: string;
+  toggleHighlightSavedWords: string;
+  langFilterMix: string;
+  langFilterAll: string;
+  masteryNew: string;
+  masteryLearning: string;
+  masteryFamiliar: string;
+  masteryMastered: string;
+  savedTranslationBadge: string;
+  translateToLearningLang: string;
+  otherLanguageOption: string;
+  saveToLangBtn: (langCode: string) => string;
+  savedToLangBtn: (langCode: string) => string;
+  pickEquivalentHint: string;
+  trainerModeAuto: string;
+  trainerModeLevel1: string;
+  trainerModeLevel2: string;
+  trainerModeLevel3: string;
+  trainerModeClassic: string;
+  trainerLevel1Badge: string;
+  trainerLevel2Badge: string;
+  trainerLevel3Badge: string;
+  trainerClassicBadge: string;
+  trainerCheckBtn: string;
+  trainerHintLetterBtn: string;
+  trainerNextCardBtn: string;
+  trainerTypeAnswerPlaceholder: string;
+  trainerFillMissingPlaceholder: string;
+  trainerExactFeedback: string;
+  trainerTypoFeedback: string;
+  trainerWrongFeedback: string;
+  trainerSynonymFeedback: (synonym: string, firstLetter: string) => string;
+  trainerAcceptAlternativeBtn: string;
+  trainerTryAgainHint: string;
+  trainerSynonymsLabel: string;
+  trainerRecommendedTag: string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
@@ -596,7 +635,47 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     examplesLabel: 'Examples',
     popupShortcuts: 'S save · R repeat · Esc',
     savedBtn: 'Saved',
-    saveWordBtn: 'Save word'
+    saveWordBtn: 'Save word',
+
+    // Vocab v3, Highlighting, Bidirectional Save & 3-Level Trainer
+    learningLangsLabel: 'Learning languages',
+    learningLangsHint: 'Shown as quick pills when saving native words and in the Trainer selector.',
+    toggleHighlightSavedWords: 'Highlight saved words in subtitles by mastery level',
+    langFilterMix: 'Mix (all languages)',
+    langFilterAll: 'All languages',
+    masteryNew: 'New',
+    masteryLearning: 'Learning',
+    masteryFamiliar: 'Familiar',
+    masteryMastered: 'Mastered',
+    savedTranslationBadge: 'Saved:',
+    translateToLearningLang: 'Learn in:',
+    otherLanguageOption: 'More…',
+    saveToLangBtn: (langCode: string) => `Save to ${langCode}`,
+    savedToLangBtn: (langCode: string) => `Saved (${langCode})`,
+    pickEquivalentHint: 'Click an equivalent to choose the saved word:',
+    trainerModeAuto: 'Auto',
+    trainerModeLevel1: 'Level 1',
+    trainerModeLevel2: 'Level 2',
+    trainerModeLevel3: 'Level 3',
+    trainerModeClassic: 'Classic',
+    trainerLevel1Badge: 'L1 · Choice',
+    trainerLevel2Badge: 'L2 · Letters',
+    trainerLevel3Badge: 'L3 · Recall',
+    trainerClassicBadge: 'Classic Flip',
+    trainerCheckBtn: 'Check',
+    trainerHintLetterBtn: '+1 letter',
+    trainerNextCardBtn: 'Next (Enter)',
+    trainerTypeAnswerPlaceholder: 'Type the word or phrase…',
+    trainerFillMissingPlaceholder: 'Type missing letters…',
+    trainerExactFeedback: 'Correct!',
+    trainerTypoFeedback: 'Almost right (minor typo) — Hard recommended',
+    trainerWrongFeedback: 'Not quite — scheduled again in this session',
+    trainerSynonymFeedback: (synonym: string, firstLetter: string) =>
+      `“${synonym}” is a valid synonym! Try the saved word starting with “${firstLetter}…”.`,
+    trainerAcceptAlternativeBtn: 'Accept alternative',
+    trainerTryAgainHint: 'Free retry — no penalty',
+    trainerSynonymsLabel: 'Synonyms:',
+    trainerRecommendedTag: 'rec'
   },
   uk: {
     // Popup navigation & header
@@ -901,7 +980,48 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     examplesLabel: 'Приклади',
     popupShortcuts: 'S зберегти · R повтор · Esc',
     savedBtn: 'Збережено',
-    saveWordBtn: 'У словник'
+    saveWordBtn: 'У словник',
+
+    // Vocab v3, Highlighting, Bidirectional Save & 3-Level Trainer
+    learningLangsLabel: 'Мови вивчення',
+    learningLangsHint:
+      'Відображаються швидкими кнопками при збереженні рідних слів і в селекторі тренажера.',
+    toggleHighlightSavedWords: 'Підсвічувати збережені слова в субтитрах за рівнем памʼяті',
+    langFilterMix: 'Мікс (усі мови)',
+    langFilterAll: 'Усі мови',
+    masteryNew: 'Нове',
+    masteryLearning: 'Вивчається',
+    masteryFamiliar: 'Знайоме',
+    masteryMastered: 'Вивчено',
+    savedTranslationBadge: 'У словнику:',
+    translateToLearningLang: 'Вчити на:',
+    otherLanguageOption: 'Інша…',
+    saveToLangBtn: (langCode: string) => `У словник (${langCode})`,
+    savedToLangBtn: (langCode: string) => `Збережено (${langCode})`,
+    pickEquivalentHint: 'Клікніть варіант, щоб обрати точний еквівалент:',
+    trainerModeAuto: 'Авто',
+    trainerModeLevel1: 'Рівень 1',
+    trainerModeLevel2: 'Рівень 2',
+    trainerModeLevel3: 'Рівень 3',
+    trainerModeClassic: 'Класика',
+    trainerLevel1Badge: 'Р1 · Вибір',
+    trainerLevel2Badge: 'Р2 · Літери',
+    trainerLevel3Badge: 'Р3 · Введення',
+    trainerClassicBadge: 'Картка',
+    trainerCheckBtn: 'Перевірити',
+    trainerHintLetterBtn: '+1 літера',
+    trainerNextCardBtn: 'Далі (Enter)',
+    trainerTypeAnswerPlaceholder: 'Введіть слово або фразу…',
+    trainerFillMissingPlaceholder: 'Заповніть пропущені літери…',
+    trainerExactFeedback: 'Правильно!',
+    trainerTypoFeedback: 'Майже вірно (опечатка) — рекомендовано «Важко»',
+    trainerWrongFeedback: 'Неточно — картку додано ще раз у цю сесію',
+    trainerSynonymFeedback: (synonym: string, firstLetter: string) =>
+      `«${synonym}» — вірний синонім! Спробуйте збережене слово на літеру «${firstLetter}…».`,
+    trainerAcceptAlternativeBtn: 'Прийняти альтернативу',
+    trainerTryAgainHint: 'Безкоштовна повторна спроба',
+    trainerSynonymsLabel: 'Синоніми:',
+    trainerRecommendedTag: 'рек'
   }
 };
 

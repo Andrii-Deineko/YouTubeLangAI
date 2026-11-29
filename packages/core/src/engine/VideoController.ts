@@ -243,6 +243,20 @@ export class VideoController {
     return this.inspecting;
   }
 
+  public seekTo(timeSec: number, options?: { pause?: boolean }): boolean {
+    if (!this.video || !Number.isFinite(timeSec)) return false;
+    this.clearPauseTimer();
+    try {
+      this.video.currentTime = Math.max(0, timeSec);
+      if (options?.pause && !this.video.paused) {
+        this.video.pause();
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   public seekToAndPlay(timeSec: number): void {
     if (!this.video) return;
     this.clearPauseTimer();

@@ -5,6 +5,10 @@ export {
   resolveMatchingService
 } from './content/ContentRunner';
 export {
+  buildBidirectionalVocabularyCard,
+  type BidirectionalCardBuildParams
+} from './content/vocabCardBuilder';
+export {
   MAIN_WORLD_LOG_EVENT,
   MAIN_WORLD_TRACKS_EVENT,
   runMainWorldInterceptor

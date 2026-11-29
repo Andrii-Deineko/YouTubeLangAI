@@ -5,6 +5,7 @@ import {
   type AvailableTrackOption,
   type SubtitleCue,
   type SubtitlePosition,
+  type SubtitleVocabIndexEntry,
   type SystemLogEntry,
   type TrackMetadata,
   type TranslationRuntimeStatus,
@@ -34,6 +35,9 @@ export interface ShadowUIState {
   supportsCueSeeking?: boolean;
   primaryCue: SubtitleCue | null;
   translatedCue: SubtitleCue | null;
+  vocabIndex?: readonly SubtitleVocabIndexEntry[];
+  primaryLang?: string;
+  translationLang?: string;
   altPressed: boolean;
   selectedTarget: string | null;
   popupElement?: ReactNode;
@@ -80,6 +84,9 @@ function ShadowHUD({ state }: { state: ShadowUIState }): ReactNode {
     supportsCueSeeking,
     primaryCue,
     translatedCue,
+    vocabIndex,
+    primaryLang,
+    translationLang,
     altPressed,
     selectedTarget,
     popupElement,
@@ -135,6 +142,10 @@ function ShadowHUD({ state }: { state: ShadowUIState }): ReactNode {
           <SubtitleOverlay
             primaryCue={primaryCue}
             translatedCue={translatedCue}
+            vocabIndex={vocabIndex}
+            primaryLang={primaryLang}
+            translationLang={translationLang}
+            highlightSavedWords={settings.highlightSavedWords !== false}
             translationStatus={translationStatus}
             subtitleTrackMode={settings.subtitleTrackMode}
             activeListeningMode={settings.activeListeningMode}

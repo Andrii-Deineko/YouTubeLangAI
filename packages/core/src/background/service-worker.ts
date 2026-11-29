@@ -1,21 +1,30 @@
 import {
+  appendDeepLinkTimestamp,
+  extractDeepLinkTimestamp,
   isValidTranslationText,
+  stripUrlHash,
   type AIExplanation,
   type QuickTranslationResult,
   type RuntimeRequest,
   type RuntimeResponse,
-  type ServicePlugin
+  type ServicePlugin,
+  type VocabularyCard
 } from '@langai/contracts';
 import {
   buildAIExplanationCacheKey,
   buildTranslationCacheKey,
+  deleteVocabularyCard,
   exportCardsToAnki,
   getCachedAIExplanation,
   getCachedTranslation,
   getSettings,
+  getSubtitleVocabIndex,
+  getVocabulary,
+  saveVocabularyCardAndGetCard,
   setCachedAIExplanation,
   setCachedTranslation,
-  testAnkiConnection
+  testAnkiConnection,
+  updateVocabularyCard
 } from '@langai/storage';
 import {
   cancelTranslationJob,
@@ -232,6 +241,86 @@ export function initServiceWorker(
   const llmQueue = new ConcurrencyQueue(2);
   const inFlightTranslations = new Map<string, Promise<QuickTranslationResult>>();
   const inFlightAI = new Map<string, Promise<AIExplanation>>();
+  const consumedDeepLinksMemory = new Set<string>();
+
+  function isValidHttpUrl(rawUrl: string | undefined): rawUrl is string {
+    if (!rawUrl) return false;
+    try {
+      const parsed = new URL(rawUrl);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  function isTechnicalTitle(title: string | undefined): boolean {
+    if (!title) return true;
+    const clean = title.trim().toLowerCase();
+    if (!clean) return true;
+    if (clean === 'video' || clean === 'player' || clean === 'iframe' || clean === 'embed') {
+      return true;
+    }
+    if (/^https?:\/\//.test(clean) || /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(clean)) {
+      return true;
+    }
+    return false;
+  }
+
+  function enrichSubframeCard(
+    card: VocabularyCard,
+    sender: chrome.runtime.MessageSender
+  ): VocabularyCard {
+    const isSubframe = typeof sender.frameId === 'number' && sender.frameId !== 0;
+    if (!isSubframe) {
+      return card;
+    }
+    const next: VocabularyCard = { ...card };
+    const tabUrl = sender.tab?.url;
+    if (isValidHttpUrl(tabUrl)) {
+      next.sourceUrl = appendDeepLinkTimestamp(tabUrl, card.timestampSec);
+    }
+    const tabTitle = sender.tab?.title?.trim();
+    if (tabTitle && isTechnicalTitle(card.videoTitle)) {
+      next.videoTitle = tabTitle;
+      next.sourceTitle = tabTitle;
+    }
+    return next;
+  }
+
+  async function consumeDeepLinkForSender(
+    sender: chrome.runtime.MessageSender
+  ): Promise<{ timestampSec: number | null }> {
+    const tabUrl = sender.tab?.url;
+    if (!isValidHttpUrl(tabUrl)) {
+      return { timestampSec: null };
+    }
+    const timestampSec = extractDeepLinkTimestamp(tabUrl);
+    if (timestampSec === null) {
+      return { timestampSec: null };
+    }
+    const tabId = sender.tab?.id ?? 0;
+    const sessionKey = `langai_dl_${tabId}_${stripUrlHash(tabUrl)}_${timestampSec}`;
+
+    if (consumedDeepLinksMemory.has(sessionKey)) {
+      return { timestampSec: null };
+    }
+
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.session) {
+        const stored = await chrome.storage.session.get(sessionKey);
+        if (stored?.[sessionKey] === true) {
+          consumedDeepLinksMemory.add(sessionKey);
+          return { timestampSec: null };
+        }
+        await chrome.storage.session.set({ [sessionKey]: true });
+      }
+    } catch {
+      // Fallback to in-memory set when chrome.storage.session is unavailable
+    }
+
+    consumedDeepLinksMemory.add(sessionKey);
+    return { timestampSec };
+  }
 
   async function handleQuickTranslate(
     text: string,
@@ -505,6 +594,31 @@ export function initServiceWorker(
         case 'SYNC_SERVICE_MODULES': {
           const statuses = await moduleManager.syncAllServices();
           return { ok: true, data: statuses };
+        }
+        case 'VOCAB_SAVE_CARD': {
+          const enriched = enrichSubframeCard(message.payload.card, sender);
+          const { card: savedCard } = await saveVocabularyCardAndGetCard(enriched);
+          return { ok: true, data: savedCard };
+        }
+        case 'VOCAB_GET_ALL': {
+          const cards = await getVocabulary();
+          return { ok: true, data: cards };
+        }
+        case 'VOCAB_GET_SUBTITLE_INDEX': {
+          const entries = await getSubtitleVocabIndex(message.payload.lang);
+          return { ok: true, data: entries };
+        }
+        case 'VOCAB_UPDATE_CARD': {
+          await updateVocabularyCard(message.payload.card);
+          return { ok: true, data: message.payload.card };
+        }
+        case 'VOCAB_DELETE_CARD': {
+          await deleteVocabularyCard(message.payload.cardId);
+          return { ok: true, data: true };
+        }
+        case 'CONSUME_DEEP_LINK_TIMESTAMP': {
+          const result = await consumeDeepLinkForSender(sender);
+          return { ok: true, data: result };
         }
         default:
           return { ok: false, error: 'Unsupported message type' };

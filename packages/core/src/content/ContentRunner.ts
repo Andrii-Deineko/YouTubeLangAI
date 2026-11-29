@@ -3,42 +3,51 @@ import {
   DEFAULT_KEYBINDINGS,
   DEFAULT_SETTINGS,
   SHADOW_HOST_ID,
+  appendDeepLinkTimestamp,
+  buildTimestampDeepLinkUrl,
+  extractDeepLinkTimestamp,
+  getMasteryLevel,
   isValidTranslationText,
+  stripUrlHash,
   type ActiveCueSnapshot,
   type ActiveListeningMode,
   type AIExplanation,
   type AvailableTrackOption,
   type CapturedTrackPayload,
+  type CardOriginDirection,
   type MediaIdentity,
   type PlayerPlugin,
   type QuickTranslationResult,
   type ServicePlugin,
   type SubtitleCue,
   type SubtitleTrackMode,
+  type SubtitleVocabIndexEntry,
   type SystemLogEntry,
   type TrackMetadata,
   type TranslationRuntimeStatus,
   type UserSettings,
+  type VocabularyCard,
   type WordToken
 } from '@langai/contracts';
 import {
-  createNewCard,
+  VOCAB_VERSION_KEY,
   getSettings,
-  getVocabulary,
   onSettingsChanged,
-  saveSettings,
-  saveVocabularyCard
+  saveSettings
 } from '@langai/storage';
 import {
   SubtitleEngine,
+  detectLanguageFromCues,
   isSameBaseLang,
   normalizeLanguageCode,
+  normalizeWord,
   resolveLanguagePair
 } from '@langai/subtitle-kit';
 import { WordPopup, type WordSelectionPayload } from '@langai/ui';
 import { VideoController } from '../engine/VideoController';
 import { isExtensionContextValid, sendRuntimeMessage } from '../messaging/runtimeClient';
 import { mountShadowUI, type MountedShadowUI } from './mountShadowUI';
+import { buildBidirectionalVocabularyCard } from './vocabCardBuilder';
 
 export function getFrameChainHosts(): string[] {
   const hosts: string[] = [];
@@ -112,6 +121,15 @@ export class ContentRunner {
   private selectedSelection: WordSelectionPayload | null = null;
   private lastAutoPausedCueId: string | null = null;
   private savedWordKeys = new Set<string>();
+  private vocabIndex: SubtitleVocabIndexEntry[] = [];
+  private vocabIndexLang = '';
+  private vocabStorageListener:
+    | ((changes: Record<string, chrome.storage.StorageChange>, areaName: string) => void)
+    | null = null;
+  private pendingDeepLinkTimestampSec: number | null = null;
+  private consumedLocalDeepLinkKeys = new Set<string>();
+  private deepLinkGuardTimers: number[] = [];
+  private deepLinkMetadataAbort: AbortController | null = null;
   private captionRateLimitedUntil = 0;
   private hasNativeTranslatedTrack = false;
   private translationStatus: TranslationRuntimeStatus = { state: 'idle' };
@@ -266,15 +284,19 @@ export class ContentRunner {
       return;
     }
 
+    void this.refreshVocabIndex(true);
+    void this.checkAndQueueDeepLinkTimestamp();
+
     try {
-      const vocab = await getVocabulary();
-      for (const card of vocab) {
-        this.savedWordKeys.add(
-          this.buildSavedKey(card.word, card.videoId || '', card.timestampSec || 0)
-        );
+      if (isExtensionContextValid() && chrome.storage?.onChanged) {
+        this.vocabStorageListener = (changes, areaName) => {
+          if (areaName !== 'local' || !(VOCAB_VERSION_KEY in changes)) return;
+          void this.refreshVocabIndex(true);
+        };
+        chrome.storage.onChanged.addListener(this.vocabStorageListener);
       }
     } catch {
-      // Ignore storage read errors
+      // Ignore storage listener errors
     }
 
     this.unsubscribeSettings = onSettingsChanged((newSettings) => {
@@ -335,6 +357,7 @@ export class ContentRunner {
         if (this.isDestroyed) return;
         if (video && this.videoController) {
           this.videoController.attach(video);
+          this.applyPendingDeepLinkToVideo(video);
         }
       },
       onLog: (level, message) => {
@@ -378,6 +401,7 @@ export class ContentRunner {
       this.clearActiveSubtitles();
     }
     this.attachToPlayer();
+    void this.checkAndQueueDeepLinkTimestamp();
   }
 
   private handleTracksLoaded(data: CapturedTrackPayload): void {
@@ -544,15 +568,186 @@ export class ContentRunner {
     if (data.rateLimitedUntil !== undefined) this.captionRateLimitedUntil = data.rateLimitedUntil;
     this.syncNativeCaptions();
     this.attachToPlayer();
+    void this.refreshVocabIndex(false);
     this.renderUI();
     if (!data.skipTranslation) this.triggerSubtitleTranslation();
+  }
+
+  private resolveEffectiveTrackSourceLang(): string {
+    const { effectiveSource } = this.getLanguagePair();
+    if (effectiveSource && effectiveSource !== 'auto') {
+      return effectiveSource;
+    }
+    const cues = this.primaryEngine.getCues();
+    if (cues.length > 0) {
+      return detectLanguageFromCues(cues, this.service?.defaultSourceLang || 'en');
+    }
+    return this.service?.defaultSourceLang || 'en';
+  }
+
+  private async refreshVocabIndex(force: boolean): Promise<void> {
+    if (this.isDestroyed || !isExtensionContextValid()) return;
+    const lang = normalizeLanguageCode(this.resolveEffectiveTrackSourceLang());
+    if (!lang || lang === 'auto') return;
+    if (!force && this.vocabIndexLang === lang && this.vocabIndex.length > 0) {
+      return;
+    }
+    this.vocabIndexLang = lang;
+    try {
+      const res = await sendRuntimeMessage<SubtitleVocabIndexEntry[]>({
+        type: 'VOCAB_GET_SUBTITLE_INDEX',
+        payload: { lang }
+      });
+      if (this.isDestroyed) return;
+      if (res.ok && Array.isArray(res.data)) {
+        this.vocabIndex = res.data;
+        this.renderUI();
+      }
+    } catch {
+      // Ignore transient SW wake errors
+    }
+  }
+
+  private findSavedVocabEntry(
+    word: string,
+    lang: string
+  ): SubtitleVocabIndexEntry | null {
+    const normWord = normalizeWord(word);
+    if (!normWord || this.vocabIndex.length === 0) return null;
+    const normLang = normalizeLanguageCode(lang);
+    for (const entry of this.vocabIndex) {
+      if (normLang !== 'auto' && !isSameBaseLang(entry.sourceLang, normLang)) {
+        continue;
+      }
+      if (
+        entry.normalizedLemma === normWord ||
+        normalizeWord(entry.word) === normWord ||
+        entry.surfaceForms.some((f) => normalizeWord(f) === normWord)
+      ) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  private clearDeepLinkGuards(): void {
+    for (const id of this.deepLinkGuardTimers) {
+      window.clearTimeout(id);
+    }
+    this.deepLinkGuardTimers = [];
+    this.deepLinkMetadataAbort?.abort();
+    this.deepLinkMetadataAbort = null;
+  }
+
+  private async checkAndQueueDeepLinkTimestamp(): Promise<void> {
+    if (this.isDestroyed || typeof window === 'undefined') return;
+    let timestampSec = extractDeepLinkTimestamp(window.location.hash);
+
+    if (timestampSec !== null) {
+      const localKey = `${stripUrlHash(window.location.href)}:${timestampSec}`;
+      if (this.consumedLocalDeepLinkKeys.has(localKey)) {
+        return;
+      }
+      this.consumedLocalDeepLinkKeys.add(localKey);
+    } else if (isExtensionContextValid()) {
+      // Sub-frame players cannot read window.top.location.hash: ask Service Worker
+      try {
+        const res = await sendRuntimeMessage<{ timestampSec: number | null }>({
+          type: 'CONSUME_DEEP_LINK_TIMESTAMP'
+        });
+        if (this.isDestroyed) return;
+        if (res.ok && typeof res.data?.timestampSec === 'number') {
+          timestampSec = res.data.timestampSec;
+        }
+      } catch {
+        return;
+      }
+    }
+
+    if (timestampSec === null || timestampSec < 0) return;
+    this.pendingDeepLinkTimestampSec = timestampSec;
+    const attachedVideo = this.videoController?.getVideo();
+    if (attachedVideo) {
+      this.applyPendingDeepLinkToVideo(attachedVideo);
+    }
+  }
+
+  private applyPendingDeepLinkToVideo(video: HTMLVideoElement): void {
+    const targetSec = this.pendingDeepLinkTimestampSec;
+    if (targetSec === null || this.isDestroyed) return;
+
+    this.clearDeepLinkGuards();
+
+    const performSeek = (): void => {
+      if (this.isDestroyed || this.pendingDeepLinkTimestampSec === null) return;
+      const ts = this.pendingDeepLinkTimestampSec;
+      this.pendingDeepLinkTimestampSec = null;
+
+      const seekedByPlayer = this.activePlayer?.seekTo?.(video, ts) ?? false;
+      if (!seekedByPlayer) {
+        this.videoController?.seekTo(ts, { pause: true });
+      }
+      try {
+        if (!video.paused) {
+          video.pause();
+        }
+      } catch {
+        // Ignore pause errors
+      }
+
+      // Guard against players that reset currentTime back to 0 during initial 2-3s startup
+      if (ts >= 3) {
+        for (const delayMs of [800, 2000]) {
+          const timerId = window.setTimeout(() => {
+            if (this.isDestroyed || !video.isConnected) return;
+            if (video.currentTime < 1) {
+              const reSeeked = this.activePlayer?.seekTo?.(video, ts) ?? false;
+              if (!reSeeked) {
+                this.videoController?.seekTo(ts, { pause: true });
+              }
+              try {
+                if (!video.paused) video.pause();
+              } catch {
+                // Ignore
+              }
+            }
+          }, delayMs);
+          this.deepLinkGuardTimers.push(timerId);
+        }
+      }
+    };
+
+    if (video.readyState >= 1) {
+      performSeek();
+    } else {
+      const abort = new AbortController();
+      this.deepLinkMetadataAbort = abort;
+      video.addEventListener(
+        'loadedmetadata',
+        () => {
+          performSeek();
+        },
+        { once: true, signal: abort.signal }
+      );
+    }
   }
 
   destroy(): void {
     if (this.isDestroyed) return;
     this.isDestroyed = true;
     this.clearTranslationTimers();
+    this.clearDeepLinkGuards();
     this.cancelBackgroundTranslation();
+    if (this.vocabStorageListener) {
+      try {
+        if (isExtensionContextValid() && chrome.storage?.onChanged) {
+          chrome.storage.onChanged.removeListener(this.vocabStorageListener);
+        }
+      } catch {
+        // Ignore invalidated context
+      }
+      this.vocabStorageListener = null;
+    }
     if (this.playerStateRafId !== null) {
       window.cancelAnimationFrame(this.playerStateRafId);
       this.playerStateRafId = null;
@@ -870,6 +1065,7 @@ export class ContentRunner {
 
     if (videoEl) {
       this.videoController.attach(videoEl);
+      this.applyPendingDeepLinkToVideo(videoEl);
     }
 
     this.syncPlayerOverlayMetrics();
@@ -1141,6 +1337,10 @@ export class ContentRunner {
       this.triggerSubtitleTranslation();
     }
 
+      if (langChanged) {
+      void this.refreshVocabIndex(true);
+    }
+
     this.syncNativeCaptions();
     this.renderUI();
   }
@@ -1153,9 +1353,16 @@ export class ContentRunner {
   private async handleSaveVocabulary(params: {
     word: string;
     translation: string;
+    alternatives?: string[];
+    sourceSynonyms?: string[];
+    partOfSpeech?: string;
     aiExplanation: AIExplanation | null;
     cue: SubtitleCue;
+    contextSentence?: string;
     contextTranslation?: string;
+    sourceLang?: string;
+    targetLearningLang?: string;
+    originDirection?: CardOriginDirection;
   }): Promise<void> {
     const vid = this.getActiveVideoId();
     let screenshotBase64 = this.videoController?.captureFrame() ?? null;
@@ -1178,50 +1385,89 @@ export class ContentRunner {
             0
           )?.text ?? '');
 
-    const { effectiveSource, effectiveTarget } = this.getLanguagePair();
+    const resolvedSourceLang =
+      params.sourceLang && params.sourceLang !== 'auto'
+        ? params.sourceLang
+        : this.resolveEffectiveTrackSourceLang();
+    const userNativeLang = normalizeLanguageCode(this.settings.nativeLang || 'uk');
     const cleanTitle = this.getCleanVideoTitle();
     const identity = this.getMediaIdentity();
     const ts = Math.max(0, Math.floor(params.cue.startTime));
     const source = identity?.serviceId ?? this.service?.id ?? 'web';
     const sourceLabel = identity?.badgeLabel ?? this.service?.badgeLabel ?? this.service?.name;
     const sourceUrl = identity
-      ? identity.buildTimestampUrl
-        ? identity.buildTimestampUrl(ts)
-        : identity.canonicalUrl
+      ? buildTimestampDeepLinkUrl(identity, ts)
       : typeof window !== 'undefined'
-        ? window.location.href
+        ? appendDeepLinkTimestamp(window.location.href, ts)
         : undefined;
 
-    const card = createNewCard({
-      word: params.word,
-      lemma: params.aiExplanation?.lemma ?? params.word,
+    const card = buildBidirectionalVocabularyCard({
+      clickedWord: params.word,
+      clickedWordLang: resolvedSourceLang,
+      nativeLang: userNativeLang,
+      targetLearningLang: params.targetLearningLang,
       translation: params.translation,
+      alternatives: params.alternatives,
+      sourceSynonyms: params.sourceSynonyms,
+      partOfSpeech: params.partOfSpeech,
+      originalSentence: params.contextSentence ?? params.cue.text,
+      translatedSentence: translatedMatch,
       aiExplanation: params.aiExplanation,
-      contextSentence: params.cue.text,
-      contextTranslation: translatedMatch,
       videoId: vid,
       videoTitle: cleanTitle,
       timestampSec: ts,
       screenshotBase64,
-      sourceLang: effectiveSource,
-      nativeLang: effectiveTarget,
       source,
       sourceLabel,
       sourceUrl,
-      sourceTitle: cleanTitle || sourceLabel
+      sourceTitle: cleanTitle || sourceLabel,
+      originDirection: params.originDirection
     });
 
-    card.source = source;
-    card.sourceLabel = sourceLabel;
-    card.sourceUrl = sourceUrl;
+    const response = await sendRuntimeMessage<VocabularyCard>({
+      type: 'VOCAB_SAVE_CARD',
+      payload: { card }
+    });
 
-    await saveVocabularyCard(card);
+    const savedCard = response.ok && response.data ? response.data : card;
     this.savedWordKeys.add(this.buildSavedKey(params.word, vid, params.cue.startTime));
+    if (savedCard.word.toLowerCase() !== params.word.toLowerCase()) {
+      this.savedWordKeys.add(this.buildSavedKey(savedCard.word, vid, params.cue.startTime));
+    }
+
+    // Optimistically update local subtitle vocab index if same language
+    if (isSameBaseLang(savedCard.sourceLang, this.resolveEffectiveTrackSourceLang())) {
+      const nextEntry: SubtitleVocabIndexEntry = {
+        cardId: savedCard.id,
+        word: savedCard.word,
+        lemma: savedCard.lemma,
+        normalizedLemma: savedCard.normalizedLemma,
+        surfaceForms: savedCard.surfaceForms,
+        translation: savedCard.aiExplanation?.contextualTranslation || savedCard.translation,
+        sourceLang: savedCard.sourceLang,
+        masteryLevel: getMasteryLevel(savedCard.fsrsState)
+      };
+      const existingIdx = this.vocabIndex.findIndex((item) => item.cardId === nextEntry.cardId);
+      if (existingIdx >= 0) {
+        this.vocabIndex = [
+          ...this.vocabIndex.slice(0, existingIdx),
+          nextEntry,
+          ...this.vocabIndex.slice(existingIdx + 1)
+        ];
+      } else {
+        this.vocabIndex = [...this.vocabIndex, nextEntry];
+      }
+    }
+
     this.renderUI();
   }
 
   private renderUI(): void {
     if (!this.mountedUI) return;
+
+    const { effectiveSource, effectiveTarget } = this.getLanguagePair();
+    const resolvedPrimaryLang =
+      effectiveSource === 'auto' ? this.resolveEffectiveTrackSourceLang() : effectiveSource;
 
     let popupElement = undefined;
     if (this.selectedSelection) {
@@ -1231,23 +1477,26 @@ export class ContentRunner {
       const isSaved = this.savedWordKeys.has(this.buildSavedKey(sel.target, vid, sel.cue.startTime));
 
       const initialContextTranslation =
-        sel.cue.translation ||
-        (this.activeTranslatedCue &&
-        Math.abs(this.activeTranslatedCue.startTime - sel.cue.startTime) < 2
-          ? this.activeTranslatedCue.text
-          : this.translatedEngine.getCueAt(
-              (sel.cue.startTime + sel.cue.endTime) / 2,
-              0
-            )?.text ?? '');
+        sel.counterpartSentence ??
+        (sel.cue.translation ||
+          (this.activeTranslatedCue &&
+          Math.abs(this.activeTranslatedCue.startTime - sel.cue.startTime) < 2
+            ? this.activeTranslatedCue.text
+            : this.translatedEngine.getCueAt(
+                (sel.cue.startTime + sel.cue.endTime) / 2,
+                0
+              )?.text ?? ''));
 
-      const { effectiveSource, effectiveTarget } = this.getLanguagePair();
+      const clickedLang = sel.wordLang || resolvedPrimaryLang;
+      const savedEntry = this.findSavedVocabEntry(sel.target, clickedLang);
 
       popupElement = createElement(WordPopup, {
         selection: sel,
         playerContainer: this.currentPlayerEl,
         videoId: vid,
         videoTitle: this.getCleanVideoTitle(),
-        sourceLang: effectiveSource,
+        sourceLang: clickedLang,
+        nativeLang: this.settings.nativeLang,
         settings: {
           ...this.settings,
           nativeLang: effectiveTarget
@@ -1255,19 +1504,34 @@ export class ContentRunner {
         prevSentence: context.prevSentence,
         nextSentence: context.nextSentence,
         contextTranslation: initialContextTranslation,
-        isSaved,
+        isSaved: isSaved || Boolean(savedEntry),
+        savedEntry,
         onSaveCard: async (saveParams: {
           word: string;
           translation: string;
+          alternatives?: string[];
+          sourceSynonyms?: string[];
+          partOfSpeech?: string;
           aiExplanation: AIExplanation | null;
+          contextSentence?: string;
           contextTranslation?: string;
+          sourceLang?: string;
+          targetLearningLang?: string;
+          originDirection?: CardOriginDirection;
         }) => {
           await this.handleSaveVocabulary({
             word: saveParams.word,
             translation: saveParams.translation,
+            alternatives: saveParams.alternatives,
+            sourceSynonyms: saveParams.sourceSynonyms,
+            partOfSpeech: saveParams.partOfSpeech,
             aiExplanation: saveParams.aiExplanation,
             cue: sel.cue,
-            contextTranslation: saveParams.contextTranslation
+            contextSentence: saveParams.contextSentence,
+            contextTranslation: saveParams.contextTranslation,
+            sourceLang: saveParams.sourceLang ?? clickedLang,
+            targetLearningLang: saveParams.targetLearningLang,
+            originDirection: saveParams.originDirection
           });
         },
         onClose: (allowAutoResume = true) => this.closePopupAndResume(allowAutoResume)
@@ -1290,6 +1554,9 @@ export class ContentRunner {
       supportsCueSeeking: this.service?.capabilities.cueSeeking !== false,
       primaryCue: this.activePrimaryCue,
       translatedCue: this.activeTranslatedCue,
+      vocabIndex: this.settings.highlightSavedWords !== false ? this.vocabIndex : [],
+      primaryLang: resolvedPrimaryLang,
+      translationLang: effectiveTarget,
       altPressed: this.altPressed,
       selectedTarget: this.selectedSelection?.target ?? null,
       popupElement,

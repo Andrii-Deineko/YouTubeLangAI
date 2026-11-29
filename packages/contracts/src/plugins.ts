@@ -41,6 +41,7 @@ export interface PlayerPlugin {
   getSubtitleBottomOffset(container: HTMLElement): number;
   suppressNativeCaptions?(container: HTMLElement, suppress: boolean, activeCue?: ActiveCueSnapshot): () => void;
   selectTrackInPage?(trackIdOrUrl: string): void;
+  seekTo?(video: HTMLVideoElement, timeSec: number): boolean;
   initMainWorldProbe?(ctx: PlayerMainWorldContext): () => void;
 }
 

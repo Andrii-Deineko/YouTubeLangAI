@@ -90,6 +90,9 @@ export interface UserSettings {
   nativeLang: string;
   sourceLang: string;
   secondaryLang: string;
+  learningLangs: string[];
+  activeTrainerLang: string;
+  highlightSavedWords: boolean;
   reversePair: boolean;
   subtitleTrackMode: SubtitleTrackMode;
   activeListeningMode: ActiveListeningMode;
@@ -140,6 +143,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
   nativeLang: 'uk',
   sourceLang: 'auto',
   secondaryLang: 'en',
+  learningLangs: ['en', 'sv'],
+  activeTrainerLang: 'en',
+  highlightSavedWords: true,
   reversePair: false,
   subtitleTrackMode: 'dual',
   activeListeningMode: 'off',

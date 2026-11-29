@@ -65,3 +65,35 @@ export {
   SubtitleEngine,
   type BatchTranslationInput
 } from './SubtitleEngine';
+
+export {
+  matchSubtitleTokensWithVocab,
+  type MatchedVocabToken
+} from './vocabMatcher';
+
+export {
+  LANGUAGE_DIACRITICS,
+  BASE_FREQUENCY_WORDS,
+  getDiacriticsForLanguage,
+  hashString,
+  generateOrthographicDistractor,
+  generateMcqOptions,
+  type McqOption,
+  type McqOptionKind
+} from './trainer/distractors';
+
+export {
+  generatePartialWordMask,
+  type PartialMaskSlot,
+  type PartialWordMask
+} from './trainer/partialMask';
+
+export {
+  normalizeTrainerAnswer,
+  stripDiacritics,
+  damerauLevenshtein,
+  evaluateTrainerSubmission,
+  type TrainerSubmissionVerdict,
+  type TypoDiffChar,
+  type TrainerEvaluationResult
+} from './trainer/evaluator';

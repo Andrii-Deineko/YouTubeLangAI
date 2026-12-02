@@ -30,7 +30,10 @@ export function HotkeysTab({ settings, onUpdateSettings }: HotkeysTabProps): Rea
   const keybindLabels = getKeybindActionLabels(settings.uiLanguage);
   const [recordingAction, setRecordingAction] = useState<KeybindAction | null>(null);
   const pendingModifierRef = useRef<string | null>(null);
-  const currentKeybindings = settings.keybindings ?? DEFAULT_KEYBINDINGS;
+  const currentKeybindings: KeybindingsMap = {
+    ...DEFAULT_KEYBINDINGS,
+    ...(settings.keybindings ?? {})
+  };
 
   useEffect(() => {
     if (!recordingAction) return;

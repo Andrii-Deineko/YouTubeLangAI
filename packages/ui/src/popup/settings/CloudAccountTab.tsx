@@ -1,0 +1,467 @@
+import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
+import {
+  Cloud,
+  ExternalLink,
+  Loader2,
+  LogIn,
+  LogOut,
+  RefreshCw,
+  UserPlus
+} from 'lucide-react';
+import type {
+  AuthLogoutResponse,
+  AuthSessionResponse,
+  RuntimeRequest,
+  SyncNowResponse,
+  UserSettings
+} from '@langai/contracts';
+import { getUiStrings } from '../../i18n/translations';
+import { ensureHostPermissionForUrl } from '../../utils/permissions';
+import {
+  accentBtnStyle,
+  activePillStyle,
+  innerCardStyle,
+  mutedTextStyle,
+  primaryTextStyle,
+  sectionCardStyle,
+  segmentedTrackStyle
+} from './styles';
+
+export interface CloudAccountTabProps {
+  settings: UserSettings;
+  onUpdateSettings: (partial: Partial<UserSettings>) => Promise<void>;
+}
+
+function sendRuntimeMessage<T>(request: RuntimeRequest): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+      reject(new Error('Extension runtime unavailable'));
+      return;
+    }
+    chrome.runtime.sendMessage(request, (response: T | undefined) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+        return;
+      }
+      if (!response) {
+        reject(new Error('Empty response from background service worker'));
+        return;
+      }
+      resolve(response);
+    });
+  });
+}
+
+function normalizeBaseUrl(raw: string): string {
+  return raw.trim().replace(/\/+$/, '');
+}
+
+export function CloudAccountTab({
+  settings,
+  onUpdateSettings
+}: CloudAccountTabProps): ReactElement {
+  const t = getUiStrings(settings.uiLanguage);
+  const session = settings.authSession;
+  const user = session?.user ?? null;
+  const isLoggedIn = Boolean(user && user.role !== 'guest');
+
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [serverUrlDraft, setServerUrlDraft] = useState(settings.serverUrl);
+  const [portalUrlDraft, setPortalUrlDraft] = useState(settings.portalUrl);
+
+  const [authLoading, setAuthLoading] = useState(false);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setServerUrlDraft(settings.serverUrl);
+  }, [settings.serverUrl]);
+
+  useEffect(() => {
+    setPortalUrlDraft(settings.portalUrl);
+  }, [settings.portalUrl]);
+
+  const commitServerUrl = async (): Promise<string> => {
+    const cleaned = normalizeBaseUrl(serverUrlDraft) || settings.serverUrl;
+    if (cleaned !== settings.serverUrl) {
+      await onUpdateSettings({ serverUrl: cleaned });
+    }
+    return cleaned;
+  };
+
+  const commitPortalUrl = async (): Promise<void> => {
+    const cleaned = normalizeBaseUrl(portalUrlDraft) || settings.portalUrl;
+    if (cleaned !== settings.portalUrl) {
+      await onUpdateSettings({ portalUrl: cleaned });
+    }
+  };
+
+  const handleAuthSubmit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    if (authLoading) return;
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) return;
+
+    setAuthLoading(true);
+    setStatusMessage(null);
+    try {
+      const activeServerUrl = await commitServerUrl();
+      await commitPortalUrl();
+
+      const perm = await ensureHostPermissionForUrl(activeServerUrl);
+      if (!perm.granted) {
+        setStatusMessage({
+          type: 'error',
+          text: t.llmPermissionDenied(perm.originPattern ?? activeServerUrl)
+        });
+        return;
+      }
+
+      const request: RuntimeRequest =
+        authMode === 'login'
+          ? {
+              type: 'AUTH_LOGIN',
+              payload: { email: trimmedEmail, password }
+            }
+          : {
+              type: 'AUTH_REGISTER',
+              payload: {
+                email: trimmedEmail,
+                password,
+                ...(displayName.trim() ? { displayName: displayName.trim() } : {})
+              }
+            };
+
+      const res = await sendRuntimeMessage<AuthSessionResponse>(request);
+      if (!res.ok) {
+        setStatusMessage({ type: 'error', text: res.error });
+        return;
+      }
+
+      await onUpdateSettings({ authSession: res.data });
+      setPassword('');
+      setStatusMessage(null);
+    } catch (err: unknown) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Authentication failed'
+      });
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSyncNow = async (): Promise<void> => {
+    if (syncLoading) return;
+    setSyncLoading(true);
+    setStatusMessage(null);
+    try {
+      const activeServerUrl = await commitServerUrl();
+      const perm = await ensureHostPermissionForUrl(activeServerUrl);
+      if (!perm.granted) {
+        setStatusMessage({
+          type: 'error',
+          text: t.llmPermissionDenied(perm.originPattern ?? activeServerUrl)
+        });
+        return;
+      }
+
+      const res = await sendRuntimeMessage<SyncNowResponse>({
+        type: 'SYNC_NOW',
+        payload: {}
+      });
+      if (!res.ok) {
+        setStatusMessage({ type: 'error', text: res.error || t.syncFailed });
+        return;
+      }
+
+      setStatusMessage({
+        type: 'success',
+        text: `${t.syncSuccess} (+${res.data.pulledCards})`
+      });
+    } catch (err: unknown) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : t.syncFailed
+      });
+    } finally {
+      setSyncLoading(false);
+    }
+  };
+
+  const handleSignOut = async (): Promise<void> => {
+    if (logoutLoading) return;
+    setLogoutLoading(true);
+    setStatusMessage(null);
+    try {
+      await sendRuntimeMessage<AuthLogoutResponse>({ type: 'AUTH_LOGOUT' });
+    } catch {
+      // Clear local session even if server logout call fails offline
+    } finally {
+      await onUpdateSettings({ authSession: null });
+      setLogoutLoading(false);
+    }
+  };
+
+  const portalWordsUrl = `${normalizeBaseUrl(settings.portalUrl || 'http://localhost:4173')}/words`;
+
+  return (
+    <>
+      <section className="space-y-2.5 rounded-2xl border p-3" style={sectionCardStyle}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Cloud className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--ytai-accent)' }} />
+              <span
+                className="text-[0.6875rem] font-semibold uppercase tracking-wider"
+                style={mutedTextStyle}
+              >
+                {t.cloudAccountTitle}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[0.625rem] leading-tight" style={mutedTextStyle}>
+              {isLoggedIn ? t.cloudAccountDesc : t.guestModeDesc}
+            </p>
+          </div>
+          {isLoggedIn && user && (
+            <span
+              className="shrink-0 rounded-md border px-2 py-0.5 font-mono text-[0.625rem] font-bold uppercase tracking-wider"
+              style={{
+                backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.16)',
+                borderColor: 'rgba(var(--ytai-accent-rgb), 0.35)',
+                color: 'var(--ytai-accent)'
+              }}
+            >
+              {user.role}
+            </span>
+          )}
+        </div>
+
+        {isLoggedIn && user ? (
+          <div className="space-y-2.5">
+            {/* Account info card */}
+            <div className="space-y-1.5 rounded-xl border p-2.5" style={innerCardStyle}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[0.625rem]" style={mutedTextStyle}>
+                  {t.emailLabel}
+                </span>
+                <span
+                  className="truncate font-mono text-[0.6875rem] font-medium"
+                  style={primaryTextStyle}
+                >
+                  {user.email}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[0.625rem]" style={mutedTextStyle}>
+                  {t.accountRole}
+                </span>
+                <span
+                  className="font-mono text-[0.6875rem] font-semibold uppercase"
+                  style={{ color: 'var(--ytai-accent)' }}
+                >
+                  {user.role}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[0.625rem]" style={mutedTextStyle}>
+                  {t.aiQuotaLabel}
+                </span>
+                <span className="font-mono text-[0.6875rem] font-medium" style={primaryTextStyle}>
+                  {user.aiMonthlyUsed} / {user.aiMonthlyQuota}
+                </span>
+              </div>
+            </div>
+
+            {/* Action buttons */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                disabled={syncLoading}
+                onClick={() => void handleSyncNow()}
+                style={accentBtnStyle}
+                className="flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {syncLoading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                <span>{syncLoading ? t.syncing : t.syncNow}</span>
+              </button>
+
+              <a
+                href={portalWordsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ borderColor: 'var(--ytai-border)' }}
+                className="ytai-control-btn flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-medium transition"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span className="truncate">{t.openWebPortal}</span>
+              </a>
+            </div>
+
+            <button
+              type="button"
+              disabled={logoutLoading}
+              onClick={() => void handleSignOut()}
+              style={{ borderColor: 'var(--ytai-border)' }}
+              className="ytai-control-btn flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[0.6875rem] font-medium transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-50 cursor-pointer"
+            >
+              {logoutLoading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <LogOut className="h-3 w-3" />
+              )}
+              <span>{t.signOut}</span>
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-2">
+            {/* Sign In / Register mode toggle */}
+            <div
+              className="grid grid-cols-2 gap-1 rounded-xl border p-0.5"
+              style={segmentedTrackStyle}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setStatusMessage(null);
+                }}
+                style={authMode === 'login' ? activePillStyle : mutedTextStyle}
+                className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[0.6875rem] transition cursor-pointer ${
+                  authMode === 'login'
+                    ? 'font-semibold shadow-sm'
+                    : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
+                }`}
+              >
+                <LogIn className="h-3 w-3" />
+                <span>{t.signIn}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('register');
+                  setStatusMessage(null);
+                }}
+                style={authMode === 'register' ? activePillStyle : mutedTextStyle}
+                className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[0.6875rem] transition cursor-pointer ${
+                  authMode === 'register'
+                    ? 'font-semibold shadow-sm'
+                    : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
+                }`}
+              >
+                <UserPlus className="h-3 w-3" />
+                <span>{t.register}</span>
+              </button>
+            </div>
+
+            {authMode === 'register' && (
+              <div>
+                <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+                  {t.displayNameLabel}
+                </label>
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="ytai-input w-full rounded-xl border px-3 py-1.5 text-xs transition"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+                {t.emailLabel}
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="ytai-input w-full rounded-xl border px-3 py-1.5 text-xs transition"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+                {t.passwordLabel}
+              </label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="ytai-input w-full rounded-xl border px-3 py-1.5 text-xs transition"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={authLoading || !email.trim() || !password}
+              style={accentBtnStyle}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            >
+              {authLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>{authMode === 'login' ? t.signIn : t.register}</span>
+            </button>
+          </form>
+        )}
+
+        {statusMessage && (
+          <div
+            className={`rounded-xl border px-2.5 py-1.5 text-[0.6875rem] ${
+              statusMessage.type === 'success'
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+            }`}
+          >
+            {statusMessage.text}
+          </div>
+        )}
+      </section>
+
+      {/* Server & Web Portal Endpoints */}
+      <section className="space-y-2 rounded-2xl border p-3" style={sectionCardStyle}>
+        <div>
+          <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+            {t.serverUrlLabel}
+          </label>
+          <input
+            type="url"
+            value={serverUrlDraft}
+            onChange={(e) => setServerUrlDraft(e.target.value)}
+            onBlur={() => void commitServerUrl()}
+            placeholder="http://localhost:4000"
+            className="ytai-input w-full rounded-xl border px-3 py-1.5 font-mono text-xs transition"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+            {t.portalUrlLabel}
+          </label>
+          <input
+            type="url"
+            value={portalUrlDraft}
+            onChange={(e) => setPortalUrlDraft(e.target.value)}
+            onBlur={() => void commitPortalUrl()}
+            placeholder="http://localhost:4173"
+            className="ytai-input w-full rounded-xl border px-3 py-1.5 font-mono text-xs transition"
+          />
+        </div>
+      </section>
+    </>
+  );
+}

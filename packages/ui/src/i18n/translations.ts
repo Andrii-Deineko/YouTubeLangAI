@@ -330,6 +330,56 @@ export interface UiTranslationStrings {
   trainerTryAgainHint: string;
   trainerSynonymsLabel: string;
   trainerRecommendedTag: string;
+
+  // Speed & Adaptive Pause controls
+  playbackSpeed: string;
+  speedStepDown: string;
+  speedStepUp: string;
+  speedReset: string;
+  cueSlowdown: string;
+  cueSlowdownDesc: string;
+  basePlaybackRate: string;
+  cuePlaybackRate: string;
+  adaptivePause: string;
+  adaptivePauseDesc: string;
+  adaptivePauseMultiplier: string;
+  playbackRateFallbackHint: string;
+  keybindDecreaseSpeed: string;
+  keybindIncreaseSpeed: string;
+  keybindResetSpeed: string;
+
+  // QuickWordCard
+  quickCardTitle: string;
+  openFullLexicon: string;
+  pronunciation: string;
+  wordForms: string;
+  synonymsLabel: string;
+  fsrsMetrics: string;
+  masteryLevel: string;
+  nextReview: string;
+  noAcademicEntry: string;
+  loadingLexicon: string;
+
+  // Cloud Account & Sync settings
+  tabCloud: string;
+  cloudAccountTitle: string;
+  cloudAccountDesc: string;
+  emailLabel: string;
+  passwordLabel: string;
+  displayNameLabel: string;
+  signIn: string;
+  register: string;
+  signOut: string;
+  syncNow: string;
+  syncing: string;
+  syncSuccess: string;
+  syncFailed: string;
+  openWebPortal: string;
+  serverUrlLabel: string;
+  portalUrlLabel: string;
+  accountRole: string;
+  aiQuotaLabel: string;
+  guestModeDesc: string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
@@ -675,7 +725,57 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerAcceptAlternativeBtn: 'Accept alternative',
     trainerTryAgainHint: 'Free retry — no penalty',
     trainerSynonymsLabel: 'Synonyms:',
-    trainerRecommendedTag: 'rec'
+    trainerRecommendedTag: 'rec',
+
+    // Speed & Adaptive Pause controls
+    playbackSpeed: 'Playback Speed',
+    speedStepDown: 'Decrease speed (-0.05×)',
+    speedStepUp: 'Increase speed (+0.05×)',
+    speedReset: 'Reset speed (1.00×)',
+    cueSlowdown: 'Cue Slowdown',
+    cueSlowdownDesc: 'Automatically slow down during subtitle cues and return to base speed in gaps',
+    basePlaybackRate: 'Base speed',
+    cuePlaybackRate: 'Cue speed',
+    adaptivePause: 'Adaptive Pause Timer',
+    adaptivePauseDesc: 'Scale auto-pause duration based on subtitle length',
+    adaptivePauseMultiplier: 'Duration multiplier',
+    playbackRateFallbackHint: 'Player restricts rate changes — adaptive auto-pause fallback active',
+    keybindDecreaseSpeed: 'Decrease playback speed',
+    keybindIncreaseSpeed: 'Increase playback speed',
+    keybindResetSpeed: 'Reset playback speed',
+
+    // QuickWordCard
+    quickCardTitle: 'Quick Word Card',
+    openFullLexicon: 'Open full lexicon entry',
+    pronunciation: 'Pronunciation',
+    wordForms: 'Forms',
+    synonymsLabel: 'Synonyms',
+    fsrsMetrics: 'FSRS',
+    masteryLevel: 'LVL',
+    nextReview: 'Next review',
+    noAcademicEntry: 'Offline or no lexicon entry found',
+    loadingLexicon: 'Loading lexicon...',
+
+    // Cloud Account & Sync settings
+    tabCloud: 'Cloud',
+    cloudAccountTitle: 'Cloud Account & Sync',
+    cloudAccountDesc: 'Sign in to sync vocabulary cards, watch history, and access the academic lexicon',
+    emailLabel: 'Email',
+    passwordLabel: 'Password',
+    displayNameLabel: 'Display Name (optional)',
+    signIn: 'Sign In',
+    register: 'Register',
+    signOut: 'Sign Out',
+    syncNow: 'Sync Now',
+    syncing: 'Syncing...',
+    syncSuccess: 'Sync completed',
+    syncFailed: 'Sync failed',
+    openWebPortal: 'Open Web Portal',
+    serverUrlLabel: 'Backend Server URL',
+    portalUrlLabel: 'Web Portal URL',
+    accountRole: 'Plan',
+    aiQuotaLabel: 'Monthly AI Quota',
+    guestModeDesc: 'Guest mode — cards are stored locally on this device only.'
   },
   uk: {
     // Popup navigation & header
@@ -1021,7 +1121,57 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerAcceptAlternativeBtn: 'Прийняти альтернативу',
     trainerTryAgainHint: 'Безкоштовна повторна спроба',
     trainerSynonymsLabel: 'Синоніми:',
-    trainerRecommendedTag: 'рек'
+    trainerRecommendedTag: 'рек',
+
+    // Speed & Adaptive Pause controls
+    playbackSpeed: 'Швидкість відтворення',
+    speedStepDown: 'Зменшити швидкість (-0.05×)',
+    speedStepUp: 'Збільшити швидкість (+0.05×)',
+    speedReset: 'Скинути швидкість (1.00×)',
+    cueSlowdown: 'Уповільнення на репліках',
+    cueSlowdownDesc: 'Автоматично сповільнює відео під час субтитрів і повертає базову швидкість у паузах',
+    basePlaybackRate: 'Базова швидкість',
+    cuePlaybackRate: 'Швидкість репліки',
+    adaptivePause: 'Адаптивний таймер паузи',
+    adaptivePauseDesc: 'Розраховує тривалість автопаузи залежно від довжини субтитра',
+    adaptivePauseMultiplier: 'Множник тривалості',
+    playbackRateFallbackHint: 'Плеєр обмежує зміну швидкості — активний адаптивний автопауз',
+    keybindDecreaseSpeed: 'Зменшити швидкість відтворення',
+    keybindIncreaseSpeed: 'Збільшити швидкість відтворення',
+    keybindResetSpeed: 'Скинути швидкість відтворення',
+
+    // QuickWordCard
+    quickCardTitle: 'Швидка картка слова',
+    openFullLexicon: 'Повна стаття словника',
+    pronunciation: 'Вимова',
+    wordForms: 'Форми',
+    synonymsLabel: 'Синоніми',
+    fsrsMetrics: 'FSRS',
+    masteryLevel: 'РІВ',
+    nextReview: 'Наступний повтор',
+    noAcademicEntry: 'Офлайн або статтю словника не знайдено',
+    loadingLexicon: 'Завантаження словника...',
+
+    // Cloud Account & Sync settings
+    tabCloud: 'Хмара',
+    cloudAccountTitle: 'Хмарний акаунт і синхронізація',
+    cloudAccountDesc: 'Увійдіть для синхронізації словника, історії перегляду та доступу до академічного словника',
+    emailLabel: 'Електронна пошта',
+    passwordLabel: 'Пароль',
+    displayNameLabel: 'Імʼя (необовʼязково)',
+    signIn: 'Увійти',
+    register: 'Реєстрація',
+    signOut: 'Вийти',
+    syncNow: 'Синхронізувати',
+    syncing: 'Синхронізація...',
+    syncSuccess: 'Синхронізацію завершено',
+    syncFailed: 'Помилка синхронізації',
+    openWebPortal: 'Відкрити вебпортал',
+    serverUrlLabel: 'URL бекенд-сервера',
+    portalUrlLabel: 'URL вебпорталу',
+    accountRole: 'Тариф',
+    aiQuotaLabel: 'Місячний ліміт AI',
+    guestModeDesc: 'Гостьовий режим — картки зберігаються лише локально на цьому пристрої.'
   }
 };
 

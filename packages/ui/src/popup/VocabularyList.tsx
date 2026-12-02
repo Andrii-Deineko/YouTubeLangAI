@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import {
+  BookOpen,
   Check,
   Copy,
   Download,
@@ -28,6 +29,7 @@ import {
 import { ensureHostPermissionForUrl } from '../utils/permissions';
 import { CardThumbnail } from './CardThumbnail';
 import { MarqueeText } from './MarqueeText';
+import { QuickWordCard } from './QuickWordCard';
 import {
   buildDynamicLanguageOptions,
   filterCardsByLanguage
@@ -82,6 +84,12 @@ export function VocabularyList({
     text: string;
   } | null>(null);
   const [copiedTelegram, setCopiedTelegram] = useState(false);
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+
+  const selectedCard = useMemo(
+    () => (selectedCardId ? (cards.find((c) => c.id === selectedCardId) ?? null) : null),
+    [cards, selectedCardId]
+  );
 
   const langOptions = useMemo(
     () =>
@@ -409,6 +417,17 @@ export function VocabularyList({
         </div>
       )}
 
+      {selectedCard && (
+        <div className="shrink-0">
+          <QuickWordCard
+            card={selectedCard}
+            uiLanguage={settings.uiLanguage}
+            portalUrl={settings.portalUrl}
+            onClose={() => setSelectedCardId(null)}
+          />
+        </div>
+      )}
+
       {/* Card Items */}
       {filteredCards.length === 0 ? (
         <div
@@ -446,12 +465,17 @@ export function VocabularyList({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span
-                          className="truncate text-sm font-bold"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedCardId((prev) => (prev === card.id ? null : card.id))
+                          }
+                          title={t.quickCardTitle}
+                          className="truncate text-left text-sm font-bold transition hover:underline cursor-pointer"
                           style={{ color: 'var(--ytai-text-primary)' }}
                         >
                           {card.word}
-                        </span>
+                        </button>
                         <span
                           className="inline-flex shrink-0 items-center rounded border px-1 py-0.5 font-mono text-[9px] font-bold uppercase"
                           style={{
@@ -489,6 +513,22 @@ export function VocabularyList({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        title={t.quickCardTitle}
+                        onClick={() =>
+                          setSelectedCardId((prev) => (prev === card.id ? null : card.id))
+                        }
+                        style={{
+                          color:
+                            selectedCardId === card.id
+                              ? 'var(--ytai-accent)'
+                              : 'var(--ytai-text-muted, var(--ytai-text-secondary))'
+                        }}
+                        className="rounded-lg p-1 transition hover:bg-[rgba(var(--ytai-accent-rgb),0.15)] cursor-pointer"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                      </button>
                       {externalUrl && (
                         <a
                           href={externalUrl}
@@ -504,7 +544,12 @@ export function VocabularyList({
                       <button
                         type="button"
                         title={t.deleteCard}
-                        onClick={() => void onDeleteCard(card.id)}
+                        onClick={() => {
+                          if (selectedCardId === card.id) {
+                            setSelectedCardId(null);
+                          }
+                          void onDeleteCard(card.id);
+                        }}
                         style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
                         className="rounded-lg p-1 hover:bg-rose-500/15 hover:text-rose-400"
                       >

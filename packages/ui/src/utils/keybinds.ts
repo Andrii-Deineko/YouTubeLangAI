@@ -35,6 +35,18 @@ const KEYBIND_ACTION_LABELS_BY_LANG: Record<UiLanguage, KeybindLabelsMap> = {
     quickSaveCard: {
       title: 'Save word to vocabulary',
       description: 'Quickly save the currently selected word or phrase'
+    },
+    decreaseSpeed: {
+      title: 'Decrease playback speed',
+      description: 'Step playback speed down by 0.05×'
+    },
+    increaseSpeed: {
+      title: 'Increase playback speed',
+      description: 'Step playback speed up by 0.05×'
+    },
+    resetSpeed: {
+      title: 'Reset playback speed',
+      description: 'Reset playback speed back to 1.00×'
     }
   },
   uk: {
@@ -69,6 +81,18 @@ const KEYBIND_ACTION_LABELS_BY_LANG: Record<UiLanguage, KeybindLabelsMap> = {
     quickSaveCard: {
       title: 'Зберегти слово в словник',
       description: 'Швидке збереження обраного слова або фрази'
+    },
+    decreaseSpeed: {
+      title: 'Зменшити швидкість відтворення',
+      description: 'Зменшити швидкість відтворення на 0.05×'
+    },
+    increaseSpeed: {
+      title: 'Збільшити швидкість відтворення',
+      description: 'Збільшити швидкість відтворення на 0.05×'
+    },
+    resetSpeed: {
+      title: 'Скинути швидкість відтворення',
+      description: 'Повернути швидкість відтворення до 1.00×'
     }
   }
 };

@@ -97,3 +97,20 @@ export {
   type TypoDiffChar,
   type TrainerEvaluationResult
 } from './trainer/evaluator';
+
+export {
+  MIN_PLAYBACK_RATE,
+  MAX_PLAYBACK_RATE,
+  PLAYBACK_RATE_STEP,
+  DEFAULT_LEAD_IN_SEC,
+  DEFAULT_TAIL_SEC,
+  DEFAULT_MIN_GAP_SEC,
+  quantizePlaybackRate,
+  stepPlaybackRate,
+  formatPlaybackRate,
+  calculateAdaptivePauseSeconds,
+  resolveDynamicPlaybackRate,
+  type AdaptivePauseOptions,
+  type DynamicPlaybackRateOptions,
+  type DynamicPlaybackRateResult
+} from './playbackTiming';

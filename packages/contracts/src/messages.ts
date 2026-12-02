@@ -1,5 +1,8 @@
+import type { AuthSession, AuthUser } from './auth';
+import type { LexiconEntry } from './lexicon';
 import type { LLMConfig } from './settings';
 import type { InterceptedSubtitlePayload, Json3Response } from './subtitles';
+import type { ProAiExampleItem, SyncPushResponse } from './sync';
 import type {
   AIExplanation,
   QuickTranslationResult,
@@ -183,6 +186,58 @@ export type RuntimeRequest =
     }
   | {
       type: 'CONSUME_DEEP_LINK_TIMESTAMP';
+    }
+  | {
+      type: 'AUTH_LOGIN';
+      payload: { email: string; password: string };
+    }
+  | {
+      type: 'AUTH_REGISTER';
+      payload: { email: string; password: string; displayName?: string };
+    }
+  | {
+      type: 'AUTH_GOOGLE';
+      payload: { idToken: string };
+    }
+  | {
+      type: 'AUTH_LOGOUT';
+    }
+  | {
+      type: 'AUTH_REFRESH';
+    }
+  | {
+      type: 'AUTH_ME';
+    }
+  | {
+      type: 'SYNC_NOW';
+      payload?: { forceFull?: boolean };
+    }
+  | {
+      type: 'FETCH_LEXICON_ENTRY';
+      payload: { lang: string; lemma: string; includeKorp?: boolean };
+    }
+  | {
+      type: 'REQUEST_PRO_AI_EXAMPLES';
+      payload: {
+        lang: string;
+        lemma: string;
+        nativeLang: string;
+        partOfSpeech?: string;
+        count?: number;
+      };
+    }
+  | {
+      type: 'RECORD_WATCH_ACTIVITY';
+      payload: {
+        videoId: string;
+        videoTitle: string;
+        source: string;
+        sourceLabel?: string;
+        sourceUrl?: string;
+        sourceLang?: string;
+        nativeLang?: string;
+        activity: 'translate' | 'save';
+      };
     };
 
 export interface ServiceModuleStatus {
@@ -229,3 +284,13 @@ export type VocabGetSubtitleIndexResponse = RuntimeResponse<SubtitleVocabIndexEn
 export type VocabUpdateCardResponse = RuntimeResponse<VocabularyCard>;
 export type VocabDeleteCardResponse = RuntimeResponse<boolean>;
 export type ConsumeDeepLinkTimestampResponse = RuntimeResponse<{ timestampSec: number | null }>;
+export type AuthSessionResponse = RuntimeResponse<AuthSession>;
+export type AuthUserResponse = RuntimeResponse<AuthUser | null>;
+export type AuthLogoutResponse = RuntimeResponse<boolean>;
+export type SyncNowResponse = RuntimeResponse<SyncPushResponse & { pulledCards: number; pulledHistory: number }>;
+export type FetchLexiconEntryResponse = RuntimeResponse<LexiconEntry | null>;
+export type RequestProAiExamplesResponse = RuntimeResponse<{
+  examples: ProAiExampleItem[];
+  quotaRemaining: number;
+}>;
+export type RecordWatchActivityResponse = RuntimeResponse<boolean>;

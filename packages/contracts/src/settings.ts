@@ -1,3 +1,5 @@
+import type { AuthSession } from './auth';
+
 export type ThemeId =
   | 'midnight-glass'
   | 'cinema-transparent'
@@ -63,7 +65,10 @@ export type KeybindAction =
   | 'cycleSubtitleMode'
   | 'cycleTrackMode'
   | 'toggleAutoPause'
-  | 'quickSaveCard';
+  | 'quickSaveCard'
+  | 'decreaseSpeed'
+  | 'increaseSpeed'
+  | 'resetSpeed';
 
 export type KeybindingsMap = Record<KeybindAction, KeybindValue | null>;
 
@@ -75,7 +80,10 @@ export const DEFAULT_KEYBINDINGS: KeybindingsMap = {
   cycleSubtitleMode: { code: 'KeyB' },
   cycleTrackMode: { code: 'KeyT' },
   toggleAutoPause: { code: 'KeyP' },
-  quickSaveCard: { code: 'KeyS' }
+  quickSaveCard: { code: 'KeyS' },
+  decreaseSpeed: { code: 'Minus' },
+  increaseSpeed: { code: 'Equal' },
+  resetSpeed: { code: 'Backspace' }
 };
 
 export interface LLMConfig {
@@ -100,6 +108,14 @@ export interface UserSettings {
   pauseTimerSeconds: number;
   autoPauseAfterCue: boolean;
   autoPauseOnWordClick: boolean;
+  playbackRate: number;
+  cueSlowdownEnabled: boolean;
+  basePlaybackRate: number;
+  cuePlaybackRate: number;
+  adaptivePauseEnabled: boolean;
+  adaptivePauseMultiplier: number;
+  adaptivePauseMinSec: number;
+  adaptivePauseMaxSec: number;
   autoHideControls: boolean;
   showSystemLogs: boolean;
   controlsScale: ControlsScale;
@@ -128,6 +144,9 @@ export interface UserSettings {
   customMirrors: string[];
   blacklistedDomains: string[];
   keybindings: KeybindingsMap;
+  serverUrl: string;
+  portalUrl: string;
+  authSession: AuthSession | null;
 }
 
 export const DEFAULT_BLACKLISTED_DOMAINS: readonly string[] = [
@@ -153,6 +172,14 @@ export const DEFAULT_SETTINGS: UserSettings = {
   pauseTimerSeconds: 0,
   autoPauseAfterCue: false,
   autoPauseOnWordClick: true,
+  playbackRate: 1.0,
+  cueSlowdownEnabled: false,
+  basePlaybackRate: 1.0,
+  cuePlaybackRate: 0.75,
+  adaptivePauseEnabled: false,
+  adaptivePauseMultiplier: 1.0,
+  adaptivePauseMinSec: 0.5,
+  adaptivePauseMaxSec: 8.0,
   autoHideControls: true,
   showSystemLogs: true,
   controlsScale: 'md',
@@ -186,5 +213,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   },
   customMirrors: [],
   blacklistedDomains: [...DEFAULT_BLACKLISTED_DOMAINS],
-  keybindings: { ...DEFAULT_KEYBINDINGS }
+  keybindings: { ...DEFAULT_KEYBINDINGS },
+  serverUrl: 'http://localhost:4000',
+  portalUrl: 'http://localhost:4173',
+  authSession: null
 };

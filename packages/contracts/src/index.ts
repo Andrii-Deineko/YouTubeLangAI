@@ -4,3 +4,6 @@ export * from './vocabulary';
 export * from './plugins';
 export * from './deeplink';
 export * from './messages';
+export * from './auth';
+export * from './lexicon';
+export * from './sync';

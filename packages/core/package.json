@@ -31,6 +31,7 @@
     "@langai/subtitle-kit": "workspace:*",
     "@langai/translators": "workspace:*",
     "@langai/storage": "workspace:*",
+    "@langai/sync-client": "workspace:*",
     "@langai/ui": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

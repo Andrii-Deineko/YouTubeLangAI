@@ -4,10 +4,39 @@ import {
   type SubtitleCue
 } from '@langai/contracts';
 import {
+  quantizePlaybackRate,
+  resolveDynamicPlaybackRate,
+  type DynamicPlaybackRateOptions
+} from '@langai/subtitle-kit';
+import {
   isHoldKeybindRelease,
   matchesHoldKeybind,
   matchesTapKeybind
 } from '../utils/keybinds';
+
+interface VendorPitchVideoElement extends HTMLVideoElement {
+  mozPreservesPitch?: boolean;
+  webkitPreservesPitch?: boolean;
+}
+
+function applyPreservesPitch(video: HTMLVideoElement): void {
+  const vendorVideo = video as VendorPitchVideoElement;
+  try {
+    vendorVideo.preservesPitch = true;
+  } catch {
+    // Ignore unsupported preservesPitch assignment
+  }
+  try {
+    vendorVideo.mozPreservesPitch = true;
+  } catch {
+    // Ignore unsupported vendor property
+  }
+  try {
+    vendorVideo.webkitPreservesPitch = true;
+  } catch {
+    // Ignore unsupported vendor property
+  }
+}
 
 export interface VideoControllerCallbacks {
   onTimeUpdate: (currentTimeSec: number) => void;
@@ -29,6 +58,11 @@ export interface VideoControllerCallbacks {
   onCycleTrackMode?: () => void;
   onToggleAutoPause?: () => void;
   onPauseTimerTick?: (remainingSec: number | null) => void;
+  onDecreaseSpeed?: () => void;
+  onIncreaseSpeed?: () => void;
+  onResetSpeed?: () => void;
+  onPlaybackRateFallback?: () => void;
+  onPlaybackRateApplied?: (effectiveRate: number) => void;
 }
 
 export class VideoController {
@@ -45,6 +79,10 @@ export class VideoController {
   private callbacks: VideoControllerCallbacks;
   private windowAbortController: AbortController | null = null;
   private videoAbortController: AbortController | null = null;
+  private desiredPlaybackRate = 1.0;
+  private isSettingRateProgrammatically = false;
+  private playbackRateSupported = true;
+  private rateRestoreTimestamps: number[] = [];
 
   constructor(callbacks: VideoControllerCallbacks) {
     this.callbacks = callbacks;
@@ -178,6 +216,26 @@ export class VideoController {
         { signal: videoCtrl.signal }
       );
 
+      attachedVideo.addEventListener(
+        'ratechange',
+        () => {
+          if (this.isSettingRateProgrammatically || !this.playbackRateSupported) {
+            return;
+          }
+          if (Math.abs(attachedVideo.playbackRate - this.desiredPlaybackRate) > 0.03) {
+            const now = Date.now();
+            this.rateRestoreTimestamps = this.rateRestoreTimestamps.filter(
+              (ts) => now - ts < 500
+            );
+            if (this.rateRestoreTimestamps.length < 3) {
+              this.rateRestoreTimestamps.push(now);
+              this.setPlaybackRate(this.desiredPlaybackRate);
+            }
+          }
+        },
+        { signal: videoCtrl.signal }
+      );
+
       this.callbacks.onTimeUpdate(attachedVideo.currentTime);
       this.syncLoopState();
     }
@@ -272,6 +330,58 @@ export class VideoController {
     }
   }
 
+  public setPlaybackRate(rate: number): boolean {
+    const quantized = quantizePlaybackRate(rate);
+    this.desiredPlaybackRate = quantized;
+    if (!this.video || !this.playbackRateSupported) {
+      return false;
+    }
+
+    let threw = false;
+    this.isSettingRateProgrammatically = true;
+    try {
+      applyPreservesPitch(this.video);
+      this.video.playbackRate = quantized;
+    } catch {
+      threw = true;
+    } finally {
+      this.isSettingRateProgrammatically = false;
+    }
+
+    if (threw || Math.abs(this.video.playbackRate - quantized) > 0.03) {
+      this.playbackRateSupported = false;
+      this.callbacks.onPlaybackRateFallback?.();
+      return false;
+    }
+
+    this.callbacks.onPlaybackRateApplied?.(quantized);
+    return true;
+  }
+
+  public isPlaybackRateSupported(): boolean {
+    return this.playbackRateSupported;
+  }
+
+  public resetPlaybackRateSupport(): void {
+    this.playbackRateSupported = true;
+    this.rateRestoreTimestamps = [];
+  }
+
+  public applyDynamicPlaybackRate(
+    currentTime: number,
+    cues: readonly SubtitleCue[],
+    opts: DynamicPlaybackRateOptions
+  ): number {
+    const res = resolveDynamicPlaybackRate(currentTime, cues, opts);
+    if (
+      Math.abs(this.desiredPlaybackRate - res.targetRate) >= 0.01 ||
+      (this.video && Math.abs(this.video.playbackRate - res.targetRate) > 0.03)
+    ) {
+      this.setPlaybackRate(res.targetRate);
+    }
+    return res.targetRate;
+  }
+
   public schedulePauseTimer(seconds: number): void {
     this.clearPauseTimer();
     if (seconds <= 0 || !this.video) return;
@@ -318,7 +428,7 @@ export class VideoController {
       }
     };
 
-    this.pauseTimerIntervalId = window.setInterval(checkTick, 100);
+    this.pauseTimerIntervalId = window.setInterval(checkTick, 50);
   }
 
   public resumeAutoPause(): void {
@@ -569,6 +679,27 @@ export class VideoController {
         e.preventDefault();
         e.stopImmediatePropagation();
       }
+      return;
+    }
+
+    if (keybindings.decreaseSpeed && matchesTapKeybind(e, keybindings.decreaseSpeed)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.callbacks.onDecreaseSpeed?.();
+      return;
+    }
+
+    if (keybindings.increaseSpeed && matchesTapKeybind(e, keybindings.increaseSpeed)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.callbacks.onIncreaseSpeed?.();
+      return;
+    }
+
+    if (keybindings.resetSpeed && matchesTapKeybind(e, keybindings.resetSpeed)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.callbacks.onResetSpeed?.();
     }
   }
 

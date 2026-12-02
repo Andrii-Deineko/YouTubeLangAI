@@ -37,11 +37,13 @@ import {
 } from '@langai/storage';
 import {
   SubtitleEngine,
+  calculateAdaptivePauseSeconds,
   detectLanguageFromCues,
   isSameBaseLang,
   normalizeLanguageCode,
   normalizeWord,
-  resolveLanguagePair
+  resolveLanguagePair,
+  stepPlaybackRate
 } from '@langai/subtitle-kit';
 import { WordPopup, type WordSelectionPayload } from '@langai/ui';
 import { VideoController } from '../engine/VideoController';
@@ -138,6 +140,7 @@ export class ContentRunner {
   private retryCooldownTimer: number | null = null;
   private pendingLiveTrackData: CapturedTrackPayload | null = null;
   private autoPauseCountdown: number | null = null;
+  private playbackRateFallbackActive = false;
   private availableTracks: AvailableTrackOption[] = [];
   private systemLogs: SystemLogEntry[] = [];
   private nextLogId = 1;
@@ -357,6 +360,7 @@ export class ContentRunner {
         if (this.isDestroyed) return;
         if (video && this.videoController) {
           this.videoController.attach(video);
+          this.syncPlaybackRateToVideo();
           this.applyPendingDeepLinkToVideo(video);
         }
       },
@@ -413,9 +417,10 @@ export class ContentRunner {
     if (data.error) {
       this.pushLog('warn', data.error, true);
     }
+    const autoPauseActive = this.settings.autoPauseAfterCue || this.playbackRateFallbackActive;
     if (
       data.liveCueBoundary &&
-      this.settings.autoPauseAfterCue &&
+      autoPauseActive &&
       this.activePrimaryCue &&
       this.videoController &&
       !this.videoController.isPaused() &&
@@ -424,7 +429,7 @@ export class ContentRunner {
       this.lastAutoPausedCueId = this.activePrimaryCue.id;
       this.pendingLiveTrackData = data;
       this.videoController.pauseVideo();
-      const timerSec = this.settings.pauseTimerSeconds ?? 0;
+      const timerSec = this.resolveAutoPauseTimerSeconds(this.activePrimaryCue);
       if (timerSec > 0) this.videoController.schedulePauseTimer(timerSec);
       this.renderUI();
       return;
@@ -861,6 +866,7 @@ export class ContentRunner {
           const videoEl = resolved.video ?? resolved.player.findVideo(resolved.container, document);
           if (videoEl && (!currentVideo || !currentVideo.isConnected || videoEl !== currentVideo)) {
             this.videoController.attach(videoEl);
+            this.syncPlaybackRateToVideo();
           }
         }
       });
@@ -890,14 +896,23 @@ export class ContentRunner {
 
         const isTranslationVisible = this.isTranslationEnabled(this.settings);
         const offsetSec = this.settings.subtitleOffsetSec ?? 0;
+        const cues = this.primaryEngine.getCues();
+        if (this.settings.cueSlowdownEnabled) {
+          this.videoController.applyDynamicPlaybackRate(timeSec - offsetSec, cues, {
+            cueSlowdownEnabled: true,
+            basePlaybackRate: this.settings.basePlaybackRate ?? 1.0,
+            cuePlaybackRate: this.settings.cuePlaybackRate ?? 0.75
+          });
+        }
         const nextPrimary = this.primaryEngine.getCueAt(timeSec, offsetSec);
         const nextTranslated =
           isTranslationVisible && nextPrimary && this.hasNativeTranslatedTrack
             ? this.translatedEngine.getCueAt(timeSec, offsetSec)
             : null;
 
+        const autoPauseActive = this.settings.autoPauseAfterCue || this.playbackRateFallbackActive;
         if (
-          this.settings.autoPauseAfterCue &&
+          autoPauseActive &&
           this.service?.capabilities.cueSeeking &&
           this.activePrimaryCue &&
           !this.videoController.isPaused() &&
@@ -906,7 +921,7 @@ export class ContentRunner {
         ) {
           this.lastAutoPausedCueId = this.activePrimaryCue.id;
           this.videoController.pauseVideo();
-          const timerSec = this.settings.pauseTimerSeconds ?? 0;
+          const timerSec = this.resolveAutoPauseTimerSeconds(this.activePrimaryCue);
           if (timerSec > 0) {
             this.videoController.schedulePauseTimer(timerSec);
           }
@@ -984,6 +999,19 @@ export class ContentRunner {
       onCycleSubtitleMode: () => this.handleCycleSubtitleMode(),
       onCycleTrackMode: () => this.handleCycleTrackMode(),
       onToggleAutoPause: () => this.handleToggleAutoPause(),
+      onDecreaseSpeed: () => this.handleStepPlaybackRate(-1),
+      onIncreaseSpeed: () => this.handleStepPlaybackRate(1),
+      onResetSpeed: () => this.handleResetPlaybackRate(),
+      onPlaybackRateFallback: () => {
+        if (!this.playbackRateFallbackActive) {
+          this.playbackRateFallbackActive = true;
+          this.pushLog(
+            'warn',
+            'Playback speed control blocked by player; falling back to adaptive auto-pause',
+            true
+          );
+        }
+      },
       onPauseTimerTick: (remainingSec) => {
         if (this.autoPauseCountdown !== remainingSec) {
           this.autoPauseCountdown = remainingSec;
@@ -1065,6 +1093,7 @@ export class ContentRunner {
 
     if (videoEl) {
       this.videoController.attach(videoEl);
+      this.syncPlaybackRateToVideo();
       this.applyPendingDeepLinkToVideo(videoEl);
     }
 
@@ -1218,6 +1247,99 @@ export class ContentRunner {
     void this.handleUpdateSettings({ autoPauseAfterCue: next });
   }
 
+  private resolveAutoPauseTimerSeconds(cue: SubtitleCue): number {
+    if (this.settings.adaptivePauseEnabled || this.playbackRateFallbackActive) {
+      return calculateAdaptivePauseSeconds(cue, {
+        multiplier: this.settings.adaptivePauseMultiplier,
+        minSec: this.settings.adaptivePauseMinSec,
+        maxSec: this.settings.adaptivePauseMaxSec
+      });
+    }
+    return this.settings.pauseTimerSeconds ?? 0;
+  }
+
+  private syncPlaybackRateToVideo(): void {
+    if (!this.videoController || !this.videoController.getVideo()) return;
+    if (!this.settings.enabled) return;
+    if (this.settings.cueSlowdownEnabled) {
+      const offsetSec = this.settings.subtitleOffsetSec ?? 0;
+      const currentTime = this.videoController.getCurrentTime() - offsetSec;
+      this.videoController.applyDynamicPlaybackRate(currentTime, this.primaryEngine.getCues(), {
+        cueSlowdownEnabled: true,
+        basePlaybackRate: this.settings.basePlaybackRate ?? 1.0,
+        cuePlaybackRate: this.settings.cuePlaybackRate ?? 0.75
+      });
+    } else {
+      this.videoController.setPlaybackRate(this.settings.playbackRate ?? 1.0);
+    }
+  }
+
+  private handleStepPlaybackRate(deltaSteps: number): void {
+    if (this.settings.cueSlowdownEnabled) {
+      const current = this.settings.cuePlaybackRate ?? 0.75;
+      const next = stepPlaybackRate(current, deltaSteps);
+      if (next !== current) {
+        const offsetSec = this.settings.subtitleOffsetSec ?? 0;
+        const currentTime = (this.videoController?.getCurrentTime() ?? 0) - offsetSec;
+        this.videoController?.applyDynamicPlaybackRate(currentTime, this.primaryEngine.getCues(), {
+          cueSlowdownEnabled: true,
+          basePlaybackRate: this.settings.basePlaybackRate ?? 1.0,
+          cuePlaybackRate: next
+        });
+        void this.handleUpdateSettings({ cuePlaybackRate: next });
+      }
+    } else {
+      const current = this.settings.playbackRate ?? 1.0;
+      const next = stepPlaybackRate(current, deltaSteps);
+      if (next !== current) {
+        this.videoController?.setPlaybackRate(next);
+        void this.handleUpdateSettings({ playbackRate: next });
+      }
+    }
+  }
+
+  private handleResetPlaybackRate(): void {
+    this.videoController?.setPlaybackRate(1.0);
+    if (this.settings.cueSlowdownEnabled) {
+      void this.handleUpdateSettings({ cuePlaybackRate: 1.0, basePlaybackRate: 1.0 });
+    } else {
+      void this.handleUpdateSettings({ playbackRate: 1.0 });
+    }
+  }
+
+  private reportWatchActivity(
+    activity: 'translate' | 'save',
+    overrides?: { sourceLang?: string; nativeLang?: string }
+  ): void {
+    if (this.isDestroyed || !isExtensionContextValid()) return;
+    const videoId = this.getActiveVideoId();
+    if (!videoId || videoId === 'unknown') return;
+    const identity = this.getMediaIdentity();
+    const videoTitle = this.getCleanVideoTitle();
+    const source = identity?.serviceId ?? this.service?.id ?? 'web';
+    const sourceLabel = identity?.badgeLabel ?? this.service?.badgeLabel ?? this.service?.name;
+    const sourceUrl =
+      identity?.canonicalUrl ??
+      (typeof window !== 'undefined' ? stripUrlHash(window.location.href) : undefined);
+    const sourceLang = overrides?.sourceLang ?? this.resolveEffectiveTrackSourceLang();
+    const nativeLang =
+      overrides?.nativeLang ?? normalizeLanguageCode(this.settings.nativeLang || 'uk');
+
+    void sendRuntimeMessage<boolean>({
+      type: 'RECORD_WATCH_ACTIVITY',
+      payload: {
+        videoId,
+        videoTitle,
+        source,
+        sourceLabel,
+        sourceUrl,
+        sourceLang,
+        nativeLang,
+        activity
+      }
+    }).catch(() => undefined);
+  }
+
   private handleQuickSaveShortcut(): boolean {
     const targetCue = this.selectedSelection?.cue ?? this.activePrimaryCue;
     if (!targetCue) return false;
@@ -1242,6 +1364,10 @@ export class ContentRunner {
         });
         if (res.ok && isValidTranslationText(res.data.translation)) {
           translation = res.data.translation;
+          this.reportWatchActivity('translate', {
+            sourceLang: effectiveSource,
+            nativeLang: effectiveTarget
+          });
         }
       } catch {
         // Fallback to raw targetWord
@@ -1286,12 +1412,23 @@ export class ContentRunner {
     const nextPair = resolveLanguagePair(next, this.trackMeta?.lang);
     const nextShowTrans = this.isTranslationEnabled(next);
 
-    if (
-      !next.enabled ||
-      !next.autoPauseAfterCue ||
-      (next.pauseTimerSeconds ?? 0) <= 0
-    ) {
+    const autoPauseActive = next.autoPauseAfterCue || this.playbackRateFallbackActive;
+    const hasPauseTimer =
+      next.adaptivePauseEnabled ||
+      this.playbackRateFallbackActive ||
+      (next.pauseTimerSeconds ?? 0) > 0;
+    if (!next.enabled || !autoPauseActive || !hasPauseTimer) {
       this.videoController?.clearPauseTimer();
+    }
+
+    const playbackRateChanged =
+      next.playbackRate !== prev.playbackRate ||
+      next.cueSlowdownEnabled !== prev.cueSlowdownEnabled ||
+      next.basePlaybackRate !== prev.basePlaybackRate ||
+      next.cuePlaybackRate !== prev.cuePlaybackRate ||
+      next.enabled !== prev.enabled;
+    if (playbackRateChanged) {
+      this.syncPlaybackRateToVideo();
     }
 
     const langChanged =
@@ -1428,6 +1565,13 @@ export class ContentRunner {
       type: 'VOCAB_SAVE_CARD',
       payload: { card }
     });
+
+    if (response.ok) {
+      this.reportWatchActivity('save', {
+        sourceLang: resolvedSourceLang,
+        nativeLang: userNativeLang
+      });
+    }
 
     const savedCard = response.ok && response.data ? response.data : card;
     this.savedWordKeys.add(this.buildSavedKey(params.word, vid, params.cue.startTime));

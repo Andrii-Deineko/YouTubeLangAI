@@ -5,6 +5,7 @@ import type { VocabularyCard } from '@langai/contracts';
 import {
   createVocabularyCard,
   DB_NAME,
+  DB_VERSION,
   getCardMediaBlob,
   getDB,
   getMasteryLevel,
@@ -87,9 +88,9 @@ describe('@langai/storage v3 schema, migration, smart merge, and mastery levels'
     });
     v2Db.close();
 
-    // 2. Open with v3 getDB() and verify upgrade + backfill
+    // 2. Open with latest getDB() and verify upgrade + backfill
     const v3Db = await getDB();
-    expect(v3Db.version).toBe(3);
+    expect(v3Db.version).toBe(DB_VERSION);
     const tx = v3Db.transaction('vocabulary_cards', 'readonly');
     expect(tx.store.indexNames.contains('sourceLang')).toBe(true);
     expect(tx.store.indexNames.contains('langLemma')).toBe(true);

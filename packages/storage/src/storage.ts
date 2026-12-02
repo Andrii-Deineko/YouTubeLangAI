@@ -4,6 +4,7 @@ import {
   DEFAULT_SETTINGS,
   getMasteryLevel,
   type ActiveListeningMode,
+  type AuthSession,
   type CardEncounter,
   type ControlsScale,
   type FontFamily,
@@ -375,6 +376,44 @@ export function mergeSettings(raw: unknown): UserSettings {
       ? obj.autoPauseOnWordClick
       : DEFAULT_SETTINGS.autoPauseOnWordClick;
 
+  const clampRate = (val: unknown, fallback: number): number => {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+    const clamped = Math.max(0.25, Math.min(2.5, val));
+    return Math.round(clamped * 20) / 20;
+  };
+
+  const playbackRate = clampRate(obj.playbackRate, DEFAULT_SETTINGS.playbackRate);
+  const cueSlowdownEnabled =
+    typeof obj.cueSlowdownEnabled === 'boolean'
+      ? obj.cueSlowdownEnabled
+      : DEFAULT_SETTINGS.cueSlowdownEnabled;
+  const basePlaybackRate = clampRate(obj.basePlaybackRate, DEFAULT_SETTINGS.basePlaybackRate);
+  const cuePlaybackRate = clampRate(obj.cuePlaybackRate, DEFAULT_SETTINGS.cuePlaybackRate);
+
+  const adaptivePauseEnabled =
+    typeof obj.adaptivePauseEnabled === 'boolean'
+      ? obj.adaptivePauseEnabled
+      : DEFAULT_SETTINGS.adaptivePauseEnabled;
+
+  const rawAdaptiveMult =
+    typeof obj.adaptivePauseMultiplier === 'number' && Number.isFinite(obj.adaptivePauseMultiplier)
+      ? obj.adaptivePauseMultiplier
+      : DEFAULT_SETTINGS.adaptivePauseMultiplier;
+  const adaptivePauseMultiplier = Math.round(Math.max(0.5, Math.min(2.0, rawAdaptiveMult)) * 10) / 10;
+
+  const rawAdaptiveMin =
+    typeof obj.adaptivePauseMinSec === 'number' && Number.isFinite(obj.adaptivePauseMinSec)
+      ? obj.adaptivePauseMinSec
+      : DEFAULT_SETTINGS.adaptivePauseMinSec;
+  const adaptivePauseMinSec = Math.round(Math.max(0.2, Math.min(5.0, rawAdaptiveMin)) * 20) / 20;
+
+  const rawAdaptiveMax =
+    typeof obj.adaptivePauseMaxSec === 'number' && Number.isFinite(obj.adaptivePauseMaxSec)
+      ? obj.adaptivePauseMaxSec
+      : DEFAULT_SETTINGS.adaptivePauseMaxSec;
+  const adaptivePauseMaxSec =
+    Math.round(Math.max(adaptivePauseMinSec, Math.min(30.0, rawAdaptiveMax)) * 20) / 20;
+
   const autoHideControls =
     typeof obj.autoHideControls === 'boolean'
       ? obj.autoHideControls
@@ -506,6 +545,49 @@ export function mergeSettings(raw: unknown): UserSettings {
 
   const keybindings = parseKeybindings(obj);
 
+  const serverUrl =
+    typeof obj.serverUrl === 'string' && obj.serverUrl.trim()
+      ? obj.serverUrl.trim().replace(/\/+$/, '')
+      : DEFAULT_SETTINGS.serverUrl;
+
+  const portalUrl =
+    typeof obj.portalUrl === 'string' && obj.portalUrl.trim()
+      ? obj.portalUrl.trim().replace(/\/+$/, '')
+      : DEFAULT_SETTINGS.portalUrl;
+
+  const rawSession = asRecord(obj.authSession);
+  const rawUser = asRecord(rawSession.user);
+  const authSession: AuthSession | null =
+    typeof rawSession.accessToken === 'string' &&
+    rawSession.accessToken.length > 0 &&
+    typeof rawSession.refreshToken === 'string' &&
+    typeof rawSession.expiresAt === 'string' &&
+    typeof rawUser.id === 'string' &&
+    typeof rawUser.email === 'string' &&
+    (rawUser.role === 'guest' ||
+      rawUser.role === 'free' ||
+      rawUser.role === 'pro' ||
+      rawUser.role === 'admin')
+      ? {
+          accessToken: rawSession.accessToken,
+          refreshToken: rawSession.refreshToken,
+          expiresAt: rawSession.expiresAt,
+          user: {
+            id: rawUser.id,
+            email: rawUser.email,
+            ...(typeof rawUser.displayName === 'string'
+              ? { displayName: rawUser.displayName }
+              : {}),
+            ...(typeof rawUser.avatarUrl === 'string' ? { avatarUrl: rawUser.avatarUrl } : {}),
+            role: rawUser.role,
+            aiMonthlyQuota:
+              typeof rawUser.aiMonthlyQuota === 'number' ? rawUser.aiMonthlyQuota : 0,
+            aiMonthlyUsed: typeof rawUser.aiMonthlyUsed === 'number' ? rawUser.aiMonthlyUsed : 0,
+            createdAt: typeof rawUser.createdAt === 'string' ? rawUser.createdAt : ''
+          }
+        }
+      : null;
+
   return {
     enabled,
     uiLanguage,
@@ -522,6 +604,14 @@ export function mergeSettings(raw: unknown): UserSettings {
     pauseTimerSeconds,
     autoPauseAfterCue,
     autoPauseOnWordClick,
+    playbackRate,
+    cueSlowdownEnabled,
+    basePlaybackRate,
+    cuePlaybackRate,
+    adaptivePauseEnabled,
+    adaptivePauseMultiplier,
+    adaptivePauseMinSec,
+    adaptivePauseMaxSec,
     autoHideControls,
     showSystemLogs,
     controlsScale,
@@ -549,7 +639,10 @@ export function mergeSettings(raw: unknown): UserSettings {
     enabledServices,
     customMirrors,
     blacklistedDomains,
-    keybindings
+    keybindings,
+    serverUrl,
+    portalUrl,
+    authSession
   };
 }
 

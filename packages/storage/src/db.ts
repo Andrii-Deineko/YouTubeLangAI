@@ -3,7 +3,9 @@ import {
   isValidTranslationText,
   type AIExplanation,
   type QuickTranslationResult,
-  type VocabularyCard
+  type SyncOutboxItem,
+  type VocabularyCard,
+  type WatchHistoryItem
 } from '@langai/contracts';
 import {
   mergeUniqueStrings,
@@ -72,10 +74,27 @@ interface LangAIDBSchema extends DBSchema {
       updatedAt: number;
     };
   };
+  watch_history: {
+    key: string;
+    value: WatchHistoryItem;
+    indexes: {
+      videoId: string;
+      lastWatchedAt: string;
+    };
+  };
+  sync_outbox: {
+    key: string;
+    value: SyncOutboxItem;
+    indexes: {
+      createdAt: string;
+      entityType: SyncOutboxItem['entityType'];
+    };
+  };
 }
 
 export const DB_NAME = 'yt-lang-ai-cache';
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
+export const SYNC_CURSOR_KEY = 'langai_sync_cursor';
 
 export const TRANSLATION_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 export const TRANSLATION_CACHE_MAX_ENTRIES = 500;
@@ -169,14 +188,45 @@ export function getDB(): Promise<IDBPDatabase<LangAIDBSchema>> {
             }
           }
         }
+
+        if (!db.objectStoreNames.contains('watch_history')) {
+          const watchStore = db.createObjectStore('watch_history', { keyPath: 'id' });
+          watchStore.createIndex('videoId', 'videoId');
+          watchStore.createIndex('lastWatchedAt', 'lastWatchedAt');
+        } else {
+          const watchStore = tx.objectStore('watch_history');
+          if (!watchStore.indexNames.contains('videoId')) {
+            watchStore.createIndex('videoId', 'videoId');
+          }
+          if (!watchStore.indexNames.contains('lastWatchedAt')) {
+            watchStore.createIndex('lastWatchedAt', 'lastWatchedAt');
+          }
+        }
+
+        if (!db.objectStoreNames.contains('sync_outbox')) {
+          const outboxStore = db.createObjectStore('sync_outbox', { keyPath: 'id' });
+          outboxStore.createIndex('createdAt', 'createdAt');
+          outboxStore.createIndex('entityType', 'entityType');
+        } else {
+          const outboxStore = tx.objectStore('sync_outbox');
+          if (!outboxStore.indexNames.contains('createdAt')) {
+            outboxStore.createIndex('createdAt', 'createdAt');
+          }
+          if (!outboxStore.indexNames.contains('entityType')) {
+            outboxStore.createIndex('entityType', 'entityType');
+          }
+        }
       }
     });
   }
   return dbPromise;
 }
 
+let inMemorySyncCursor: string | null = null;
+
 export function resetDBInstanceForTesting(): void {
   dbPromise = null;
+  inMemorySyncCursor = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -548,4 +598,111 @@ export async function clearAllCaches(): Promise<void> {
     db.clear('translations'),
     db.clear('ai_explanations')
   ]);
+}
+
+// ---------------------------------------------------------------------------
+// Watch History IndexedDB CRUD (v4)
+// ---------------------------------------------------------------------------
+
+export async function putWatchHistoryInDB(item: WatchHistoryItem): Promise<void> {
+  const db = await getDB();
+  await db.put('watch_history', item);
+}
+
+export async function getAllWatchHistoryFromDB(): Promise<WatchHistoryItem[]> {
+  const db = await getDB();
+  const items = await db.getAll('watch_history');
+  return items.sort(
+    (a, b) => new Date(b.lastWatchedAt).getTime() - new Date(a.lastWatchedAt).getTime()
+  );
+}
+
+export async function getWatchHistoryByVideoIdFromDB(
+  videoId: string
+): Promise<WatchHistoryItem | null> {
+  if (!videoId) return null;
+  const db = await getDB();
+  return (await db.getFromIndex('watch_history', 'videoId', videoId)) ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Sync Outbox IndexedDB CRUD & Sync Cursor (v4)
+// ---------------------------------------------------------------------------
+
+export async function enqueueSyncOutboxInDB(item: SyncOutboxItem): Promise<void> {
+  const db = await getDB();
+  await db.put('sync_outbox', item);
+}
+
+export async function getSyncOutboxFromDB(): Promise<SyncOutboxItem[]> {
+  const db = await getDB();
+  const items = await db.getAllFromIndex('sync_outbox', 'createdAt');
+  return items;
+}
+
+export async function removeSyncOutboxItemsInDB(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const db = await getDB();
+  const tx = db.transaction('sync_outbox', 'readwrite');
+  const store = tx.objectStore('sync_outbox');
+  for (const id of ids) {
+    await store.delete(id);
+  }
+  await tx.done;
+}
+
+export async function markSyncOutboxAttemptInDB(id: string, error: string): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction('sync_outbox', 'readwrite');
+  const store = tx.objectStore('sync_outbox');
+  const existing = await store.get(id);
+  if (existing) {
+    await store.put({
+      ...existing,
+      attempts: (existing.attempts ?? 0) + 1,
+      lastError: error
+    });
+  }
+  await tx.done;
+}
+
+function isChromeLocalStorageAvailableForSync(): boolean {
+  try {
+    return (
+      typeof chrome !== 'undefined' &&
+      Boolean(chrome?.storage?.local) &&
+      Boolean(chrome?.runtime?.id)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function getSyncCursor(): Promise<string | null> {
+  if (isChromeLocalStorageAvailableForSync()) {
+    try {
+      const result = await chrome.storage.local.get(SYNC_CURSOR_KEY);
+      const val = result[SYNC_CURSOR_KEY];
+      return typeof val === 'string' && val.length > 0 ? val : null;
+    } catch {
+      return inMemorySyncCursor;
+    }
+  }
+  return inMemorySyncCursor;
+}
+
+export async function setSyncCursor(cursor: string | null): Promise<void> {
+  const normalized = cursor && cursor.length > 0 ? cursor : null;
+  inMemorySyncCursor = normalized;
+  if (isChromeLocalStorageAvailableForSync()) {
+    try {
+      if (normalized === null) {
+        await chrome.storage.local.remove(SYNC_CURSOR_KEY);
+      } else {
+        await chrome.storage.local.set({ [SYNC_CURSOR_KEY]: normalized });
+      }
+    } catch {
+      // Fallback already updated in memory
+    }
+  }
 }

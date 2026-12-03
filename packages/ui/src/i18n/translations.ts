@@ -6,6 +6,8 @@ export interface UiTranslationStrings {
   wordsDue: (words: number, due: number) => string;
   fullscreen: string;
   openFullscreenTrainer: string;
+  tallWindow: string;
+  openTallWindow: string;
   tabTrainer: string;
   tabVocabulary: string;
   tabSettings: string;
@@ -394,6 +396,8 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     wordsDue: (words: number, due: number) => `${words} words · ${due} due for review`,
     fullscreen: 'Fullscreen',
     openFullscreenTrainer: 'Open fullscreen trainer',
+    tallWindow: 'Tall',
+    openTallWindow: 'Open in a taller resizable floating window',
     tabTrainer: 'Trainer',
     tabVocabulary: 'Vocabulary',
     tabSettings: 'Settings',
@@ -793,6 +797,8 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     wordsDue: (words: number, due: number) => `${words} слів · ${due} на повторення`,
     fullscreen: 'На весь екран',
     openFullscreenTrainer: 'Відкрити тренажер на весь екран',
+    tallWindow: 'Високе вікно',
+    openTallWindow: 'Відкрити у вищому плаваючому вікні зі зміною розміру',
     tabTrainer: 'Тренажер',
     tabVocabulary: 'Словник',
     tabSettings: 'Налаштування',

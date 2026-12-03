@@ -1,6 +1,7 @@
-import { useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   Check,
+  ChevronDown,
   Copy,
   Download,
   ExternalLink,
@@ -8,7 +9,8 @@ import {
   Search,
   Send,
   Trash2,
-  Upload
+  Upload,
+  X
 } from 'lucide-react';
 import type {
   AnkiExportResponse,
@@ -29,6 +31,27 @@ import { CardThumbnail } from './CardThumbnail';
 import { MarqueeText } from './MarqueeText';
 
 type VocabFilter = 'all' | 'due' | 'new' | 'learning' | 'review';
+type OpenToolbarMenu = 'filter' | 'export' | null;
+
+const VOCAB_FILTERS: readonly VocabFilter[] = ['all', 'due', 'new', 'learning', 'review'];
+
+function matchesStatusFilter(card: VocabularyCard, status: VocabFilter, nowMs: number): boolean {
+  switch (status) {
+    case 'all':
+      return true;
+    case 'due':
+      return new Date(card.fsrsState.due).getTime() <= nowMs;
+    case 'new':
+      return card.fsrsState.state === State.New;
+    case 'learning':
+      return (
+        card.fsrsState.state === State.Learning ||
+        card.fsrsState.state === State.Relearning
+      );
+    case 'review':
+      return card.fsrsState.state === State.Review;
+  }
+}
 
 export interface VocabularyListProps {
   cards: VocabularyCard[];
@@ -70,12 +93,43 @@ export function VocabularyList({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<VocabFilter>('all');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [openMenu, setOpenMenu] = useState<OpenToolbarMenu>(null);
   const [ankiLoading, setAnkiLoading] = useState(false);
   const [exportStatus, setExportStatus] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
   const [copiedTelegram, setCopiedTelegram] = useState(false);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const filterMenuRef = useRef<HTMLDivElement | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+
+    const handlePointerDown = (event: MouseEvent): void => {
+      const target = event.target as Node;
+      const insideFilter = filterMenuRef.current?.contains(target) ?? false;
+      const insideExport = exportMenuRef.current?.contains(target) ?? false;
+      if (!insideFilter && !insideExport) {
+        setOpenMenu(null);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setOpenMenu(null);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenu]);
 
   const sourceTabs = useMemo(() => {
     const map = new Map<string, string>();
@@ -91,29 +145,11 @@ export function VocabularyList({
     ];
   }, [cards, t.allSources]);
 
-  const filteredCards = useMemo(() => {
-    const nowMs = Date.now();
+  const scopedCards = useMemo(() => {
     const q = query.trim().toLowerCase();
 
     return cards.filter((card) => {
       if (sourceFilter !== 'all' && (card.source || 'other') !== sourceFilter) {
-        return false;
-      }
-
-      if (filter === 'due' && new Date(card.fsrsState.due).getTime() > nowMs) {
-        return false;
-      }
-      if (filter === 'new' && card.fsrsState.state !== State.New) {
-        return false;
-      }
-      if (
-        filter === 'learning' &&
-        card.fsrsState.state !== State.Learning &&
-        card.fsrsState.state !== State.Relearning
-      ) {
-        return false;
-      }
-      if (filter === 'review' && card.fsrsState.state !== State.Review) {
         return false;
       }
 
@@ -127,7 +163,31 @@ export function VocabularyList({
         (card.sourceTitle?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [cards, filter, sourceFilter, query]);
+  }, [cards, sourceFilter, query]);
+
+  const { filteredCards, filterCounts } = useMemo(() => {
+    const nowMs = Date.now();
+    const counts: Record<VocabFilter, number> = {
+      all: scopedCards.length,
+      due: 0,
+      new: 0,
+      learning: 0,
+      review: 0
+    };
+    const matched: VocabularyCard[] = [];
+
+    for (const card of scopedCards) {
+      if (matchesStatusFilter(card, 'due', nowMs)) counts.due += 1;
+      if (matchesStatusFilter(card, 'new', nowMs)) counts.new += 1;
+      if (matchesStatusFilter(card, 'learning', nowMs)) counts.learning += 1;
+      if (matchesStatusFilter(card, 'review', nowMs)) counts.review += 1;
+      if (matchesStatusFilter(card, filter, nowMs)) {
+        matched.push(card);
+      }
+    }
+
+    return { filteredCards: matched, filterCounts: counts };
+  }, [scopedCards, filter]);
 
   const handleAnkiExport = async (): Promise<void> => {
     if (filteredCards.length === 0 || ankiLoading) return;
@@ -200,26 +260,255 @@ export function VocabularyList({
     review: t.filterReview
   };
 
+  const dropdownSurfaceStyle = {
+    backgroundColor: 'rgb(var(--ytai-bg-rgb))',
+    borderColor: 'var(--ytai-border)',
+    boxShadow: '0 12px 32px -4px rgba(0, 0, 0, 0.75), 0 4px 12px rgba(0, 0, 0, 0.4)'
+  };
+
+  const filterOpen = openMenu === 'filter';
+  const exportOpen = openMenu === 'export';
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-      {/* Search & Filters */}
+      {/* Compact Single-Row Toolbar & Optional Source Tabs */}
       <div className="shrink-0 space-y-2">
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-          />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t.searchPlaceholder}
-            style={{
-              backgroundColor: 'var(--ytai-surface)',
-              borderColor: 'var(--ytai-border)'
-            }}
-            className="ytai-input w-full rounded-xl border py-2 pl-9 pr-3 text-xs"
-          />
+        <div className="flex items-center gap-1.5">
+          {/* Search Input */}
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              style={{
+                backgroundColor: 'var(--ytai-surface)',
+                borderColor: 'var(--ytai-border)'
+              }}
+              className={`ytai-input h-8 w-full rounded-xl border pl-8 text-xs ${
+                query ? 'pr-7' : 'pr-2.5'
+              }`}
+            />
+            {query.length > 0 && (
+              <button
+                type="button"
+                aria-label={t.clearSearch}
+                title={t.clearSearch}
+                onClick={() => {
+                  setQuery('');
+                  searchInputRef.current?.focus();
+                }}
+                style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+                className="absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md transition hover:bg-[rgba(var(--ytai-accent-rgb),0.15)] hover:text-[var(--ytai-text-primary)]"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+
+          {/* Filter Dropdown */}
+          <div ref={filterMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={filterOpen}
+              aria-label={t.filterByStatus}
+              onClick={() => setOpenMenu((prev) => (prev === 'filter' ? null : 'filter'))}
+              style={{
+                backgroundColor: 'var(--ytai-surface)',
+                borderColor: filterOpen ? 'var(--ytai-accent)' : 'var(--ytai-border)',
+                color:
+                  filterOpen || filter !== 'all'
+                    ? 'var(--ytai-text-primary)'
+                    : 'var(--ytai-text-secondary)',
+                boxShadow: filterOpen ? '0 0 0 1px var(--ytai-accent)' : undefined
+              }}
+              className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-[11px] font-medium transition hover:bg-[rgba(var(--ytai-accent-rgb),0.12)] focus:outline-none"
+            >
+              <span>
+                {filterLabels[filter]} · {filteredCards.length}
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                  filterOpen ? 'rotate-180' : ''
+                }`}
+                style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+              />
+            </button>
+
+            {filterOpen && (
+              <div
+                role="listbox"
+                aria-label={t.filterByStatus}
+                style={dropdownSurfaceStyle}
+                className="absolute right-0 top-full z-50 mt-1.5 min-w-[164px] rounded-xl border p-1 backdrop-blur-md"
+              >
+                {VOCAB_FILTERS.map((status) => {
+                  const isSelected = filter === status;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => {
+                        setFilter(status);
+                        setOpenMenu(null);
+                      }}
+                      style={{
+                        backgroundColor: isSelected
+                          ? 'rgba(var(--ytai-accent-rgb), 0.16)'
+                          : 'transparent',
+                        color: isSelected
+                          ? 'var(--ytai-accent)'
+                          : 'var(--ytai-text-primary)'
+                      }}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium transition hover:bg-[rgba(var(--ytai-accent-rgb),0.12)]"
+                    >
+                      <span className="truncate">{filterLabels[status]}</span>
+                      <span
+                        className="shrink-0 tabular-nums text-[10px]"
+                        style={{
+                          color: isSelected
+                            ? 'var(--ytai-accent)'
+                            : 'var(--ytai-text-muted, var(--ytai-text-secondary))'
+                        }}
+                      >
+                        {filterCounts[status]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Export Dropdown */}
+          <div ref={exportMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={exportOpen}
+              onClick={() => setOpenMenu((prev) => (prev === 'export' ? null : 'export'))}
+              style={{
+                backgroundColor: 'var(--ytai-surface)',
+                borderColor: exportOpen ? 'var(--ytai-accent)' : 'var(--ytai-border)',
+                color: 'var(--ytai-text-primary)',
+                boxShadow: exportOpen ? '0 0 0 1px var(--ytai-accent)' : undefined
+              }}
+              className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-[11px] font-medium transition hover:bg-[rgba(var(--ytai-accent-rgb),0.12)] focus:outline-none"
+            >
+              {ankiLoading ? (
+                <Loader2
+                  className="h-3.5 w-3.5 shrink-0 animate-spin"
+                  style={{ color: 'var(--ytai-accent)' }}
+                />
+              ) : copiedTelegram ? (
+                <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              ) : null}
+              <span>{copiedTelegram ? t.copied : t.exportBtn}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                  exportOpen ? 'rotate-180' : ''
+                }`}
+                style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+              />
+            </button>
+
+            {exportOpen && (
+              <div
+                role="menu"
+                aria-label={t.exportBtn}
+                style={dropdownSurfaceStyle}
+                className="absolute right-0 top-full z-50 mt-1.5 min-w-[172px] rounded-xl border p-1 backdrop-blur-md"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={filteredCards.length === 0 || ankiLoading}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void handleAnkiExport();
+                  }}
+                  style={{ color: 'var(--ytai-text-primary)' }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium transition hover:bg-[rgba(var(--ytai-accent-rgb),0.14)] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  {ankiLoading ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 shrink-0 animate-spin"
+                      style={{ color: 'var(--ytai-accent)' }}
+                    />
+                  ) : (
+                    <Upload
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: 'var(--ytai-accent)' }}
+                    />
+                  )}
+                  <span className="truncate">{t.ankiConnectBtn}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={filteredCards.length === 0}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    downloadVocabularyCsv(filteredCards);
+                  }}
+                  style={{ color: 'var(--ytai-text-primary)' }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium transition hover:bg-[rgba(var(--ytai-accent-rgb),0.14)] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <span className="truncate">{t.csvBtn}</span>
+                </button>
+
+                <div
+                  role="separator"
+                  className="my-1 border-t"
+                  style={{ borderColor: 'var(--ytai-border)' }}
+                />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={filteredCards.length === 0}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    void handleCopyTelegram();
+                  }}
+                  style={{ color: 'var(--ytai-text-primary)' }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium transition hover:bg-[rgba(var(--ytai-accent-rgb),0.14)] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  {copiedTelegram ? (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                  )}
+                  <span className="truncate">{copiedTelegram ? t.copied : t.tgCopy}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={filteredCards.length === 0}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    handleShareTelegram();
+                  }}
+                  style={{ color: 'var(--ytai-text-primary)' }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium transition hover:bg-[rgba(var(--ytai-accent-rgb),0.14)] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <Send className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                  <span className="truncate">{t.telegramBtn}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Dynamic Platform Source Tabs */}
@@ -256,106 +545,6 @@ export function VocabularyList({
             ))}
           </div>
         )}
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-1">
-            {(['all', 'due', 'new', 'learning', 'review'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setFilter(tab)}
-                style={
-                  filter === tab
-                    ? {
-                        backgroundColor: 'var(--ytai-accent)',
-                        color: 'var(--ytai-accent-fg, #ffffff)'
-                      }
-                    : {
-                        backgroundColor: 'var(--ytai-surface)',
-                        borderColor: 'var(--ytai-border)',
-                        color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
-                      }
-                }
-                className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
-                  filter === tab
-                    ? 'border-transparent shadow-sm'
-                    : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
-                }`}
-              >
-                {filterLabels[tab]}
-              </button>
-            ))}
-          </div>
-          <span
-            className="text-[11px]"
-            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-          >
-            {filteredCards.length} / {cards.length}
-          </span>
-        </div>
-      </div>
-
-      {/* Export Toolbar */}
-      <div
-        className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-xl border p-2 transition-colors"
-        style={{
-          backgroundColor: 'var(--ytai-surface)',
-          borderColor: 'var(--ytai-border)'
-        }}
-      >
-        <button
-          type="button"
-          disabled={filteredCards.length === 0}
-          onClick={() => downloadVocabularyCsv(filteredCards)}
-          style={{ borderColor: 'var(--ytai-border)' }}
-          className="ytai-control-btn flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition disabled:opacity-40"
-        >
-          <Download className="h-3.5 w-3.5 text-emerald-400" />
-          <span>{t.csvBtn}</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={filteredCards.length === 0 || ankiLoading}
-          onClick={() => void handleAnkiExport()}
-          style={{
-            backgroundColor: 'var(--ytai-accent)',
-            color: 'var(--ytai-accent-fg, #ffffff)'
-          }}
-          className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition hover:opacity-90 disabled:opacity-40"
-        >
-          {ankiLoading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Upload className="h-3.5 w-3.5" />
-          )}
-          <span>{t.ankiConnectBtn}</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={filteredCards.length === 0}
-          onClick={() => void handleCopyTelegram()}
-          style={{ borderColor: 'var(--ytai-border)' }}
-          className="ytai-control-btn flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition disabled:opacity-40"
-        >
-          {copiedTelegram ? (
-            <Check className="h-3.5 w-3.5 text-emerald-400" />
-          ) : (
-            <Copy className="h-3.5 w-3.5 text-sky-400" />
-          )}
-          <span>{copiedTelegram ? t.copied : t.tgCopy}</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={filteredCards.length === 0}
-          onClick={handleShareTelegram}
-          className="flex items-center gap-1.5 rounded-lg bg-sky-600/90 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-sky-500 disabled:opacity-40"
-        >
-          <Send className="h-3.5 w-3.5" />
-          <span>{t.telegramBtn}</span>
-        </button>
       </div>
 
       {exportStatus && (

@@ -32,12 +32,15 @@ export interface UiTranslationStrings {
   ratingGood: string;
   ratingEasy: string;
   searchPlaceholder: string;
+  clearSearch: string;
+  filterByStatus: string;
   filterAll: string;
   filterDue: string;
   filterNew: string;
   filterLearning: string;
   filterReview: string;
   noCardsMatch: string;
+  exportBtn: string;
   copied: string;
   tgCopy: string;
   csvBtn: string;
@@ -327,13 +330,16 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     ratingHard: 'Hard',
     ratingGood: 'Good',
     ratingEasy: 'Easy',
-    searchPlaceholder: 'Search word, translation, sentence, video...',
+    searchPlaceholder: 'Search...',
+    clearSearch: 'Clear search',
+    filterByStatus: 'Filter by status',
     filterAll: 'All',
     filterDue: 'Due',
     filterNew: 'New',
     filterLearning: 'Learning',
     filterReview: 'Review',
     noCardsMatch: 'No vocabulary cards match your filter.',
+    exportBtn: 'Export',
     copied: 'Copied',
     tgCopy: 'TG Copy',
     csvBtn: 'CSV (UTF-8)',
@@ -630,13 +636,16 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     ratingHard: 'Важко',
     ratingGood: 'Добре',
     ratingEasy: 'Легко',
-    searchPlaceholder: 'Пошук слова, перекладу, речення, відео...',
+    searchPlaceholder: 'Пошук...',
+    clearSearch: 'Очистити пошук',
+    filterByStatus: 'Фільтр за статусом',
     filterAll: 'Усі',
     filterDue: 'До повтору',
     filterNew: 'Нові',
     filterLearning: 'Вивчаються',
     filterReview: 'Повторення',
     noCardsMatch: 'Немає карток за вашим фільтром.',
+    exportBtn: 'Експорт',
     copied: 'Скопійовано',
     tgCopy: 'TG Копія',
     csvBtn: 'CSV (UTF-8)',

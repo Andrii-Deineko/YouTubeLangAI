@@ -118,6 +118,7 @@ export interface ServerRepository {
   getAppVersionMeta(): Promise<AppVersionMeta>;
   updateAppVersionMeta(patch: UpdateAppVersionMetaInput): Promise<AppVersionMeta>;
 
+  init?(): Promise<void>;
   close?(): Promise<void>;
 }
 
@@ -806,16 +807,146 @@ export class PostgresRepository implements ServerRepository {
   private readonly sqlClient: postgres.Sql;
   private readonly db: PostgresJsDatabase<typeof schema>;
   private readonly defaultAppMeta: AppVersionMeta;
+  private readonly initialLexicon: readonly LexiconEntry[];
 
-  constructor(databaseUrl: string, initialAppMeta: Partial<AppVersionMeta> = {}) {
+  constructor(
+    databaseUrl: string,
+    initialAppMeta: Partial<AppVersionMeta> = {},
+    initialLexicon: readonly LexiconEntry[] = DEFAULT_SEED_LEXICON_ENTRIES
+  ) {
     this.sqlClient = postgres(databaseUrl, { max: 10 });
     this.db = drizzle(this.sqlClient, { schema });
+    this.initialLexicon = initialLexicon;
     this.defaultAppMeta = {
       latestExtensionVersion: initialAppMeta.latestExtensionVersion ?? '2.1.0',
       serverVersion: initialAppMeta.serverVersion ?? '2.0.0',
       releaseUrl: initialAppMeta.releaseUrl,
       updatedAt: initialAppMeta.updatedAt ?? new Date().toISOString()
     };
+  }
+
+  async init(): Promise<void> {
+    await this.sqlClient.unsafe(`
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        password_hash TEXT,
+        google_sub TEXT,
+        display_name TEXT,
+        avatar_url TEXT,
+        role TEXT NOT NULL DEFAULT 'free',
+        ai_monthly_quota INTEGER NOT NULL DEFAULT 0,
+        ai_monthly_used INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS users_email_idx ON users (email);
+      CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_idx ON users (google_sub);
+
+      CREATE TABLE IF NOT EXISTS refresh_tokens (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL,
+        revoked_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS refresh_tokens_hash_idx ON refresh_tokens (token_hash);
+      CREATE INDEX IF NOT EXISTS refresh_tokens_user_idx ON refresh_tokens (user_id);
+
+      CREATE TABLE IF NOT EXISTS user_cards (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        card_id TEXT NOT NULL,
+        source_lang TEXT NOT NULL,
+        normalized_lemma TEXT NOT NULL,
+        card_json JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        deleted_at TIMESTAMPTZ,
+        PRIMARY KEY (user_id, card_id)
+      );
+      CREATE INDEX IF NOT EXISTS user_cards_updated_idx ON user_cards (user_id, updated_at);
+      CREATE INDEX IF NOT EXISTS user_cards_lemma_idx ON user_cards (user_id, source_lang, normalized_lemma);
+
+      CREATE TABLE IF NOT EXISTS card_encounters (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        card_id TEXT NOT NULL,
+        surface_word TEXT NOT NULL,
+        context_sentence TEXT NOT NULL,
+        context_translation TEXT NOT NULL,
+        video_id TEXT NOT NULL,
+        video_title TEXT NOT NULL,
+        timestamp_sec DOUBLE PRECISION NOT NULL,
+        source TEXT NOT NULL,
+        source_label TEXT,
+        source_url TEXT,
+        media_blob_key TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS card_encounters_user_card_idx ON card_encounters (user_id, card_id);
+
+      CREATE TABLE IF NOT EXISTS watch_history (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        video_id TEXT NOT NULL,
+        video_title TEXT NOT NULL,
+        source TEXT NOT NULL,
+        source_label TEXT,
+        source_url TEXT,
+        source_lang TEXT,
+        native_lang TEXT,
+        translated_words_count INTEGER NOT NULL DEFAULT 0,
+        saved_cards_count INTEGER NOT NULL DEFAULT 0,
+        last_watched_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (user_id, id)
+      );
+      CREATE INDEX IF NOT EXISTS watch_history_updated_idx ON watch_history (user_id, updated_at);
+
+      CREATE TABLE IF NOT EXISTS lexicon_entries (
+        id TEXT PRIMARY KEY,
+        lang TEXT NOT NULL,
+        lemma TEXT NOT NULL,
+        normalized_lemma TEXT NOT NULL,
+        part_of_speech TEXT,
+        gender TEXT,
+        ipa TEXT,
+        audio_url TEXT,
+        forms JSONB NOT NULL,
+        translations JSONB NOT NULL,
+        senses JSONB NOT NULL,
+        synonyms JSONB NOT NULL,
+        idioms JSONB NOT NULL,
+        examples JSONB NOT NULL,
+        sources JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS lexicon_entries_lang_lemma_idx ON lexicon_entries (lang, normalized_lemma);
+
+      CREATE TABLE IF NOT EXISTS korp_cache (
+        lang TEXT NOT NULL,
+        normalized_lemma TEXT NOT NULL,
+        examples JSONB NOT NULL,
+        fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (lang, normalized_lemma)
+      );
+
+      CREATE TABLE IF NOT EXISTS app_meta (
+        key TEXT PRIMARY KEY,
+        latest_extension_version TEXT NOT NULL,
+        server_version TEXT NOT NULL,
+        release_url TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    if (this.initialLexicon.length > 0) {
+      const existing = await this.db.select({ id: schema.lexiconEntries.id }).from(schema.lexiconEntries).limit(1);
+      if (existing.length === 0) {
+        await this.upsertLexiconEntries(this.initialLexicon);
+      }
+    }
   }
 
   async close(): Promise<void> {
@@ -1390,7 +1521,7 @@ export function createRepository(
   initialAppMeta?: Partial<AppVersionMeta>
 ): ServerRepository {
   if (databaseUrl && databaseUrl.trim().length > 0) {
-    return new PostgresRepository(databaseUrl, initialAppMeta);
+    return new PostgresRepository(databaseUrl, initialAppMeta, initialLexicon);
   }
   return new InMemoryRepository(initialLexicon, initialAppMeta);
 }

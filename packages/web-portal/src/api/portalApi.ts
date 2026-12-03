@@ -41,8 +41,17 @@ export interface AdminUserPatch {
 
 function getApiBaseUrl(): string {
   const configured = import.meta.env?.VITE_API_URL;
-  const raw = typeof configured === 'string' && configured.trim() ? configured.trim() : 'http://localhost:4000';
-  return raw.replace(/\/+$/, '');
+  if (typeof configured === 'string') {
+    const trimmed = configured.trim();
+    if (trimmed === '' || trimmed === '/') {
+      return '';
+    }
+    return trimmed.replace(/\/+$/, '');
+  }
+  if (import.meta.env?.PROD) {
+    return '';
+  }
+  return 'http://localhost:4000';
 }
 
 export function getStoredSession(): AuthSession | null {
@@ -161,7 +170,7 @@ function unwrapArray<T>(data: unknown, keys: string[]): T[] {
 
 export const portalApi = {
   async login(email: string, password: string): Promise<AuthSession> {
-    const session = await apiRequest<AuthSession>('/api/auth/login', {
+    const session = await apiRequest<AuthSession>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password })
     });
@@ -177,7 +186,7 @@ export const portalApi = {
     if (displayName && displayName.trim()) {
       payload.displayName = displayName.trim();
     }
-    const session = await apiRequest<AuthSession>('/api/auth/register', {
+    const session = await apiRequest<AuthSession>('/api/v1/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload)
     });
@@ -186,7 +195,7 @@ export const portalApi = {
   },
 
   async loginWithGoogle(idToken: string): Promise<AuthSession> {
-    const session = await apiRequest<AuthSession>('/api/auth/google', {
+    const session = await apiRequest<AuthSession>('/api/v1/auth/google', {
       method: 'POST',
       body: JSON.stringify({ idToken })
     });
@@ -198,7 +207,7 @@ export const portalApi = {
     const session = getStoredSession();
     try {
       if (session?.refreshToken) {
-        await apiRequest<void>('/api/auth/logout', {
+        await apiRequest<void>('/api/v1/auth/logout', {
           method: 'POST',
           body: JSON.stringify({ refreshToken: session.refreshToken })
         });
@@ -211,7 +220,7 @@ export const portalApi = {
   },
 
   async getMe(): Promise<AuthUser> {
-    const data = await apiRequest<AuthUser | { user: AuthUser }>('/api/auth/me');
+    const data = await apiRequest<AuthUser | { user: AuthUser }>('/api/v1/auth/me');
     const user = 'user' in data ? data.user : data;
     const existing = getStoredSession();
     if (existing) {
@@ -236,22 +245,22 @@ export const portalApi = {
       params.set('mastery', String(filters.mastery));
     }
     const qs = params.toString();
-    const data = await apiRequest<unknown>(`/api/cards${qs ? `?${qs}` : ''}`);
+    const data = await apiRequest<unknown>(`/api/v1/cards${qs ? `?${qs}` : ''}`);
     return unwrapArray<VocabularyCard>(data, ['cards', 'items']);
   },
 
   async getHistory(): Promise<WatchHistoryItem[]> {
-    const data = await apiRequest<unknown>('/api/history');
+    const data = await apiRequest<unknown>('/api/v1/history');
     return unwrapArray<WatchHistoryItem>(data, ['items', 'history', 'watchHistory']);
   },
 
   async getWordPage(cardId: string): Promise<WordPagePayload> {
-    return apiRequest<WordPagePayload>(`/api/words/${encodeURIComponent(cardId)}`);
+    return apiRequest<WordPagePayload>(`/api/v1/words/${encodeURIComponent(cardId)}`);
   },
 
   async getLexiconEntry(lang: string, lemma: string): Promise<LexiconEntry> {
     const data = await apiRequest<LexiconEntry | { entry: LexiconEntry }>(
-      `/api/lexicon/${encodeURIComponent(lang)}/${encodeURIComponent(lemma)}`
+      `/api/v1/lexicon/${encodeURIComponent(lang)}/${encodeURIComponent(lemma)}`
     );
     return 'entry' in data ? data.entry : data;
   },
@@ -261,7 +270,7 @@ export const portalApi = {
   ): Promise<RequestProAiExamplesResponse> {
     const data = await apiRequest<
       RequestProAiExamplesResponse | { aiExamples: ProAiExampleItem[]; aiQuotaRemaining?: number }
-    >('/api/ai/examples', {
+    >('/api/v1/ai/examples', {
       method: 'POST',
       body: JSON.stringify(params)
     });
@@ -275,13 +284,13 @@ export const portalApi = {
   },
 
   async getAdminUsers(): Promise<AuthUser[]> {
-    const data = await apiRequest<unknown>('/api/admin/users');
+    const data = await apiRequest<unknown>('/api/v1/admin/users');
     return unwrapArray<AuthUser>(data, ['users', 'items']);
   },
 
   async updateAdminUser(userId: string, patch: AdminUserPatch): Promise<AuthUser> {
     const data = await apiRequest<AuthUser | { user: AuthUser }>(
-      `/api/admin/users/${encodeURIComponent(userId)}`,
+      `/api/v1/admin/users/${encodeURIComponent(userId)}`,
       {
         method: 'PATCH',
         body: JSON.stringify(patch)

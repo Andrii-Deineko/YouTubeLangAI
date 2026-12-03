@@ -48,6 +48,10 @@ export async function buildServer(
   const mediaStorage = options.mediaStorage ?? createMediaStorage(config);
   const authService = new AuthService(repository, config, options.googleTokenVerifier);
 
+  if (repository.init) {
+    await repository.init();
+  }
+
   if (config.seedTestAdmin && config.testAdminEmail && config.testAdminPassword) {
     const existingAdmin = await repository.findUserByEmail(config.testAdminEmail);
     if (!existingAdmin) {

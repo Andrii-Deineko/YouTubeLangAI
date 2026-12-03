@@ -81,7 +81,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.web
       args:
-        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_API_URL: ${VITE_API_URL:-}
     restart: unless-stopped
     depends_on:
       server:

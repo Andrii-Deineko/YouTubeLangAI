@@ -18,6 +18,9 @@ export interface ServerConfig {
   extensionReleaseUrl?: string;
   serverVersion: string;
   corsOrigin: string;
+  seedTestAdmin: boolean;
+  testAdminEmail: string;
+  testAdminPassword: string;
 }
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
@@ -56,7 +59,10 @@ export function loadConfig(
     latestExtensionVersion: optionalEnv(env.LATEST_EXTENSION_VERSION) ?? '2.1.0',
     extensionReleaseUrl: optionalEnv(env.EXTENSION_RELEASE_URL),
     serverVersion: optionalEnv(env.SERVER_VERSION) ?? '2.0.0',
-    corsOrigin: optionalEnv(env.CORS_ORIGIN) ?? '*'
+    corsOrigin: optionalEnv(env.CORS_ORIGIN) ?? '*',
+    seedTestAdmin: env.SEED_TEST_ADMIN !== 'false',
+    testAdminEmail: (optionalEnv(env.TEST_ADMIN_LOGIN) ?? 'admin').toLowerCase(),
+    testAdminPassword: optionalEnv(env.TEST_ADMIN_PASSWORD) ?? 'admin'
   };
 
   return {

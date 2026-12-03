@@ -333,7 +333,7 @@ describe('@langai/server', () => {
       headers: { authorization: `Bearer ${adminSession.accessToken}` }
     });
     expect(usersRes.statusCode).toBe(200);
-    expect(usersRes.json<AuthUser[]>().length).toBe(3);
+    expect(usersRes.json<AuthUser[]>().length).toBe(4);
 
     const promoteRes = await app.inject({
       method: 'PATCH',
@@ -559,5 +559,28 @@ describe('@langai/server', () => {
     });
     expect(wordRes2.statusCode).toBe(200);
     expect(korpFetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('seeds the default test admin account (admin/admin) with admin privileges', async () => {
+    const { app } = await createTestApp();
+
+    const loginRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'admin', password: 'admin' }
+    });
+    expect(loginRes.statusCode).toBe(200);
+    const session = loginRes.json<AuthSession>();
+    expect(session.user.email).toBe('admin');
+    expect(session.user.role).toBe('admin');
+    expect(session.user.aiMonthlyQuota).toBe(10000);
+
+    const adminUsersRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/users',
+      headers: { authorization: `Bearer ${session.accessToken}` }
+    });
+    expect(adminUsersRes.statusCode).toBe(200);
+    expect(adminUsersRes.json<AuthUser[]>().some((u) => u.email === 'admin')).toBe(true);
   });
 });

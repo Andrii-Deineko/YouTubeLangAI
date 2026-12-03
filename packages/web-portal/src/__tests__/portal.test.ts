@@ -11,6 +11,11 @@ import {
   formatTimestampMMSS,
   splitSentenceWithHighlight
 } from '../utils/formatters';
+import {
+  buildEmailSuggestions,
+  evaluatePasswordStrength,
+  generateStrongPassword
+} from '../utils/passwordStrength';
 
 describe('portalTranslations', () => {
   it('has 100% key parity between en and uk', () => {
@@ -155,5 +160,35 @@ describe('formatFormsLine', () => {
     expect(formatSourceAttribution('korp', 'SVT')).toBe('Språkbanken SVT');
     expect(formatSourceAttribution('kaikki')).toBe('Kaikki');
     expect(formatSourceAttribution('wordnet')).toBe('WordNet');
+  });
+});
+
+describe('registration email suggestions and strong password auto-approval', () => {
+  it('suggests common domains for local part and partial domain prefixes', () => {
+    const base = buildEmailSuggestions('alex');
+    expect(base).toContain('alex@gmail.com');
+    expect(base).toContain('alex@ukr.net');
+
+    const partial = buildEmailSuggestions('alex@gm');
+    expect(partial).toEqual(['alex@gmail.com']);
+
+    expect(buildEmailSuggestions('alex@gmail.com')).toEqual([]);
+    expect(buildEmailSuggestions('')).toEqual([]);
+  });
+
+  it('generates strong passwords that are automatically approved', () => {
+    const pwd = generateStrongPassword(20);
+    expect(pwd.length).toBe(20);
+    const evalResult = evaluatePasswordStrength(pwd);
+    expect(evalResult.score).toBe(4);
+    expect(evalResult.label).toBe('strong');
+    expect(evalResult.meetsRequirements).toBe(true);
+    expect(evalResult.autoApproved).toBe(true);
+  });
+
+  it('does not auto-approve weak passwords', () => {
+    const evalResult = evaluatePasswordStrength('simple12');
+    expect(evalResult.autoApproved).toBe(false);
+    expect(evalResult.label).not.toBe('strong');
   });
 });

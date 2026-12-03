@@ -32,15 +32,30 @@ export interface PortalTranslations {
   loginSubtitle: string;
   registerSubtitle: string;
   emailLabel: string;
+  loginIdentifierLabel: string;
   passwordLabel: string;
+  confirmPasswordLabel: string;
   displayNameLabel: string;
   signInAction: string;
   registerAction: string;
   switchToRegister: string;
   switchToLogin: string;
   googleSectionLabel: string;
+  googleAutofillHint: string;
+  googleManualTokenToggle: string;
   googleTokenPlaceholder: string;
   googleSignInAction: string;
+  generateStrongPassword: string;
+  strongPasswordAutoApproved: string;
+  passwordStrengthWeak: string;
+  passwordStrengthFair: string;
+  passwordStrengthGood: string;
+  passwordStrengthStrong: string;
+  passwordMismatch: string;
+  showPassword: string;
+  hidePassword: string;
+  copyPassword: string;
+  copiedPassword: string;
   authErrorInvalid: string;
 
   // Words List
@@ -160,15 +175,30 @@ export const PORTAL_TRANSLATIONS: Record<UiLanguage, PortalTranslations> = {
     loginSubtitle: 'Access your personal lexicon and recorded media encounters.',
     registerSubtitle: 'Register an account to synchronize vocabulary across devices.',
     emailLabel: 'Email address',
+    loginIdentifierLabel: 'Email or username',
     passwordLabel: 'Password',
+    confirmPasswordLabel: 'Confirm password',
     displayNameLabel: 'Display name (optional)',
     signInAction: 'Sign in',
     registerAction: 'Create account',
     switchToRegister: 'No account yet? Create one',
     switchToLogin: 'Already have an account? Sign in',
-    googleSectionLabel: 'Google authentication',
+    googleSectionLabel: 'Google authentication & autofill',
+    googleAutofillHint: 'Sign in or register directly with your Google account.',
+    googleManualTokenToggle: 'Use manual Google ID token',
     googleTokenPlaceholder: 'Google ID token',
     googleSignInAction: 'Continue with Google',
+    generateStrongPassword: 'Suggest strong password',
+    strongPasswordAutoApproved: 'Strong password auto-approved',
+    passwordStrengthWeak: 'Weak',
+    passwordStrengthFair: 'Fair',
+    passwordStrengthGood: 'Good',
+    passwordStrengthStrong: 'Strong',
+    passwordMismatch: 'Passwords do not match.',
+    showPassword: 'Show',
+    hidePassword: 'Hide',
+    copyPassword: 'Copy',
+    copiedPassword: 'Copied',
     authErrorInvalid: 'Authentication failed. Check your credentials and try again.',
 
     wordsTitle: 'Word Index',
@@ -279,15 +309,30 @@ export const PORTAL_TRANSLATIONS: Record<UiLanguage, PortalTranslations> = {
     loginSubtitle: 'Доступ до особистого словника та зафіксованих появ слів у відео.',
     registerSubtitle: 'Створіть обліковий запис для синхронізації словника між пристроями.',
     emailLabel: 'Електронна пошта',
+    loginIdentifierLabel: 'Електронна пошта або логін',
     passwordLabel: 'Пароль',
+    confirmPasswordLabel: 'Підтвердження пароля',
     displayNameLabel: "Ім'я (необов'язково)",
     signInAction: 'Увійти',
     registerAction: 'Створити обліковий запис',
     switchToRegister: 'Немає облікового запису? Зареєструватися',
     switchToLogin: 'Вже є обліковий запис? Увійти',
-    googleSectionLabel: 'Автентифікація через Google',
+    googleSectionLabel: 'Автентифікація та автозаповнення Google',
+    googleAutofillHint: 'Увійдіть або зареєструйтеся безпосередньо через обліковий запис Google.',
+    googleManualTokenToggle: 'Ввести Google ID токен вручну',
     googleTokenPlaceholder: 'Google ID токен',
     googleSignInAction: 'Продовжити з Google',
+    generateStrongPassword: 'Запропонувати надійний пароль',
+    strongPasswordAutoApproved: 'Надійний пароль автоматично підтверджено',
+    passwordStrengthWeak: 'Слабкий',
+    passwordStrengthFair: 'Середній',
+    passwordStrengthGood: 'Добрий',
+    passwordStrengthStrong: 'Надійний',
+    passwordMismatch: 'Паролі не співпадають.',
+    showPassword: 'Показати',
+    hidePassword: 'Сховати',
+    copyPassword: 'Копіювати',
+    copiedPassword: 'Скопійовано',
     authErrorInvalid: 'Помилка автентифікації. Перевірте облікові дані та спробуйте знову.',
 
     wordsTitle: 'Реєстр слів',

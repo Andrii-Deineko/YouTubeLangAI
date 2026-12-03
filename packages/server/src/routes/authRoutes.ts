@@ -10,7 +10,7 @@ const registerBodySchema = z.object({
 });
 
 const loginBodySchema = z.object({
-  email: z.string().email().max(320),
+  email: z.string().trim().min(1).max(320),
   password: z.string().min(1).max(200)
 });
 

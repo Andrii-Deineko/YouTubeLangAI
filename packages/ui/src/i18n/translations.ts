@@ -365,8 +365,13 @@ export interface UiTranslationStrings {
   cloudAccountTitle: string;
   cloudAccountDesc: string;
   emailLabel: string;
+  loginIdentifierLabel: string;
   passwordLabel: string;
   displayNameLabel: string;
+  generateStrongPassword: string;
+  strongPasswordAutoApproved: string;
+  showPassword: string;
+  hidePassword: string;
   signIn: string;
   register: string;
   signOut: string;
@@ -761,8 +766,13 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     cloudAccountTitle: 'Cloud Account & Sync',
     cloudAccountDesc: 'Sign in to sync vocabulary cards, watch history, and access the academic lexicon',
     emailLabel: 'Email',
+    loginIdentifierLabel: 'Email or username',
     passwordLabel: 'Password',
     displayNameLabel: 'Display Name (optional)',
+    generateStrongPassword: 'Suggest strong password',
+    strongPasswordAutoApproved: 'Strong password auto-approved',
+    showPassword: 'Show',
+    hidePassword: 'Hide',
     signIn: 'Sign In',
     register: 'Register',
     signOut: 'Sign Out',
@@ -1157,8 +1167,13 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     cloudAccountTitle: 'Хмарний акаунт і синхронізація',
     cloudAccountDesc: 'Увійдіть для синхронізації словника, історії перегляду та доступу до академічного словника',
     emailLabel: 'Електронна пошта',
+    loginIdentifierLabel: 'Електронна пошта або логін',
     passwordLabel: 'Пароль',
     displayNameLabel: 'Імʼя (необовʼязково)',
+    generateStrongPassword: 'Запропонувати надійний пароль',
+    strongPasswordAutoApproved: 'Надійний пароль автоматично підтверджено',
+    showPassword: 'Показати',
+    hidePassword: 'Сховати',
     signIn: 'Увійти',
     register: 'Реєстрація',
     signOut: 'Вийти',

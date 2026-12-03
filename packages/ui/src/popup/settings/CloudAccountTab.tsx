@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import {
   Cloud,
   ExternalLink,
@@ -56,6 +56,74 @@ function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, '');
 }
 
+const EMAIL_SUGGESTION_DOMAINS = [
+  'gmail.com',
+  'outlook.com',
+  'icloud.com',
+  'proton.me',
+  'ukr.net'
+] as const;
+
+function buildEmailSuggestions(rawInput: string): string[] {
+  const trimmed = rawInput.trim();
+  if (!trimmed || /\s/.test(trimmed)) return [];
+  const atIdx = trimmed.indexOf('@');
+  if (atIdx === -1) {
+    return EMAIL_SUGGESTION_DOMAINS.map((domain) => `${trimmed}@${domain}`);
+  }
+  const localPart = trimmed.slice(0, atIdx);
+  const domainPrefix = trimmed.slice(atIdx + 1).toLowerCase();
+  if (!localPart) return [];
+  return EMAIL_SUGGESTION_DOMAINS.filter(
+    (domain) => domain.startsWith(domainPrefix) && domain !== domainPrefix
+  ).map((domain) => `${localPart}@${domain}`);
+}
+
+function generateStrongPassword(length = 20): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%^&*()-_=+';
+  const all = upper + lower + digits + symbols;
+  const pick = (pool: string): string => {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return pool[(buf[0] ?? 0) % pool.length] ?? pool[0] ?? 'A';
+  };
+  const chars = [
+    pick(upper),
+    pick(upper),
+    pick(lower),
+    pick(lower),
+    pick(digits),
+    pick(digits),
+    pick(symbols),
+    pick(symbols)
+  ];
+  while (chars.length < length) {
+    chars.push(pick(all));
+  }
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    const j = (buf[0] ?? 0) % (i + 1);
+    const tmp = chars[i] ?? '';
+    chars[i] = chars[j] ?? '';
+    chars[j] = tmp;
+  }
+  return chars.join('');
+}
+
+function isStrongPasswordAutoApproved(password: string): boolean {
+  return (
+    password.length >= 12 &&
+    /[A-Z]/.test(password) &&
+    /[a-z]/.test(password) &&
+    /[0-9]/.test(password) &&
+    /[^A-Za-z0-9]/.test(password)
+  );
+}
+
 export function CloudAccountTab({
   settings,
   onUpdateSettings
@@ -68,7 +136,30 @@ export function CloudAccountTab({
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState('');
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
+  const emailSuggestions = useMemo(
+    () => (authMode === 'register' ? buildEmailSuggestions(email) : []),
+    [authMode, email]
+  );
+  const strongPasswordApproved = useMemo(
+    () => authMode === 'register' && isStrongPasswordAutoApproved(password),
+    [authMode, password]
+  );
+
+  useEffect(() => {
+    const input = passwordInputRef.current;
+    if (!input) return;
+    if (authMode === 'register') {
+      input.setAttribute(
+        'passwordrules',
+        'minlength: 12; required: lower; required: upper; required: digit; required: special;'
+      );
+    } else {
+      input.removeAttribute('passwordrules');
+    }
+  }, [authMode]);
   const [serverUrlDraft, setServerUrlDraft] = useState(settings.serverUrl);
   const [portalUrlDraft, setPortalUrlDraft] = useState(settings.portalUrl);
 
@@ -327,7 +418,7 @@ export function CloudAccountTab({
             </button>
           </div>
         ) : (
-          <form onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-2">
+          <form method="post" autoComplete="on" onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-2">
             {/* Sign In / Register mode toggle */}
             <div
               className="grid grid-cols-2 gap-1 rounded-xl border p-0.5"
@@ -373,7 +464,9 @@ export function CloudAccountTab({
                   {t.displayNameLabel}
                 </label>
                 <input
+                  name="name"
                   type="text"
+                  autoComplete="name"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   className="ytai-input w-full rounded-xl border px-3 py-1.5 text-xs transition"
@@ -383,28 +476,79 @@ export function CloudAccountTab({
 
             <div>
               <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
-                {t.emailLabel}
+                {authMode === 'login' ? t.loginIdentifierLabel : t.emailLabel}
               </label>
               <input
-                type="email"
+                name={authMode === 'login' ? 'username' : 'email'}
+                type={authMode === 'login' ? 'text' : 'email'}
+                inputMode="email"
                 required
+                spellCheck={false}
+                autoCapitalize="none"
+                autoComplete={authMode === 'login' ? 'username' : 'email'}
+                list={authMode === 'register' ? 'popup-email-suggestions' : undefined}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="ytai-input w-full rounded-xl border px-3 py-1.5 text-xs transition"
               />
+              {authMode === 'register' && (
+                <datalist id="popup-email-suggestions">
+                  {emailSuggestions.map((suggestion) => (
+                    <option key={suggestion} value={suggestion} />
+                  ))}
+                </datalist>
+              )}
             </div>
 
             <div>
-              <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
-                {t.passwordLabel}
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="block text-[0.6875rem]" style={mutedTextStyle}>
+                  {t.passwordLabel}
+                </label>
+                <div className="flex items-center gap-2">
+                  {authMode === 'register' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPassword(generateStrongPassword(20));
+                        setShowPassword(true);
+                      }}
+                      className="text-[0.625rem] font-medium hover:underline cursor-pointer"
+                      style={{ color: 'var(--ytai-accent)' }}
+                    >
+                      {t.generateStrongPassword}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="text-[0.625rem] hover:underline cursor-pointer"
+                    style={mutedTextStyle}
+                  >
+                    {showPassword ? t.hidePassword : t.showPassword}
+                  </button>
+                </div>
+              </div>
               <input
-                type="password"
+                ref={passwordInputRef}
+                name={authMode === 'login' ? 'password' : 'new-password'}
+                type={showPassword ? 'text' : 'password'}
                 required
+                minLength={authMode === 'login' ? 1 : 8}
+                spellCheck={false}
+                autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="ytai-input w-full rounded-xl border px-3 py-1.5 text-xs transition"
               />
+              {strongPasswordApproved && (
+                <div
+                  className="mt-1 text-[0.625rem] font-medium"
+                  style={{ color: 'var(--ytai-accent)' }}
+                >
+                  {t.strongPasswordAutoApproved}
+                </div>
+              )}
             </div>
 
             <button

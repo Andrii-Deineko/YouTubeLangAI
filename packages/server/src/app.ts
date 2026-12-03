@@ -48,6 +48,20 @@ export async function buildServer(
   const mediaStorage = options.mediaStorage ?? createMediaStorage(config);
   const authService = new AuthService(repository, config, options.googleTokenVerifier);
 
+  if (config.seedTestAdmin && config.testAdminEmail && config.testAdminPassword) {
+    const existingAdmin = await repository.findUserByEmail(config.testAdminEmail);
+    if (!existingAdmin) {
+      const passwordHash = await authService.hashPassword(config.testAdminPassword);
+      await repository.createUser({
+        email: config.testAdminEmail,
+        passwordHash,
+        displayName: 'Administrator',
+        role: 'admin',
+        aiMonthlyQuota: 10000
+      });
+    }
+  }
+
   const fastify = Fastify({
     logger: options.logger ?? false,
     bodyLimit: 10 * 1024 * 1024

@@ -12,6 +12,7 @@ import {
   type KeybindAction,
   type KeybindingsMap,
   type LLMConfig,
+  type PlayerUiMode,
   type SubtitleBoxSize,
   type SubtitlePosition,
   type SubtitleTrackMode,
@@ -62,6 +63,8 @@ const VALID_THEMES: readonly ThemeId[] = [
 ];
 
 const VALID_CONTROLS_SCALES: readonly ControlsScale[] = ['sm', 'md', 'lg', 'xl'];
+
+const VALID_PLAYER_UI_MODES: readonly PlayerUiMode[] = ['auto', 'integrated', 'overlay'];
 
 const VALID_TRANSLATION_PROVIDERS: readonly TranslationProvider[] = [
   'mymemory',
@@ -184,6 +187,16 @@ function parseControlsScale(rawVal: unknown): ControlsScale {
     return rawVal as ControlsScale;
   }
   return DEFAULT_SETTINGS.controlsScale;
+}
+
+function parsePlayerUiMode(rawVal: unknown): PlayerUiMode {
+  if (
+    typeof rawVal === 'string' &&
+    (VALID_PLAYER_UI_MODES as readonly string[]).includes(rawVal)
+  ) {
+    return rawVal as PlayerUiMode;
+  }
+  return DEFAULT_SETTINGS.playerUiMode;
 }
 
 function parseTranslationProvider(rawVal: unknown): TranslationProvider {
@@ -424,6 +437,7 @@ export function mergeSettings(raw: unknown): UserSettings {
       ? obj.showSystemLogs
       : DEFAULT_SETTINGS.showSystemLogs;
 
+  const playerUiMode = parsePlayerUiMode(obj.playerUiMode);
   const controlsScale = parseControlsScale(obj.controlsScale);
 
   const rawPopupScale =
@@ -614,6 +628,7 @@ export function mergeSettings(raw: unknown): UserSettings {
     adaptivePauseMaxSec,
     autoHideControls,
     showSystemLogs,
+    playerUiMode,
     controlsScale,
     popupScale,
     subtitleFontSize,

@@ -246,4 +246,11 @@ describe('storage lock, FSRS, card factory, and export URL resolution', () => {
     expect(tg).toContain('https://urplay.se/program/999?t=12');
     expect(tg).not.toContain('youtube.com/watch');
   });
+
+  it('defaults playerUiMode to auto and validates allowed modes', () => {
+    expect(mergeSettings({}).playerUiMode).toBe('auto');
+    expect(mergeSettings({ playerUiMode: 'integrated' }).playerUiMode).toBe('integrated');
+    expect(mergeSettings({ playerUiMode: 'overlay' }).playerUiMode).toBe('overlay');
+    expect(mergeSettings({ playerUiMode: 'invalid-mode' }).playerUiMode).toBe('auto');
+  });
 });

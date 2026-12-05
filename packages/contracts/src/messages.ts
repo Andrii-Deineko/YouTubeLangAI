@@ -9,7 +9,37 @@ import type {
   SubtitleVocabIndexEntry,
   VocabularyCard
 } from './vocabulary';
-import { POST_MESSAGE_SOURCE_ISOLATED, POST_MESSAGE_SOURCE_MAIN } from './plugins';
+import {
+  POST_MESSAGE_SOURCE_ISOLATED,
+  POST_MESSAGE_SOURCE_MAIN,
+  type PlayerChapterItem,
+  type PlayerQualityOption
+} from './plugins';
+
+export type PlayerCommandAction =
+  | 'play'
+  | 'pause'
+  | 'seek'
+  | 'setVolume'
+  | 'setMuted'
+  | 'setQuality'
+  | 'toggleTheater'
+  | 'requestMetadata';
+
+export interface PlayerCommandPayload {
+  command: PlayerCommandAction;
+  value?: number | boolean | string;
+}
+
+export interface PlayerMetadataPayload {
+  qualities?: readonly PlayerQualityOption[];
+  chapters?: readonly PlayerChapterItem[];
+  isLive?: boolean;
+  isTheaterMode?: boolean;
+  supportsTheaterMode?: boolean;
+  volume?: number;
+  muted?: boolean;
+}
 
 export interface TrackCapturedPayload {
   videoId: string;
@@ -51,6 +81,11 @@ export type MainToIsolatedMessage =
       source: typeof POST_MESSAGE_SOURCE_MAIN;
       type: 'MEDIA_INFO';
       payload: { title: string; url: string };
+    }
+  | {
+      source: typeof POST_MESSAGE_SOURCE_MAIN;
+      type: 'PLAYER_METADATA';
+      payload: PlayerMetadataPayload;
     };
 
 export type IsolatedToMainMessage =
@@ -68,6 +103,11 @@ export type IsolatedToMainMessage =
       source: typeof POST_MESSAGE_SOURCE_ISOLATED;
       type: 'LANGAI_SET_DISABLED';
       disabled: boolean;
+    }
+  | {
+      source: typeof POST_MESSAGE_SOURCE_ISOLATED;
+      type: 'PLAYER_COMMAND';
+      payload: PlayerCommandPayload;
     };
 
 export type RuntimeRequest =

@@ -12,6 +12,8 @@ export type UiLanguage = 'en' | 'uk';
 
 export type ControlsScale = 'sm' | 'md' | 'lg' | 'xl';
 
+export type PlayerUiMode = 'auto' | 'integrated' | 'overlay';
+
 export const POPUP_SCALE_OPTIONS = [0.85, 1, 1.15, 1.3] as const;
 export type PopupScale = (typeof POPUP_SCALE_OPTIONS)[number];
 
@@ -118,6 +120,7 @@ export interface UserSettings {
   adaptivePauseMaxSec: number;
   autoHideControls: boolean;
   showSystemLogs: boolean;
+  playerUiMode: PlayerUiMode;
   controlsScale: ControlsScale;
   popupScale: number;
   subtitleFontSize: number;
@@ -182,6 +185,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   adaptivePauseMaxSec: 8.0,
   autoHideControls: true,
   showSystemLogs: true,
+  playerUiMode: 'auto',
   controlsScale: 'md',
   popupScale: 1,
   subtitleFontSize: 20,

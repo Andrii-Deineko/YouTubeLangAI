@@ -33,13 +33,88 @@ export interface PlayerMainWorldContext {
   log(level: 'info' | 'warn' | 'error', message: string): void;
 }
 
+export type ActiveChromeMode =
+  | 'integrated'
+  | 'yielded_ad'
+  | 'yielded_passthrough'
+  | 'fallback_overlay';
+
+export type ChromeFallbackReason =
+  | 'user-setting-overlay'
+  | 'service-unsupported'
+  | 'player-unsupported'
+  | 'container-excluded'
+  | 'container-too-small'
+  | 'render-error'
+  | 'command-failed';
+
+export interface PlayerQualityOption {
+  id: string;
+  label: string;
+  height?: number;
+  active?: boolean;
+}
+
+export interface PlayerChapterItem {
+  title: string;
+  startTimeSec: number;
+  endTimeSec: number;
+}
+
+export interface BufferedRange {
+  start: number;
+  end: number;
+}
+
+export interface PlayerPlaybackSnapshot {
+  paused: boolean;
+  ended: boolean;
+  buffering: boolean;
+  isLive: boolean;
+  currentTime: number;
+  duration: number;
+  volume: number; // 0..1
+  muted: boolean;
+  playbackRate: number;
+  isFullscreen: boolean;
+  isPictureInPicture: boolean;
+  isTheaterMode: boolean;
+  supportsTheaterMode: boolean;
+  supportsPictureInPicture: boolean;
+  bufferedRanges: readonly BufferedRange[];
+  qualities: readonly PlayerQualityOption[];
+  chapters: readonly PlayerChapterItem[];
+}
+
+export interface PlayerControlAdapter {
+  play(): Promise<boolean> | boolean;
+  pause(): void;
+  togglePlay(): Promise<boolean> | boolean;
+  seekTo(timeSec: number): boolean;
+  setVolume(volume0to1: number): void;
+  setMuted(muted: boolean): void;
+  setPlaybackRate?(rate: number): boolean;
+  setQuality?(qualityId: string): void;
+  toggleTheaterMode?(): void;
+  toggleFullscreen?(): Promise<void> | void;
+  togglePictureInPicture?(): Promise<void> | void;
+  dispose?(): void;
+}
+
 export interface PlayerPlugin {
   readonly id: string; // 'youtube-html5' | 'netflix-cadmium' | 'jwplayer' | 'playerjs' | 'videojs' | 'plyr' | 'html5'
+  readonly supportsChromeReplacement?: boolean;
   detectContainer(root?: ParentNode): HTMLElement | null;
   findVideo(container: HTMLElement | null, root?: ParentNode): HTMLVideoElement | null;
   isControlsHidden(container: HTMLElement): boolean;
   getSubtitleBottomOffset(container: HTMLElement): number;
   suppressNativeCaptions?(container: HTMLElement, suppress: boolean, activeCue?: ActiveCueSnapshot): () => void;
+  canReplaceChrome?(container: HTMLElement, url: URL): boolean;
+  suppressNativeChrome?(container: HTMLElement, suppress: boolean): () => void;
+  createControlAdapter?(
+    video: HTMLVideoElement,
+    container: HTMLElement
+  ): PlayerControlAdapter;
   selectTrackInPage?(trackIdOrUrl: string): void;
   seekTo?(video: HTMLVideoElement, timeSec: number): boolean;
   initMainWorldProbe?(ctx: PlayerMainWorldContext): () => void;
@@ -58,6 +133,7 @@ export interface ServiceCapabilities {
   readonly cueSeeking: boolean;
   readonly nativeTranslatedTrack: boolean;
   readonly dynamicModule: boolean; // false for core YouTube, true for optional dynamic modules
+  readonly integratedPlayerChrome?: boolean;
 }
 
 export interface ServiceDescriptor {

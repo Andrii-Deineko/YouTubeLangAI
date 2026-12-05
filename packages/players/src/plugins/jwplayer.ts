@@ -1,8 +1,15 @@
-import type {
-  ActiveCueSnapshot,
-  AvailableTrackOption,
-  PlayerMainWorldContext,
-  PlayerPlugin
+import {
+  POST_MESSAGE_SOURCE_ISOLATED,
+  POST_MESSAGE_SOURCE_MAIN,
+  type ActiveCueSnapshot,
+  type AvailableTrackOption,
+  type IsolatedToMainMessage,
+  type MainToIsolatedMessage,
+  type PlayerCommandPayload,
+  type PlayerControlAdapter,
+  type PlayerMainWorldContext,
+  type PlayerPlugin,
+  type PlayerQualityOption
 } from '@langai/contracts';
 import {
   detectLanguageFromLabel,
@@ -38,6 +45,58 @@ video::cue {
 }
 `;
 
+export const JW_CHROME_SUPPRESSION_STYLE_ID = 'langai-jwplayer-chrome-suppression';
+const JW_CHROME_ATTR = 'data-langai-chrome';
+
+const JW_CHROME_SELECTORS = [
+  '.jw-controls',
+  '.jw-controlbar',
+  '.jw-display',
+  '.jw-title',
+  '.jw-overlays',
+  '.jw-settings-menu',
+  '.jw-nextup-container',
+  '.jw-Controls-backdrop'
+] as const;
+
+export const JW_CHROME_SUPPRESSION_CSS =
+  JW_CHROME_SELECTORS.map(
+    (sel) => `.jwplayer[${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}`
+  ).join(',\n') +
+  `\n{\n  opacity: 0 !important;\n  visibility: hidden !important;\n  pointer-events: none !important;\n}\n`;
+
+function setJwChromeStyleEnabled(enabled: boolean): void {
+  if (typeof document === 'undefined') return;
+  const existing = document.getElementById(JW_CHROME_SUPPRESSION_STYLE_ID);
+  if (enabled) {
+    if (!existing) {
+      const styleEl = document.createElement('style');
+      styleEl.id = JW_CHROME_SUPPRESSION_STYLE_ID;
+      styleEl.textContent = JW_CHROME_SUPPRESSION_CSS;
+      (document.head || document.documentElement).appendChild(styleEl);
+    }
+  } else if (existing) {
+    const stillActive = document.querySelector(`[${JW_CHROME_ATTR}="integrated"]`);
+    if (!stillActive) {
+      existing.remove();
+    }
+  }
+}
+
+function postJwCommand(payload: PlayerCommandPayload): void {
+  if (typeof window === 'undefined') return;
+  const msg: IsolatedToMainMessage = {
+    source: POST_MESSAGE_SOURCE_ISOLATED,
+    type: 'PLAYER_COMMAND',
+    payload
+  };
+  try {
+    window.postMessage(msg, '*');
+  } catch {
+    // Ignore postMessage errors
+  }
+}
+
 const jwSuppressor = createCssCaptionSuppressor(
   'langai-jwplayer-captions-suppression',
   JW_SUPPRESSION_CSS
@@ -57,6 +116,12 @@ interface JwPlaylistTrack {
   language?: string;
 }
 
+interface JwQualityLevel {
+  label?: string;
+  height?: number;
+  width?: number;
+}
+
 interface JwInstance {
   getCaptionsList?: () => JwCaptionEntry[];
   getCurrentCaptions?: () => number;
@@ -66,6 +131,14 @@ interface JwInstance {
   getPlaylistIndex?: () => number;
   getPlaylist?: () => Array<{ tracks?: JwPlaylistTrack[] }>;
   getConfig?: () => { tracks?: JwPlaylistTrack[] };
+  play?: (state?: boolean) => void;
+  pause?: (state?: boolean) => void;
+  seek?: (positionSec: number) => void;
+  setVolume?: (volume0to100: number) => void;
+  setMute?: (muted?: boolean) => void;
+  getQualityLevels?: () => JwQualityLevel[];
+  getCurrentQuality?: () => number;
+  setCurrentQuality?: (index: number) => void;
 }
 
 function getJwPlayerInstances(): JwInstance[] {
@@ -149,9 +222,97 @@ function toAvailableTracks(candidates: readonly CandidateCaptionTrack[]): Availa
 
 export const jwplayerPlugin: PlayerPlugin = {
   id: 'jwplayer',
+  supportsChromeReplacement: true,
 
   detectContainer(root?: ParentNode): HTMLElement | null {
     return detectJwContainer(root);
+  },
+
+  canReplaceChrome(container: HTMLElement): boolean {
+    return !container.classList.contains('jw-flag-ads');
+  },
+
+  suppressNativeChrome(container: HTMLElement, suppress: boolean): () => void {
+    if (suppress) {
+      container.setAttribute(JW_CHROME_ATTR, 'integrated');
+      setJwChromeStyleEnabled(true);
+      return () => {
+        container.removeAttribute(JW_CHROME_ATTR);
+        setJwChromeStyleEnabled(false);
+      };
+    }
+    container.removeAttribute(JW_CHROME_ATTR);
+    setJwChromeStyleEnabled(false);
+    return () => {};
+  },
+
+  createControlAdapter(video: HTMLVideoElement, _container: HTMLElement): PlayerControlAdapter {
+    return {
+      async play(): Promise<boolean> {
+        postJwCommand({ command: 'play' });
+        if (video.paused) {
+          try {
+            await video.play();
+          } catch {
+            // JWPlayer API may handle play
+          }
+        }
+        return true;
+      },
+      pause(): void {
+        postJwCommand({ command: 'pause' });
+        if (!video.paused) {
+          try {
+            video.pause();
+          } catch {
+            // Ignore pause errors
+          }
+        }
+      },
+      async togglePlay(): Promise<boolean> {
+        if (video.paused || video.ended) {
+          return this.play();
+        }
+        this.pause();
+        return true;
+      },
+      seekTo(timeSec: number): boolean {
+        if (!Number.isFinite(timeSec)) return false;
+        const clamped = Math.max(0, timeSec);
+        postJwCommand({ command: 'seek', value: clamped });
+        try {
+          video.currentTime = clamped;
+        } catch {
+          // Ignore seek errors
+        }
+        return true;
+      },
+      setVolume(volume0to1: number): void {
+        const clamped = Math.max(0, Math.min(1, volume0to1));
+        postJwCommand({ command: 'setVolume', value: clamped });
+        try {
+          video.volume = clamped;
+          if (clamped > 0 && video.muted) {
+            video.muted = false;
+            postJwCommand({ command: 'setMuted', value: false });
+          }
+        } catch {
+          // Ignore volume errors
+        }
+      },
+      setMuted(muted: boolean): void {
+        postJwCommand({ command: 'setMuted', value: muted });
+        try {
+          video.muted = muted;
+        } catch {
+          // Ignore mute errors
+        }
+      },
+      setQuality(qualityId: string): void {
+        if (!qualityId) return;
+        postJwCommand({ command: 'setQuality', value: qualityId });
+      }
+    };
   },
 
   findVideo(container: HTMLElement | null, root?: ParentNode): HTMLVideoElement | null {
@@ -560,11 +721,75 @@ export const jwplayerPlugin: PlayerPlugin = {
       }
     }, 1000);
 
+    const emitJwMetadata = (): void => {
+      if (disposed) return;
+      const instances = getJwPlayerInstances();
+      const jw = instances[0];
+      if (!jw || typeof jw.getQualityLevels !== 'function') return;
+      try {
+        const levels = jw.getQualityLevels();
+        if (!Array.isArray(levels) || levels.length === 0) return;
+        const currentIdx =
+          typeof jw.getCurrentQuality === 'function' ? jw.getCurrentQuality() : -1;
+        const qualities: PlayerQualityOption[] = levels.map((lvl, index) => ({
+          id: String(index),
+          label: lvl.label || (lvl.height ? `${lvl.height}p` : index === 0 ? 'Auto' : `#${index}`),
+          ...(typeof lvl.height === 'number' && lvl.height > 0 ? { height: lvl.height } : {}),
+          active: currentIdx === index
+        }));
+        const msg: MainToIsolatedMessage = {
+          source: POST_MESSAGE_SOURCE_MAIN,
+          type: 'PLAYER_METADATA',
+          payload: { qualities }
+        };
+        window.postMessage(msg, '*');
+      } catch {
+        // Ignore JWPlayer quality metadata errors
+      }
+    };
+
+    const handleCommandMessage = (event: MessageEvent<unknown>): void => {
+      if (disposed || event.source !== window) return;
+      if (typeof event.data !== 'object' || event.data === null) return;
+      const msg = event.data as Partial<IsolatedToMainMessage>;
+      if (msg.source !== POST_MESSAGE_SOURCE_ISOLATED || msg.type !== 'PLAYER_COMMAND' || !msg.payload) {
+        return;
+      }
+      const jw = getJwPlayerInstances()[0];
+      const { command, value } = msg.payload;
+      try {
+        if (jw) {
+          if (command === 'play') jw.play?.(true);
+          else if (command === 'pause') jw.pause?.(true);
+          else if (command === 'seek' && typeof value === 'number') jw.seek?.(value);
+          else if (command === 'setVolume' && typeof value === 'number') {
+            jw.setVolume?.(Math.round(Math.max(0, Math.min(1, value)) * 100));
+          } else if (command === 'setMuted') {
+            jw.setMute?.(Boolean(value));
+          } else if (command === 'setQuality' && typeof value === 'string') {
+            const idx = Number.parseInt(value, 10);
+            if (Number.isFinite(idx) && idx >= 0) {
+              jw.setCurrentQuality?.(idx);
+              window.setTimeout(() => emitJwMetadata(), 80);
+            }
+          }
+        }
+        if (command === 'requestMetadata') {
+          emitJwMetadata();
+        }
+      } catch {
+        // Ignore JWPlayer API command errors
+      }
+    };
+    window.addEventListener('message', handleCommandMessage);
+
     checkJwPlayerCaptions();
     scanTrackElements();
+    emitJwMetadata();
 
     return () => {
       disposed = true;
+      window.removeEventListener('message', handleCommandMessage);
       unsubscribeNetwork();
       unsubscribeSpa();
       document.removeEventListener('play', handlePlay, true);

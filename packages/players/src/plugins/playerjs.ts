@@ -1,8 +1,16 @@
-import type {
-  ActiveCueSnapshot,
-  AvailableTrackOption,
-  PlayerMainWorldContext,
-  PlayerPlugin
+import {
+  POST_MESSAGE_SOURCE_ISOLATED,
+  POST_MESSAGE_SOURCE_MAIN,
+  SHADOW_HOST_ID,
+  type ActiveCueSnapshot,
+  type AvailableTrackOption,
+  type IsolatedToMainMessage,
+  type MainToIsolatedMessage,
+  type PlayerCommandPayload,
+  type PlayerControlAdapter,
+  type PlayerMainWorldContext,
+  type PlayerPlugin,
+  type PlayerQualityOption
 } from '@langai/contracts';
 import {
   cleanSubtitleText,
@@ -23,6 +31,150 @@ import {
 import { subscribeSpaNavigation } from '../probes/spaNavigation';
 
 const PLAYERJS_CONTAINER_SELECTORS = ['#oframecdnplayer', '#cdnplayer'] as const;
+export const PLAYERJS_CHROME_SUPPRESSION_STYLE_ID = 'langai-playerjs-chrome-suppression';
+const PLAYERJS_CHROME_ATTR = 'data-langai-chrome';
+const PLAYERJS_UI_MARK_ATTR = 'data-langai-pjs-ui';
+
+const PLAYERJS_CHROME_SUPPRESSION_CSS = `
+#oframecdnplayer[${PLAYERJS_CHROME_ATTR}="integrated"] > pjsdiv:not(:has(video)),
+#cdnplayer[${PLAYERJS_CHROME_ATTR}="integrated"] > pjsdiv:not(:has(video)),
+[${PLAYERJS_CHROME_ATTR}="integrated"] > [${PLAYERJS_UI_MARK_ATTR}="true"] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+`;
+
+const chromeObservers = new WeakMap<HTMLElement, MutationObserver>();
+
+function setPlayerJsChromeStyleEnabled(enabled: boolean): void {
+  if (typeof document === 'undefined') return;
+  const existing = document.getElementById(PLAYERJS_CHROME_SUPPRESSION_STYLE_ID);
+  if (enabled) {
+    if (!existing) {
+      const styleEl = document.createElement('style');
+      styleEl.id = PLAYERJS_CHROME_SUPPRESSION_STYLE_ID;
+      styleEl.textContent = PLAYERJS_CHROME_SUPPRESSION_CSS;
+      (document.head || document.documentElement).appendChild(styleEl);
+    }
+  } else if (existing) {
+    const stillActive = document.querySelector(`[${PLAYERJS_CHROME_ATTR}="integrated"]`);
+    if (!stillActive) {
+      existing.remove();
+    }
+  }
+}
+
+function markPlayerJsUiChildren(container: HTMLElement): void {
+  for (const child of Array.from(container.children)) {
+    const el = child as HTMLElement;
+    if (el.id === SHADOW_HOST_ID) continue;
+    if (el.tagName.toLowerCase() !== 'pjsdiv') continue;
+    if (el.querySelector('video')) {
+      el.removeAttribute(PLAYERJS_UI_MARK_ATTR);
+    } else {
+      el.setAttribute(PLAYERJS_UI_MARK_ATTR, 'true');
+    }
+  }
+}
+
+function unmarkPlayerJsUiChildren(container: HTMLElement): void {
+  const marked = container.querySelectorAll<HTMLElement>(`[${PLAYERJS_UI_MARK_ATTR}]`);
+  for (const el of Array.from(marked)) {
+    el.removeAttribute(PLAYERJS_UI_MARK_ATTR);
+  }
+}
+
+function postPlayerJsCommand(payload: PlayerCommandPayload): void {
+  if (typeof window === 'undefined') return;
+  const msg: IsolatedToMainMessage = {
+    source: POST_MESSAGE_SOURCE_ISOLATED,
+    type: 'PLAYER_COMMAND',
+    payload
+  };
+  try {
+    window.postMessage(msg, '*');
+  } catch {
+    // Ignore postMessage errors
+  }
+}
+
+interface PlayerJsApiInstance {
+  api?: (command: string, value?: unknown) => unknown;
+}
+
+function findPlayerJsApiInstance(): PlayerJsApiInstance | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as Record<string, unknown>;
+  const globalList = win.pljssglobal;
+  if (Array.isArray(globalList)) {
+    for (const item of globalList) {
+      if (item && typeof item === 'object' && typeof (item as PlayerJsApiInstance).api === 'function') {
+        return item as PlayerJsApiInstance;
+      }
+    }
+  }
+  const direct = win.player;
+  if (direct && typeof direct === 'object' && typeof (direct as PlayerJsApiInstance).api === 'function') {
+    return direct as PlayerJsApiInstance;
+  }
+  return null;
+}
+
+function parseStreamsQualities(streams: string): PlayerQualityOption[] {
+  const out: PlayerQualityOption[] = [];
+  const seen = new Set<string>();
+  const re = /\[([^\]]+)\]/g;
+  let match: RegExpExecArray | null = re.exec(streams);
+  while (match) {
+    const label = match[1]?.trim();
+    if (label && !seen.has(label)) {
+      seen.add(label);
+      const heightMatch = label.match(/(\d{3,4})/);
+      out.push({
+        id: label,
+        label,
+        ...(heightMatch ? { height: Number.parseInt(heightMatch[1], 10) } : {})
+      });
+    }
+    match = re.exec(streams);
+  }
+  return out;
+}
+
+function readPlayerJsQualities(inst: PlayerJsApiInstance | null): PlayerQualityOption[] {
+  if (inst && typeof inst.api === 'function') {
+    try {
+      const raw = inst.api('qualities');
+      const current = inst.api('quality');
+      const currentStr = typeof current === 'string' ? current : '';
+      if (Array.isArray(raw)) {
+        const out: PlayerQualityOption[] = [];
+        for (const item of raw) {
+          const label = typeof item === 'string' ? item.trim() : '';
+          if (!label) continue;
+          const heightMatch = label.match(/(\d{3,4})/);
+          out.push({
+            id: label,
+            label,
+            ...(heightMatch ? { height: Number.parseInt(heightMatch[1], 10) } : {}),
+            active: currentStr === label
+          });
+        }
+        if (out.length > 0) return out;
+      }
+    } catch {
+      // Ignore API read errors
+    }
+  }
+  if (typeof window !== 'undefined') {
+    const cdnInfo = (window as unknown as { CDNPlayerInfo?: { streams?: unknown } }).CDNPlayerInfo;
+    if (typeof cdnInfo?.streams === 'string' && cdnInfo.streams.includes('[')) {
+      return parseStreamsQualities(cdnInfo.streams);
+    }
+  }
+  return [];
+}
 
 const PLAYERJS_SUPPRESSION_CSS = `
 .pjs-subtitles,
@@ -356,9 +508,130 @@ function detectPlayerJsContainer(root?: ParentNode): HTMLElement | null {
 
 export const playerjsPlugin: PlayerPlugin = {
   id: 'playerjs',
+  supportsChromeReplacement: true,
 
   detectContainer(root?: ParentNode): HTMLElement | null {
     return detectPlayerJsContainer(root);
+  },
+
+  canReplaceChrome(container: HTMLElement): boolean {
+    const video = container.querySelector<HTMLVideoElement>('video');
+    if (!video || !video.isConnected) {
+      return false;
+    }
+    const iframes = container.querySelectorAll<HTMLIFrameElement>('iframe');
+    for (const iframe of Array.from(iframes)) {
+      const rect = iframe.getBoundingClientRect();
+      const computed =
+        typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+          ? window.getComputedStyle(iframe)
+          : iframe.style;
+      if (computed.display !== 'none' && computed.visibility !== 'hidden' && rect.width > 50 && rect.height > 50) {
+        return false;
+      }
+    }
+    return true;
+  },
+
+  suppressNativeChrome(container: HTMLElement, suppress: boolean): () => void {
+    const teardown = (): void => {
+      const existingObs = chromeObservers.get(container);
+      if (existingObs) {
+        existingObs.disconnect();
+        chromeObservers.delete(container);
+      }
+      container.removeAttribute(PLAYERJS_CHROME_ATTR);
+      unmarkPlayerJsUiChildren(container);
+      setPlayerJsChromeStyleEnabled(false);
+    };
+
+    if (!suppress) {
+      teardown();
+      return () => {};
+    }
+
+    container.setAttribute(PLAYERJS_CHROME_ATTR, 'integrated');
+    markPlayerJsUiChildren(container);
+    setPlayerJsChromeStyleEnabled(true);
+
+    if (!chromeObservers.has(container) && typeof MutationObserver !== 'undefined') {
+      const obs = new MutationObserver(() => {
+        markPlayerJsUiChildren(container);
+      });
+      obs.observe(container, { childList: true });
+      chromeObservers.set(container, obs);
+    }
+
+    return teardown;
+  },
+
+  createControlAdapter(video: HTMLVideoElement, _container: HTMLElement): PlayerControlAdapter {
+    return {
+      async play(): Promise<boolean> {
+        postPlayerJsCommand({ command: 'play' });
+        if (video.paused) {
+          try {
+            await video.play();
+          } catch {
+            // PlayerJS API may handle play
+          }
+        }
+        return true;
+      },
+      pause(): void {
+        postPlayerJsCommand({ command: 'pause' });
+        if (!video.paused) {
+          try {
+            video.pause();
+          } catch {
+            // Ignore pause errors
+          }
+        }
+      },
+      async togglePlay(): Promise<boolean> {
+        if (video.paused || video.ended) {
+          return this.play();
+        }
+        this.pause();
+        return true;
+      },
+      seekTo(timeSec: number): boolean {
+        if (!Number.isFinite(timeSec)) return false;
+        const clamped = Math.max(0, timeSec);
+        postPlayerJsCommand({ command: 'seek', value: clamped });
+        try {
+          video.currentTime = clamped;
+        } catch {
+          // Ignore seek errors
+        }
+        return true;
+      },
+      setVolume(volume0to1: number): void {
+        const clamped = Math.max(0, Math.min(1, volume0to1));
+        postPlayerJsCommand({ command: 'setVolume', value: clamped });
+        try {
+          video.volume = clamped;
+          if (clamped > 0 && video.muted) {
+            video.muted = false;
+            postPlayerJsCommand({ command: 'setMuted', value: false });
+          }
+        } catch {
+          // Ignore volume errors
+        }
+      },
+      setMuted(muted: boolean): void {
+        postPlayerJsCommand({ command: 'setMuted', value: muted });
+        try {
+          video.muted = muted;
+        } catch {
+          // Ignore mute errors
+        }
+      },
+      setQuality(qualityId: string): void {
+        if (!qualityId) return;
+        postPlayerJsCommand({ command: 'setQuality', value: qualityId });
+      }
+    };
   },
 
   findVideo(container: HTMLElement | null, root?: ParentNode): HTMLVideoElement | null {
@@ -665,11 +938,56 @@ export const playerjsPlugin: PlayerPlugin = {
       }
     }, 1000);
 
+    const emitPlayerJsMetadata = (): void => {
+      if (disposed) return;
+      const inst = findPlayerJsApiInstance();
+      const qualities = readPlayerJsQualities(inst);
+      if (qualities.length === 0) return;
+      const msg: MainToIsolatedMessage = {
+        source: POST_MESSAGE_SOURCE_MAIN,
+        type: 'PLAYER_METADATA',
+        payload: { qualities }
+      };
+      window.postMessage(msg, '*');
+    };
+
+    const handleCommandMessage = (event: MessageEvent<unknown>): void => {
+      if (disposed || event.source !== window) return;
+      if (typeof event.data !== 'object' || event.data === null) return;
+      const msg = event.data as Partial<IsolatedToMainMessage>;
+      if (msg.source !== POST_MESSAGE_SOURCE_ISOLATED || msg.type !== 'PLAYER_COMMAND' || !msg.payload) {
+        return;
+      }
+      const inst = findPlayerJsApiInstance();
+      const { command, value } = msg.payload;
+      try {
+        if (inst && typeof inst.api === 'function') {
+          if (command === 'play') inst.api('play');
+          else if (command === 'pause') inst.api('pause');
+          else if (command === 'seek' && typeof value === 'number') inst.api('seek', value);
+          else if (command === 'setVolume' && typeof value === 'number') inst.api('volume', value);
+          else if (command === 'setMuted') inst.api(value ? 'mute' : 'unmute');
+          else if (command === 'setQuality' && typeof value === 'string') {
+            inst.api('quality', value);
+            window.setTimeout(() => emitPlayerJsMetadata(), 80);
+          }
+        }
+        if (command === 'requestMetadata') {
+          emitPlayerJsMetadata();
+        }
+      } catch {
+        // Ignore PlayerJS API command errors
+      }
+    };
+    window.addEventListener('message', handleCommandMessage);
+
     scanInlineScripts();
     checkCdnPlayerInfo();
+    emitPlayerJsMetadata();
 
     return () => {
       disposed = true;
+      window.removeEventListener('message', handleCommandMessage);
       unsubscribeNetwork();
       unsubscribeSpa();
       document.removeEventListener('play', handlePlay, true);

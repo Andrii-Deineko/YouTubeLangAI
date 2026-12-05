@@ -11,6 +11,7 @@ import {
   extractTracksFromNextData,
   filterStandardUrPlayTracks,
   pickBestUrPlayTrack,
+  urplayPlayerPlugin,
   urplayService
 } from '../src/index';
 
@@ -73,9 +74,10 @@ describe('@langai/service-urplay', () => {
     expect(urplayService.capabilities).toEqual({
       cueSeeking: true,
       nativeTranslatedTrack: false,
-      dynamicModule: true
+      dynamicModule: true,
+      integratedPlayerChrome: true
     });
-    expect(urplayService.players).toEqual([jwplayerPlugin, html5PlayerPlugin]);
+    expect(urplayService.players).toEqual([jwplayerPlugin, urplayPlayerPlugin, html5PlayerPlugin]);
     expect(urplayService.hostMatches).toEqual([
       '*://*.urplay.se/*',
       '*://urplay.se/*',

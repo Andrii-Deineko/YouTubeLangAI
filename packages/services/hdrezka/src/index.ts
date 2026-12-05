@@ -51,7 +51,8 @@ export function createHdrezkaService(): ServicePlugin {
     capabilities: {
       cueSeeking: true,
       nativeTranslatedTrack: false,
-      dynamicModule: true
+      dynamicModule: true,
+      integratedPlayerChrome: true
     },
     players: [playerjsPlugin, html5PlayerPlugin],
 

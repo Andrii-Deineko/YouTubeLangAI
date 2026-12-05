@@ -207,6 +207,12 @@ export function UnifiedPlayerChrome({
   }, [keepBarVisible, scheduleIdleHide]);
 
   useEffect(() => {
+    if (osdEvent) {
+      scheduleIdleHide();
+    }
+  }, [osdEvent, scheduleIdleHide]);
+
+  useEffect(() => {
     return () => {
       if (idleTimerRef.current !== null) {
         window.clearTimeout(idleTimerRef.current);

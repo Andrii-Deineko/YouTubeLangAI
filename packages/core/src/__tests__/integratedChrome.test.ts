@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_KEYBINDINGS,
   DEFAULT_SETTINGS,
+  type ActiveChromeMode,
   type PlayerPlugin,
   type ServicePlugin,
   type UserSettings
@@ -344,6 +345,78 @@ describe('ChromeModeController', () => {
 
     controller.destroy();
   });
+
+  it('returns fallback_overlay and never emits integrated when suppressNativeChrome throws', () => {
+    stubNodeWindowAndDocument();
+    const modes: ActiveChromeMode[] = [];
+    const controller = new ChromeModeController({
+      onModeChange: (mode) => modes.push(mode)
+    });
+    const { el: container } = createMockContainer(800, 450);
+    const throwingPlayer: PlayerPlugin = {
+      ...createMockPlayer(),
+      suppressNativeChrome: () => {
+        throw new Error('CSS injection blocked');
+      }
+    };
+
+    const result = controller.evaluate({
+      settings: { ...DEFAULT_SETTINGS, enabled: true, playerUiMode: 'auto' },
+      service: createMockService(true),
+      player: throwingPlayer,
+      container,
+      video: null,
+      hostElement: null,
+      isAdShowing: false,
+      currentUrl: new URL('https://example.com/watch')
+    });
+
+    expect(result).toBe('fallback_overlay');
+    expect(controller.getMode()).toBe('fallback_overlay');
+    expect(controller.getFallbackReason()).toBe('command-failed');
+    expect(modes).toEqual(['fallback_overlay']);
+    controller.destroy();
+  });
+
+  it('supersedes pending command checks during rapid scrubbing or play->pause', () => {
+    vi.useFakeTimers();
+    stubNodeWindowAndDocument();
+    const controller = new ChromeModeController({ onModeChange: () => {} });
+    const { el: container } = createMockContainer(800, 450);
+    const video = {
+      isConnected: true,
+      readyState: 4,
+      paused: true,
+      currentTime: 10
+    } as unknown as HTMLVideoElement;
+
+    controller.evaluate({
+      settings: { ...DEFAULT_SETTINGS, enabled: true, playerUiMode: 'auto' },
+      service: createMockService(true),
+      player: createMockPlayer(),
+      container,
+      video,
+      hostElement: null,
+      isAdShowing: false,
+      currentUrl: new URL('https://example.com/watch')
+    });
+
+    // Rapid drag 10 -> 50 -> 10 within 400ms must not trigger false fallback
+    controller.verifyCommandEffect('seek', video, { initialTimeSec: 10, targetTimeSec: 50 }, () => false);
+    vi.advanceTimersByTime(50);
+    controller.verifyCommandEffect('seek', video, { initialTimeSec: 50, targetTimeSec: 10 }, () => false);
+    vi.advanceTimersByTime(500);
+    expect(controller.getMode()).toBe('integrated');
+
+    // Quick play followed by pause within 400ms must supersede play check
+    controller.verifyCommandEffect('play', video, { paused: false }, () => false);
+    vi.advanceTimersByTime(50);
+    controller.verifyCommandEffect('pause', video, { paused: true }, () => false);
+    vi.advanceTimersByTime(500);
+    expect(controller.getMode()).toBe('integrated');
+
+    controller.destroy();
+  });
 });
 
 describe('VideoController integrated playback & hotkeys', () => {
@@ -419,12 +492,12 @@ describe('VideoController integrated playback & hotkeys', () => {
     };
   }
 
-  function createKeyEvent(code: string, target?: unknown) {
+  function createKeyEvent(code: string, target?: unknown, repeat = false) {
     let prevented = false;
     let stopped = false;
     return {
       code,
-      repeat: false,
+      repeat,
       ctrlKey: false,
       altKey: false,
       shiftKey: false,
@@ -517,6 +590,32 @@ describe('VideoController integrated playback & hotkeys', () => {
     winTarget.dispatch('keydown', overlaySpace);
     expect(overlaySpace.defaultPrevented).toBe(false);
     expect(videoObj.play).toHaveBeenCalledTimes(1);
+
+    controller.destroy();
+  });
+
+  it('handles key repeats in integrated mode without leaking Space or blocking Arrow scrub/volume', () => {
+    const { controller, videoObj, winTarget } = setupVideoController({
+      integrated: true,
+      hovered: true
+    });
+
+    const repeatSpace = createKeyEvent('Space', undefined, true);
+    winTarget.dispatch('keydown', repeatSpace);
+    expect(repeatSpace.defaultPrevented).toBe(true);
+    expect(repeatSpace.propagationStopped).toBe(true);
+    expect(videoObj.play).toHaveBeenCalledTimes(0);
+
+    const repeatRight = createKeyEvent('ArrowRight', undefined, true);
+    winTarget.dispatch('keydown', repeatRight);
+    expect(repeatRight.defaultPrevented).toBe(true);
+    expect(videoObj.currentTime).toBe(25);
+
+    videoObj.volume = 0.5;
+    const repeatUp = createKeyEvent('ArrowUp', undefined, true);
+    winTarget.dispatch('keydown', repeatUp);
+    expect(repeatUp.defaultPrevented).toBe(true);
+    expect(videoObj.volume).toBeCloseTo(0.55, 2);
 
     controller.destroy();
   });

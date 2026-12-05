@@ -1227,7 +1227,9 @@ export class ContentRunner {
       this.playerStateRafId = window.requestAnimationFrame(() => {
         this.playerStateRafId = null;
         if (this.isDestroyed) return;
-        if (this.syncPlayerOverlayMetrics()) {
+        const prevMode = this.chromeMode;
+        this.evaluateChromeMode();
+        if (this.syncPlayerOverlayMetrics() || this.chromeMode !== prevMode) {
           this.renderUI();
         }
       });

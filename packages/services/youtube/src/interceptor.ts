@@ -191,9 +191,15 @@ function readYouTubeMetadata(): PlayerMetadataPayload | null {
       : undefined;
   const muted = typeof player.isMuted === 'function' ? Boolean(player.isMuted()) : undefined;
 
+  const chaptersFromResponse = extractYouTubeChapters(playerResponse, duration);
+  const chapters =
+    chaptersFromResponse.length > 0
+      ? chaptersFromResponse
+      : extractYouTubeChapters(winRec.ytInitialData, duration);
+
   return {
     qualities: mapYouTubeQualityLevels(Array.isArray(levels) ? levels : [], currentQuality),
-    chapters: extractYouTubeChapters(playerResponse, duration),
+    chapters,
     isLive,
     isTheaterMode,
     supportsTheaterMode,

@@ -145,7 +145,7 @@ export function TimelineBar({
     <div
       ref={trackRef}
       role="slider"
-      aria-label="Timeline"
+      aria-label={t.playerTimeline}
       aria-valuemin={0}
       aria-valuemax={Math.round(safeDuration)}
       aria-valuenow={Math.round(effectiveTime)}

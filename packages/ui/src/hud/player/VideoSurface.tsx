@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactElement } from 'react';
 import {
   FastForward,
   Loader2,
@@ -74,8 +74,9 @@ export function VideoSurface({
     };
   }, []);
 
-  const handleClick = (): void => {
+  const handleClick = (e: MouseEvent<HTMLDivElement>): void => {
     if (!active) return;
+    e.stopPropagation();
     onUserActivity();
     if (clickTimerRef.current !== null) {
       window.clearTimeout(clickTimerRef.current);
@@ -88,8 +89,9 @@ export function VideoSurface({
     }, 210);
   };
 
-  const handleDoubleClick = (): void => {
+  const handleDoubleClick = (e: MouseEvent<HTMLDivElement>): void => {
     if (!active) return;
+    e.stopPropagation();
     if (clickTimerRef.current !== null) {
       window.clearTimeout(clickTimerRef.current);
       clickTimerRef.current = null;
@@ -114,6 +116,18 @@ export function VideoSurface({
       data-testid="langai-video-surface"
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
+      onMouseDown={(e) => {
+        if (active) e.stopPropagation();
+      }}
+      onMouseUp={(e) => {
+        if (active) e.stopPropagation();
+      }}
+      onPointerDown={(e) => {
+        if (active) e.stopPropagation();
+      }}
+      onPointerUp={(e) => {
+        if (active) e.stopPropagation();
+      }}
       onPointerMove={onUserActivity}
       onPointerEnter={() => {
         onHoverChange?.(true);

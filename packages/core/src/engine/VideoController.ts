@@ -1016,122 +1016,123 @@ export class VideoController {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
-    if (e.repeat) return;
     if (this.isEditableEvent(e)) return;
-
-    if (e.code === 'Escape' && this.callbacks.isPopupOpen()) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      this.callbacks.onClosePopup();
-      return;
-    }
 
     const keybindings = this.callbacks.getKeybindings
       ? this.callbacks.getKeybindings()
       : DEFAULT_KEYBINDINGS;
 
-    const holdBind = keybindings.holdPeekAndPause;
-    if (holdBind && matchesHoldKeybind(e, holdBind)) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      this.isHoldingKey = true;
-      this.callbacks.onAltKeyChange(true);
-
-      const isOverlay = this.callbacks.isOverlayEnabled ? this.callbacks.isOverlayEnabled() : true;
-      if (!isOverlay || this.isAdPlaying()) {
+    if (!e.repeat) {
+      if (e.code === 'Escape' && this.callbacks.isPopupOpen()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.callbacks.onClosePopup();
         return;
       }
 
-      const shouldPause = this.callbacks.shouldPauseOnAltHold
-        ? this.callbacks.shouldPauseOnAltHold()
-        : true;
+      const holdBind = keybindings.holdPeekAndPause;
+      if (holdBind && matchesHoldKeybind(e, holdBind)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.isHoldingKey = true;
+        this.callbacks.onAltKeyChange(true);
 
-      if (shouldPause && this.video && !this.video.paused && !this.video.ended) {
-        this.pausedByAlt = true;
-        this.video.pause();
-      } else {
-        this.pausedByAlt = false;
-      }
-      return;
-    }
+        const isOverlay = this.callbacks.isOverlayEnabled ? this.callbacks.isOverlayEnabled() : true;
+        if (!isOverlay || this.isAdPlaying()) {
+          return;
+        }
 
-    if (this.hasActiveSubtitles()) {
-      if (keybindings.repeatCue && matchesTapKeybind(e, keybindings.repeatCue)) {
-        const handled = this.callbacks.onRepeatCue();
-        if (handled !== false) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
+        const shouldPause = this.callbacks.shouldPauseOnAltHold
+          ? this.callbacks.shouldPauseOnAltHold()
+          : true;
+
+        if (shouldPause && this.video && !this.video.paused && !this.video.ended) {
+          this.pausedByAlt = true;
+          this.video.pause();
+        } else {
+          this.pausedByAlt = false;
         }
         return;
       }
 
-      if (keybindings.prevCue && matchesTapKeybind(e, keybindings.prevCue)) {
-        const handled = this.callbacks.onPreviousCue();
-        if (handled !== false) {
+      if (this.hasActiveSubtitles()) {
+        if (keybindings.repeatCue && matchesTapKeybind(e, keybindings.repeatCue)) {
+          const handled = this.callbacks.onRepeatCue();
+          if (handled !== false) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+          return;
+        }
+
+        if (keybindings.prevCue && matchesTapKeybind(e, keybindings.prevCue)) {
+          const handled = this.callbacks.onPreviousCue();
+          if (handled !== false) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+          return;
+        }
+
+        if (keybindings.nextCue && matchesTapKeybind(e, keybindings.nextCue)) {
+          const handled = this.callbacks.onNextCue();
+          if (handled !== false) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+          return;
+        }
+
+        if (keybindings.cycleSubtitleMode && matchesTapKeybind(e, keybindings.cycleSubtitleMode)) {
           e.preventDefault();
           e.stopImmediatePropagation();
+          this.callbacks.onCycleSubtitleMode?.();
+          return;
         }
-        return;
-      }
 
-      if (keybindings.nextCue && matchesTapKeybind(e, keybindings.nextCue)) {
-        const handled = this.callbacks.onNextCue();
-        if (handled !== false) {
+        if (keybindings.cycleTrackMode && matchesTapKeybind(e, keybindings.cycleTrackMode)) {
           e.preventDefault();
           e.stopImmediatePropagation();
+          this.callbacks.onCycleTrackMode?.();
+          return;
         }
-        return;
-      }
 
-      if (keybindings.cycleSubtitleMode && matchesTapKeybind(e, keybindings.cycleSubtitleMode)) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        this.callbacks.onCycleSubtitleMode?.();
-        return;
-      }
-
-      if (keybindings.cycleTrackMode && matchesTapKeybind(e, keybindings.cycleTrackMode)) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        this.callbacks.onCycleTrackMode?.();
-        return;
-      }
-
-      if (keybindings.toggleAutoPause && matchesTapKeybind(e, keybindings.toggleAutoPause)) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        this.callbacks.onToggleAutoPause?.();
-        return;
-      }
-
-      if (keybindings.quickSaveCard && matchesTapKeybind(e, keybindings.quickSaveCard)) {
-        const handled = this.callbacks.onSaveActiveWord();
-        if (handled !== false) {
+        if (keybindings.toggleAutoPause && matchesTapKeybind(e, keybindings.toggleAutoPause)) {
           e.preventDefault();
           e.stopImmediatePropagation();
+          this.callbacks.onToggleAutoPause?.();
+          return;
         }
-        return;
-      }
 
-      if (keybindings.decreaseSpeed && matchesTapKeybind(e, keybindings.decreaseSpeed)) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        this.callbacks.onDecreaseSpeed?.();
-        return;
-      }
+        if (keybindings.quickSaveCard && matchesTapKeybind(e, keybindings.quickSaveCard)) {
+          const handled = this.callbacks.onSaveActiveWord();
+          if (handled !== false) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+          return;
+        }
 
-      if (keybindings.increaseSpeed && matchesTapKeybind(e, keybindings.increaseSpeed)) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        this.callbacks.onIncreaseSpeed?.();
-        return;
-      }
+        if (keybindings.decreaseSpeed && matchesTapKeybind(e, keybindings.decreaseSpeed)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.callbacks.onDecreaseSpeed?.();
+          return;
+        }
 
-      if (keybindings.resetSpeed && matchesTapKeybind(e, keybindings.resetSpeed)) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        this.callbacks.onResetSpeed?.();
-        return;
+        if (keybindings.increaseSpeed && matchesTapKeybind(e, keybindings.increaseSpeed)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.callbacks.onIncreaseSpeed?.();
+          return;
+        }
+
+        if (keybindings.resetSpeed && matchesTapKeybind(e, keybindings.resetSpeed)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.callbacks.onResetSpeed?.();
+          return;
+        }
       }
     }
 
@@ -1152,7 +1153,9 @@ export class VideoController {
     if (e.code === 'Space' || e.code === 'KeyK') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      void this.togglePlay();
+      if (!e.repeat) {
+        void this.togglePlay();
+      }
       return;
     }
 
@@ -1204,14 +1207,18 @@ export class VideoController {
     if (e.code === 'KeyM') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      this.toggleMute();
+      if (!e.repeat) {
+        this.toggleMute();
+      }
       return;
     }
 
     if (e.code === 'KeyF') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      void this.toggleFullscreen();
+      if (!e.repeat) {
+        void this.toggleFullscreen();
+      }
     }
   }
 

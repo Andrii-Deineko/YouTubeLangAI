@@ -42,7 +42,7 @@ export class ChromeModeController {
   private resizeObserver: ResizeObserver | null = null;
   private observedContainer: HTMLElement | null = null;
   private mountCheckTimerId: number | null = null;
-  private commandCheckTimers = new Set<number>();
+  private commandCheckTimers = new Map<'playback' | 'seek', number>();
   private lastInput: ChromeModeEvaluationInput | null = null;
   private disposed = false;
 
@@ -80,6 +80,10 @@ export class ChromeModeController {
 
     if (nextMode === 'integrated' && input.container && input.player) {
       this.applyNativeChromeSuppression(input.player, input.container, true);
+      if (this.mode !== 'integrated') {
+        // Emergency fallback occurred synchronously inside applyNativeChromeSuppression
+        return this.mode;
+      }
       this.startWatchdog(input.container);
     } else {
       this.restoreNativeChrome(input.player, input.container);
@@ -87,10 +91,10 @@ export class ChromeModeController {
     }
 
     if (modeChanged) {
-      this.callbacks.onModeChange(nextMode, reason);
+      this.callbacks.onModeChange(this.mode, this.fallbackReason);
     }
 
-    return nextMode;
+    return this.mode;
   }
 
   public setPassthrough(enabled: boolean): ActiveChromeMode {
@@ -124,13 +128,24 @@ export class ChromeModeController {
     expected: { paused?: boolean; targetTimeSec?: number; initialTimeSec?: number },
     isBuffering: () => boolean
   ): void {
-    if (this.disposed || this.mode !== 'integrated' || !video) return;
+    if (this.disposed || this.mode !== 'integrated' || !video || typeof window === 'undefined') {
+      return;
+    }
     if (video.readyState < 2 || isBuffering()) {
       return;
     }
 
+    const group: 'playback' | 'seek' = commandName === 'seek' ? 'seek' : 'playback';
+    const existingTimer = this.commandCheckTimers.get(group);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      this.commandCheckTimers.delete(group);
+    }
+
     const timerId = window.setTimeout(() => {
-      this.commandCheckTimers.delete(timerId);
+      if (this.commandCheckTimers.get(group) === timerId) {
+        this.commandCheckTimers.delete(group);
+      }
       if (this.disposed || this.mode !== 'integrated' || !video.isConnected) return;
       if (video.readyState < 2 || isBuffering()) return;
 
@@ -165,7 +180,7 @@ export class ChromeModeController {
       }
     }, COMMAND_HEALTH_DELAY_MS);
 
-    this.commandCheckTimers.add(timerId);
+    this.commandCheckTimers.set(group, timerId);
   }
 
   public resetForNavigation(): void {

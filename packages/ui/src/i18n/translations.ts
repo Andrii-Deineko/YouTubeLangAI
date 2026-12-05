@@ -416,6 +416,7 @@ export interface UiTranslationStrings {
   playerLive: string;
   playerBuffering: string;
   playerRemainingTimeHint: string;
+  playerTimeline: string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
@@ -847,7 +848,8 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerReturnIntegrated: 'Return to LangAI Player',
     playerLive: 'LIVE',
     playerBuffering: 'Buffering...',
-    playerRemainingTimeHint: 'Click to toggle remaining time'
+    playerRemainingTimeHint: 'Click to toggle remaining time',
+    playerTimeline: 'Timeline'
   },
   uk: {
     // Popup navigation & header
@@ -1279,7 +1281,8 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerReturnIntegrated: 'Повернутися в плеєр LangAI',
     playerLive: 'LIVE',
     playerBuffering: 'Буферизація...',
-    playerRemainingTimeHint: 'Натисніть, щоб перемкнути залишок часу'
+    playerRemainingTimeHint: 'Натисніть, щоб перемкнути залишок часу',
+    playerTimeline: 'Шкала часу'
   }
 };
 

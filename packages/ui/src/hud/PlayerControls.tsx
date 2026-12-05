@@ -75,6 +75,10 @@ export interface PlayerControlsProps {
   playbackRateFallbackActive?: boolean;
   altPressed?: boolean;
   hasActivePopup?: boolean;
+  embedded?: boolean;
+  popoverPlacement?: 'bottom' | 'top';
+  hideRepeatButton?: boolean;
+  onOpenMenuChange?: (isOpen: boolean) => void;
   onUpdateSettings: (partial: Partial<UserSettings>) => void;
   onRepeatCue: () => void;
   onResetPosition?: () => void;
@@ -153,6 +157,10 @@ export function PlayerControls({
   playbackRateFallbackActive = false,
   altPressed,
   hasActivePopup,
+  embedded = false,
+  popoverPlacement = 'bottom',
+  hideRepeatButton = false,
+  onOpenMenuChange,
   onUpdateSettings,
   onRepeatCue,
   onResetPosition,
@@ -219,6 +227,10 @@ export function PlayerControls({
     const id = window.setInterval(updateRemaining, 1000);
     return () => window.clearInterval(id);
   }, [translationStatus?.state, translationStatus?.retryAt]);
+
+  useEffect(() => {
+    onOpenMenuChange?.(openMenu !== 'none' || langDropdown !== 'none');
+  }, [openMenu, langDropdown, onOpenMenuChange]);
 
   const openMenuExclusive = (target: Exclude<OpenPopoverId, 'none'>): void => {
     if (target !== 'track') {
@@ -572,7 +584,11 @@ export function PlayerControls({
 
   return (
     <div
-      className="pointer-events-none absolute right-3 top-3 z-50 flex max-w-[calc(100%-24px)] flex-col items-end gap-2 select-none"
+      className={
+        embedded
+          ? 'pointer-events-auto relative flex items-center select-none'
+          : 'pointer-events-none absolute right-3 top-3 z-50 flex max-w-[calc(100%-24px)] flex-col items-end gap-2 select-none'
+      }
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onMouseUp={(e) => e.stopPropagation()}
@@ -581,18 +597,26 @@ export function PlayerControls({
     >
       <div
         ref={toolbarRef}
-        className={`flex max-w-full flex-wrap items-center justify-end rounded-3xl shadow-lg select-none transition-opacity duration-300 ${scale.containerClass} ${
-          isVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
-        style={{
-          backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.9)',
-          borderColor: 'var(--ytai-border)',
-          borderWidth: '1px',
-          borderStyle: 'solid',
-          backdropFilter: 'blur(var(--ytai-backdrop-blur, 12px))',
-          WebkitBackdropFilter: 'blur(var(--ytai-backdrop-blur, 12px))',
-          color: 'var(--ytai-text-primary)'
-        }}
+        className={
+          embedded
+            ? 'flex items-center gap-1 select-none'
+            : `flex max-w-full flex-wrap items-center justify-end rounded-3xl shadow-lg select-none transition-opacity duration-300 ${scale.containerClass} ${
+                isVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+              }`
+        }
+        style={
+          embedded
+            ? { color: 'var(--ytai-text-primary)' }
+            : {
+                backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.9)',
+                borderColor: 'var(--ytai-border)',
+                borderWidth: '1px',
+                borderStyle: 'solid',
+                backdropFilter: 'blur(var(--ytai-backdrop-blur, 12px))',
+                WebkitBackdropFilter: 'blur(var(--ytai-backdrop-blur, 12px))',
+                color: 'var(--ytai-text-primary)'
+              }
+        }
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
@@ -653,6 +677,7 @@ export function PlayerControls({
           <>
             {/* 1. Subtitle Track Mode & Language Pair Popover */}
             <ToolbarPopover
+              placement={popoverPlacement}
               isOpen={openMenu === 'track'}
               onOpen={() => openMenuExclusive('track')}
               onClose={() => closeMenu('track')}
@@ -865,6 +890,7 @@ export function PlayerControls({
 
             {/* 2. Subtitle Perception Mode Popover */}
             <ToolbarPopover
+              placement={popoverPlacement}
               isOpen={openMenu === 'mode'}
               onOpen={() => openMenuExclusive('mode')}
               onClose={() => closeMenu('mode')}
@@ -942,6 +968,7 @@ export function PlayerControls({
 
             {/* 3. Auto-pause & Pause Timer Popover */}
             <ToolbarPopover
+              placement={popoverPlacement}
               isOpen={openMenu === 'timer'}
               onOpen={() => openMenuExclusive('timer')}
               onClose={() => closeMenu('timer')}
@@ -1163,6 +1190,7 @@ export function PlayerControls({
 
             {/* 3b. Playback Speed, Cue Slowdown & Adaptive Pause Popover */}
             <ToolbarPopover
+              placement={popoverPlacement}
               isOpen={openMenu === 'speed'}
               onOpen={() => openMenuExclusive('speed')}
               onClose={() => closeMenu('speed')}
@@ -1528,7 +1556,7 @@ export function PlayerControls({
               )}
             </ToolbarPopover>
 
-            {supportsCueSeeking && (
+            {supportsCueSeeking && !hideRepeatButton && (
               <button
                 type="button"
                 title={t.repeatCueTooltip}
@@ -1542,6 +1570,7 @@ export function PlayerControls({
 
             {/* 4. Subtitle Font Sizing Popover */}
             <ToolbarPopover
+              placement={popoverPlacement}
               isOpen={openMenu === 'font'}
               onOpen={() => openMenuExclusive('font')}
               onClose={() => closeMenu('font')}
@@ -1725,6 +1754,7 @@ export function PlayerControls({
 
         {/* 5. System Gear Popover (Strictly English technical panel) */}
         <ToolbarPopover
+          placement={popoverPlacement}
           isOpen={openMenu === 'system'}
           onOpen={() => openMenuExclusive('system')}
           onClose={() => closeMenu('system')}

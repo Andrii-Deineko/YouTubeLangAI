@@ -19,7 +19,15 @@ export {
   type ShadowUIState
 } from './content/mountShadowUI';
 export {
+  ChromeModeController,
+  MIN_INTEGRATED_HEIGHT,
+  MIN_INTEGRATED_WIDTH,
+  type ChromeModeControllerCallbacks,
+  type ChromeModeEvaluationInput
+} from './content/ChromeModeController';
+export {
   VideoController,
+  createDefaultPlaybackSnapshot,
   type VideoControllerCallbacks
 } from './engine/VideoController';
 export {

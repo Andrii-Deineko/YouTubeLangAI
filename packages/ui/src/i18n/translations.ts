@@ -387,6 +387,35 @@ export interface UiTranslationStrings {
   accountRole: string;
   aiQuotaLabel: string;
   guestModeDesc: string;
+
+  // Integrated Player Chrome & Player UI Mode
+  playerUiModeTitle: string;
+  playerUiModeDesc: string;
+  playerUiModeAuto: string;
+  playerUiModeIntegrated: string;
+  playerUiModeOverlay: string;
+  playerPlay: string;
+  playerPause: string;
+  playerReplay: string;
+  playerMute: string;
+  playerUnmute: string;
+  playerVolume: string;
+  playerPrevCue: string;
+  playerRepeatCue: string;
+  playerNextCue: string;
+  playerQuality: string;
+  playerQualityAuto: string;
+  playerPip: string;
+  playerExitPip: string;
+  playerTheater: string;
+  playerExitTheater: string;
+  playerFullscreen: string;
+  playerExitFullscreen: string;
+  playerNativeUi: string;
+  playerReturnIntegrated: string;
+  playerLive: string;
+  playerBuffering: string;
+  playerRemainingTimeHint: string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
@@ -789,7 +818,36 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     portalUrlLabel: 'Web Portal URL',
     accountRole: 'Plan',
     aiQuotaLabel: 'Monthly AI Quota',
-    guestModeDesc: 'Guest mode — cards are stored locally on this device only.'
+    guestModeDesc: 'Guest mode — cards are stored locally on this device only.',
+
+    // Integrated Player Chrome & Player UI Mode
+    playerUiModeTitle: 'Player Interface Mode',
+    playerUiModeDesc: 'Replace native controls on supported platforms with automatic fallback',
+    playerUiModeAuto: 'Auto (Recommended)',
+    playerUiModeIntegrated: 'Integrated Player',
+    playerUiModeOverlay: 'Classic Overlay',
+    playerPlay: 'Play (Space / K)',
+    playerPause: 'Pause (Space / K)',
+    playerReplay: 'Replay',
+    playerMute: 'Mute (M)',
+    playerUnmute: 'Unmute (M)',
+    playerVolume: 'Volume',
+    playerPrevCue: 'Previous subtitle cue',
+    playerRepeatCue: 'Repeat current subtitle cue',
+    playerNextCue: 'Next subtitle cue',
+    playerQuality: 'Video Quality',
+    playerQualityAuto: 'Auto',
+    playerPip: 'Picture-in-Picture',
+    playerExitPip: 'Exit Picture-in-Picture',
+    playerTheater: 'Theater Mode',
+    playerExitTheater: 'Default View',
+    playerFullscreen: 'Fullscreen (F)',
+    playerExitFullscreen: 'Exit Fullscreen (F)',
+    playerNativeUi: 'Show Native Player UI',
+    playerReturnIntegrated: 'Return to LangAI Player',
+    playerLive: 'LIVE',
+    playerBuffering: 'Buffering...',
+    playerRemainingTimeHint: 'Click to toggle remaining time'
   },
   uk: {
     // Popup navigation & header
@@ -1192,7 +1250,36 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     portalUrlLabel: 'URL вебпорталу',
     accountRole: 'Тариф',
     aiQuotaLabel: 'Місячний ліміт AI',
-    guestModeDesc: 'Гостьовий режим — картки зберігаються лише локально на цьому пристрої.'
+    guestModeDesc: 'Гостьовий режим — картки зберігаються лише локально на цьому пристрої.',
+
+    // Integrated Player Chrome & Player UI Mode
+    playerUiModeTitle: 'Режим інтерфейсу плеєра',
+    playerUiModeDesc: 'Замінює нативні елементи керування на підтримуваних платформах з автофолбеком',
+    playerUiModeAuto: 'Авто (Рекомендовано)',
+    playerUiModeIntegrated: 'Вбудований плеєр',
+    playerUiModeOverlay: 'Класичний оверлей',
+    playerPlay: 'Відтворити (Space / K)',
+    playerPause: 'Пауза (Space / K)',
+    playerReplay: 'Повторити відео',
+    playerMute: 'Вимкнути звук (M)',
+    playerUnmute: 'Увімкнути звук (M)',
+    playerVolume: 'Гучність',
+    playerPrevCue: 'Попередня репліка',
+    playerRepeatCue: 'Повторити поточну репліку',
+    playerNextCue: 'Наступна репліка',
+    playerQuality: 'Якість відео',
+    playerQualityAuto: 'Авто',
+    playerPip: 'Картинка в картинці',
+    playerExitPip: 'Вийти з картинки в картинці',
+    playerTheater: 'Режим кінотеатру',
+    playerExitTheater: 'Звичайний вигляд',
+    playerFullscreen: 'На весь екран (F)',
+    playerExitFullscreen: 'Вийти з повноекранного режиму (F)',
+    playerNativeUi: 'Показати нативний плеєр',
+    playerReturnIntegrated: 'Повернутися в плеєр LangAI',
+    playerLive: 'LIVE',
+    playerBuffering: 'Буферизація...',
+    playerRemainingTimeHint: 'Натисніть, щоб перемкнути залишок часу'
   }
 };
 

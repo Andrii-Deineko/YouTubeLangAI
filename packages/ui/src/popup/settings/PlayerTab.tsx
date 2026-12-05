@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { Eye, EyeOff, Ghost, Minus, Plus, RotateCcw } from 'lucide-react';
-import type { UserSettings } from '@langai/contracts';
+import type { PlayerUiMode, UserSettings } from '@langai/contracts';
 import {
   MAX_PLAYBACK_RATE,
   MIN_PLAYBACK_RATE,
@@ -674,6 +674,45 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
               </div>
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Player Interface Mode */}
+      <section className="space-y-2 rounded-2xl border p-3" style={sectionCardStyle}>
+        <div>
+          <div className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={mutedTextStyle}>
+            {t.playerUiModeTitle}
+          </div>
+          <p className="mt-0.5 text-[0.625rem] leading-tight" style={mutedTextStyle}>
+            {t.playerUiModeDesc}
+          </p>
+        </div>
+        <div
+          className="grid grid-cols-3 gap-1 rounded-xl border p-1"
+          style={segmentedTrackStyle}
+        >
+          {(
+            [
+              { id: 'auto' as PlayerUiMode, label: t.playerUiModeAuto },
+              { id: 'integrated' as PlayerUiMode, label: t.playerUiModeIntegrated },
+              { id: 'overlay' as PlayerUiMode, label: t.playerUiModeOverlay }
+            ] as const
+          ).map((mode) => {
+            const active = (settings.playerUiMode ?? 'auto') === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => void onUpdateSettings({ playerUiMode: mode.id })}
+                style={active ? activePillStyle : mutedTextStyle}
+                className={`ytai-marquee-btn flex min-w-0 items-center justify-center rounded-lg px-1.5 py-1.5 text-[0.625rem] transition cursor-pointer ${
+                  active ? 'font-semibold shadow-sm' : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
+                }`}
+              >
+                <MarqueeText>{mode.label}</MarqueeText>
+              </button>
+            );
+          })}
         </div>
       </section>
 

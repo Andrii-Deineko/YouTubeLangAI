@@ -22,6 +22,7 @@ export interface ToolbarPopoverProps {
   popoverWidth: number;
   closeDelayMs?: number;
   preventHoverClose?: boolean;
+  placement?: 'bottom' | 'top';
   toolbarRef: RefObject<HTMLDivElement | null>;
   playerContainer?: HTMLElement | null;
   layoutDeps?: readonly unknown[];
@@ -36,6 +37,7 @@ export function ToolbarPopover({
   popoverWidth,
   closeDelayMs = 160,
   preventHoverClose = false,
+  placement = 'bottom',
   toolbarRef,
   playerContainer,
   layoutDeps = [],
@@ -71,12 +73,16 @@ export function ToolbarPopover({
       window.innerWidth - 8,
       playerRect ? playerRect.right - 8 : window.innerWidth - 8
     );
+    const minTop = Math.max(8, (playerRect?.top ?? 0) + 8);
     const maxBottom = Math.min(
       window.innerHeight,
       playerRect ? playerRect.bottom : window.innerHeight
     );
 
-    const availableHeight = Math.round(maxBottom - btnRect.bottom - 10);
+    const availableHeight =
+      placement === 'top'
+        ? Math.round(btnRect.top - minTop - 10)
+        : Math.round(maxBottom - btnRect.bottom - 10);
     const maxHeight = Math.max(180, availableHeight);
 
     const btnCenter = btnRect.left + btnRect.width / 2;
@@ -96,7 +102,7 @@ export function ToolbarPopover({
     }
 
     setLayout({ offsetX, maxHeight });
-  }, [playerContainer, popoverWidth, toolbarRef]);
+  }, [placement, playerContainer, popoverWidth, toolbarRef]);
 
   const layoutKey = layoutDeps.map((d) => String(d ?? '')).join('|');
 
@@ -161,7 +167,9 @@ export function ToolbarPopover({
       {trigger}
       {isOpen && (
         <div
-          className={`absolute top-full pt-1.5 z-50 select-none animate-in fade-in duration-150 ${
+          className={`absolute ${
+            placement === 'top' ? 'bottom-full pb-1.5' : 'top-full pt-1.5'
+          } z-50 select-none animate-in fade-in duration-150 ${
             layout.offsetX === null ? 'left-1/2 -translate-x-1/2' : ''
           }`}
           style={

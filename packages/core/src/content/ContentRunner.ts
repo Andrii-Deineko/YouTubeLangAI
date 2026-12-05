@@ -2,6 +2,8 @@ import { createElement } from 'react';
 import {
   DEFAULT_KEYBINDINGS,
   DEFAULT_SETTINGS,
+  POST_MESSAGE_SOURCE_ISOLATED,
+  POST_MESSAGE_SOURCE_MAIN,
   SHADOW_HOST_ID,
   appendDeepLinkTimestamp,
   buildTimestampDeepLinkUrl,
@@ -9,13 +11,17 @@ import {
   getMasteryLevel,
   isValidTranslationText,
   stripUrlHash,
+  type ActiveChromeMode,
   type ActiveCueSnapshot,
   type ActiveListeningMode,
   type AIExplanation,
   type AvailableTrackOption,
   type CapturedTrackPayload,
   type CardOriginDirection,
+  type IsolatedToMainMessage,
+  type MainToIsolatedMessage,
   type MediaIdentity,
+  type PlayerPlaybackSnapshot,
   type PlayerPlugin,
   type QuickTranslationResult,
   type ServicePlugin,
@@ -45,9 +51,13 @@ import {
   resolveLanguagePair,
   stepPlaybackRate
 } from '@langai/subtitle-kit';
-import { WordPopup, type WordSelectionPayload } from '@langai/ui';
-import { VideoController } from '../engine/VideoController';
+import { WordPopup, type PlayerOsdEvent, type WordSelectionPayload } from '@langai/ui';
+import {
+  VideoController,
+  createDefaultPlaybackSnapshot
+} from '../engine/VideoController';
 import { isExtensionContextValid, sendRuntimeMessage } from '../messaging/runtimeClient';
+import { ChromeModeController } from './ChromeModeController';
 import { mountShadowUI, type MountedShadowUI } from './mountShadowUI';
 import { buildBidirectionalVocabularyCard } from './vocabCardBuilder';
 
@@ -162,6 +172,17 @@ export class ContentRunner {
   private runtimeMessageListener: ((message: unknown) => void) | null = null;
   private popstateListener: (() => void) | null = null;
   private fullscreenListener: (() => void) | null = null;
+  private playerMetadataListener: ((event: MessageEvent<unknown>) => void) | null = null;
+  private chromeModeController: ChromeModeController;
+  private chromeMode: ActiveChromeMode = 'fallback_overlay';
+  private playbackSnapshot: PlayerPlaybackSnapshot = createDefaultPlaybackSnapshot();
+  private integratedControlsHidden = false;
+  private integratedBarHeight = 68;
+  private isPlayerHovered = false;
+  private osdEvent: PlayerOsdEvent | null = null;
+  private nextOsdId = 1;
+  private lastPlaybackRenderMs = 0;
+  private adapterTargetKey = '';
   private isDestroyed = false;
 
   constructor(serviceOrServices: ServicePlugin | readonly ServicePlugin[]) {
@@ -169,6 +190,20 @@ export class ContentRunner {
     if (!Array.isArray(serviceOrServices)) {
       this.service = serviceOrServices as ServicePlugin;
     }
+    this.chromeModeController = new ChromeModeController({
+      onModeChange: (mode) => {
+        this.chromeMode = mode;
+        this.syncPlayerOverlayMetrics();
+        if (!this.isDestroyed) {
+          this.renderUI();
+        }
+      },
+      onLog: (level, message) => {
+        if (!this.isDestroyed) {
+          this.pushLog(level, message, true);
+        }
+      }
+    });
   }
 
   private pushLog(level: 'info' | 'warn' | 'error', message: string, shouldRender = false): void {
@@ -353,6 +388,7 @@ export class ContentRunner {
       onAdStateChange: (isAd) => {
         if (this.isDestroyed) return;
         this.isAdShowing = isAd;
+        this.evaluateChromeMode();
         this.syncNativeCaptions();
         this.renderUI();
       },
@@ -360,8 +396,10 @@ export class ContentRunner {
         if (this.isDestroyed) return;
         if (video && this.videoController) {
           this.videoController.attach(video);
+          this.syncControlAdapter();
           this.syncPlaybackRateToVideo();
           this.applyPendingDeepLinkToVideo(video);
+          this.evaluateChromeMode();
         }
       },
       onLog: (level, message) => {
@@ -369,6 +407,17 @@ export class ContentRunner {
         this.pushLog(level, message, true);
       }
     });
+
+    this.playerMetadataListener = (event: MessageEvent<unknown>) => {
+      if (this.isDestroyed || event.source !== window) return;
+      if (typeof event.data !== 'object' || event.data === null) return;
+      const msg = event.data as Partial<MainToIsolatedMessage>;
+      if (msg.source !== POST_MESSAGE_SOURCE_MAIN || msg.type !== 'PLAYER_METADATA' || !msg.payload) {
+        return;
+      }
+      this.videoController?.setPlayerMetadata(msg.payload);
+    };
+    window.addEventListener('message', this.playerMetadataListener);
 
     this.attachToPlayer();
     this.setupDomObserver();
@@ -400,11 +449,14 @@ export class ContentRunner {
       return;
     }
     this.videoController?.clearPauseTimer();
+    this.videoController?.clearPlayerMetadata();
     this.closePopupAndResume(false);
+    this.chromeModeController.resetForNavigation();
     if (this.trackMeta?.videoId && !this.doesLocationMatchVideoId(this.trackMeta.videoId)) {
       this.clearActiveSubtitles();
     }
     this.attachToPlayer();
+    this.requestMainWorldPlayerMetadata();
     void this.checkAndQueueDeepLinkTimestamp();
   }
 
@@ -774,6 +826,11 @@ export class ContentRunner {
       document.removeEventListener('webkitfullscreenchange', this.fullscreenListener);
       this.fullscreenListener = null;
     }
+    if (this.playerMetadataListener) {
+      window.removeEventListener('message', this.playerMetadataListener);
+      this.playerMetadataListener = null;
+    }
+    this.chromeModeController.destroy();
     if (this.runtimeMessageListener) {
       try {
         if (isExtensionContextValid() && chrome.runtime?.onMessage) {
@@ -927,6 +984,7 @@ export class ContentRunner {
           }
         }
 
+        let shouldRender = false;
         if (
           nextPrimary?.id !== this.activePrimaryCue?.id ||
           nextPrimary?.translation !== this.activePrimaryCue?.translation ||
@@ -938,10 +996,24 @@ export class ContentRunner {
           if (nextPrimary && nextPrimary.id !== this.lastAutoPausedCueId) {
             this.lastAutoPausedCueId = null;
           }
-          this.renderUI();
+          shouldRender = true;
         }
 
         const nowMs = Date.now();
+        if (this.chromeMode === 'integrated') {
+          this.playbackSnapshot = {
+            ...this.playbackSnapshot,
+            currentTime: timeSec
+          };
+          if (nowMs - this.lastPlaybackRenderMs >= 250) {
+            shouldRender = true;
+          }
+        }
+
+        if (shouldRender) {
+          this.lastPlaybackRenderMs = nowMs;
+          this.renderUI();
+        }
         if (
           isTranslationVisible &&
           !this.hasNativeTranslatedTrack &&
@@ -1017,11 +1089,111 @@ export class ContentRunner {
           this.autoPauseCountdown = remainingSec;
           this.renderUI();
         }
+      },
+      onPlaybackStateChange: (snapshot) => {
+        this.playbackSnapshot = snapshot;
+        if (!this.isDestroyed) {
+          this.lastPlaybackRenderMs = Date.now();
+          this.renderUI();
+        }
+      },
+      isIntegratedChromeActive: () => this.chromeMode === 'integrated',
+      isPlayerHoveredOrFocused: () => {
+        if (this.isPlayerHovered) return true;
+        if (typeof document !== 'undefined' && this.currentPlayerEl && document.activeElement) {
+          return this.currentPlayerEl.contains(document.activeElement);
+        }
+        return false;
+      },
+      onIntegratedCommandError: (commandName, error) => {
+        this.chromeModeController.reportCommandException(commandName, error);
+      },
+      onIntegratedCommandIssued: (commandName, expected) => {
+        this.chromeModeController.verifyCommandEffect(
+          commandName,
+          this.videoController?.getVideo() ?? null,
+          expected,
+          () => this.videoController?.isBuffering() ?? false
+        );
+      },
+      onOsdEvent: (kind, label) => {
+        if (this.chromeMode !== 'integrated') return;
+        this.osdEvent = { id: this.nextOsdId++, kind, label };
+        this.renderUI();
       }
     });
   }
 
+  private requestMainWorldPlayerMetadata(): void {
+    if (typeof window === 'undefined') return;
+    const msg: IsolatedToMainMessage = {
+      source: POST_MESSAGE_SOURCE_ISOLATED,
+      type: 'PLAYER_COMMAND',
+      payload: { command: 'requestMetadata' }
+    };
+    try {
+      window.postMessage(msg, '*');
+    } catch {
+      // Ignore postMessage failures
+    }
+  }
+
+  private syncControlAdapter(): void {
+    if (!this.videoController) return;
+    const video = this.videoController.getVideo();
+    const container = this.currentPlayerEl;
+    const player = this.activePlayer;
+    if (!video || !container || !player?.createControlAdapter) {
+      if (this.adapterTargetKey) {
+        this.adapterTargetKey = '';
+        this.videoController.setControlAdapter(null);
+      }
+      return;
+    }
+    const nextKey = `${player.id}:${container.id || 'c'}:${video.src || 'v'}`;
+    if (nextKey === this.adapterTargetKey) return;
+    this.adapterTargetKey = nextKey;
+    try {
+      const adapter = player.createControlAdapter(video, container);
+      this.videoController.setControlAdapter(adapter);
+    } catch {
+      this.videoController.setControlAdapter(null);
+    }
+  }
+
+  private evaluateChromeMode(): void {
+    let currentUrl: URL | null = null;
+    if (typeof window !== 'undefined') {
+      try {
+        currentUrl = new URL(window.location.href);
+      } catch {
+        currentUrl = null;
+      }
+    }
+    this.chromeMode = this.chromeModeController.evaluate({
+      settings: this.settings,
+      service: this.service,
+      player: this.activePlayer,
+      container: this.currentPlayerEl,
+      video: this.videoController?.getVideo() ?? null,
+      hostElement: this.mountedUI?.host ?? null,
+      isAdShowing: this.isAdShowing,
+      currentUrl
+    });
+    this.syncPlayerOverlayMetrics();
+  }
+
   private syncPlayerOverlayMetrics(): boolean {
+    if (this.chromeMode === 'integrated') {
+      const nextHidden = this.integratedControlsHidden;
+      const nextOffset = nextHidden ? 24 : this.integratedBarHeight + 16;
+      const changed =
+        nextHidden !== this.controlsHidden || nextOffset !== this.subtitleBottomOffset;
+      this.controlsHidden = nextHidden;
+      this.subtitleBottomOffset = nextOffset;
+      return changed;
+    }
+
     if (!this.activePlayer || !this.currentPlayerEl) return false;
     let nextHidden = this.controlsHidden;
     let nextOffset = this.subtitleBottomOffset;
@@ -1090,6 +1262,7 @@ export class ContentRunner {
     if (!this.videoController) {
       this.videoController = this.createVideoController();
     }
+    this.videoController.setPlayerContainer(playerEl);
 
     if (videoEl) {
       this.videoController.attach(videoEl);
@@ -1097,22 +1270,26 @@ export class ContentRunner {
       this.applyPendingDeepLinkToVideo(videoEl);
     }
 
-    this.syncPlayerOverlayMetrics();
-
-    if (
+    const containerChanged =
       this.currentPlayerEl !== playerEl ||
       !this.mountedUI ||
-      !playerEl.contains(this.mountedUI.host)
-    ) {
+      !playerEl.contains(this.mountedUI.host);
+
+    if (containerChanged) {
       this.mountedUI?.unmount();
       this.currentPlayerEl = playerEl;
       this.observePlayerContainerMetrics(playerEl);
+      this.syncControlAdapter();
+      this.playbackSnapshot = this.videoController.getPlaybackSnapshot();
 
       this.mountedUI = mountShadowUI(
         playerEl,
         {
           settings: this.settings,
           playerContainer: playerEl,
+          chromeMode: this.chromeMode,
+          playbackSnapshot: this.playbackSnapshot,
+          osdEvent: this.osdEvent,
           isAdShowing: this.isAdShowing,
           controlsHidden: this.controlsHidden,
           subtitleBottomOffset: this.subtitleBottomOffset,
@@ -1124,6 +1301,8 @@ export class ContentRunner {
           captionRateLimitedUntil: this.captionRateLimitedUntil,
           translationStatus: this.translationStatus,
           supportsCueSeeking: this.service?.capabilities.cueSeeking !== false,
+          effectivePlaybackRate: this.playbackSnapshot.playbackRate,
+          playbackRateFallbackActive: this.playbackRateFallbackActive,
           primaryCue: this.activePrimaryCue,
           translatedCue: this.activeTranslatedCue,
           altPressed: this.altPressed,
@@ -1133,7 +1312,13 @@ export class ContentRunner {
           onUpdateSettings: (partial) => {
             void this.handleUpdateSettings(partial);
           },
+          onPreviousCue: () => {
+            this.handlePreviousCue();
+          },
           onRepeatCue: () => this.handleRepeatCue(),
+          onNextCue: () => {
+            this.handleNextCue();
+          },
           onResetPosition: () => {
             void this.handleUpdateSettings({ subtitlePosition: null });
           },
@@ -1141,13 +1326,67 @@ export class ContentRunner {
           onOpenSettings: () => this.handleOpenSettings(),
           onSelectAvailableTrack: (url) => this.handleSelectAvailableTrack(url),
           onClearSystemLogs: () => this.handleClearSystemLogs(),
-          onSelectTarget: (sel) => this.handleSelectTarget(sel)
+          onSelectTarget: (sel) => this.handleSelectTarget(sel),
+          onTogglePlay: () => {
+            void this.videoController?.togglePlay();
+          },
+          onSeek: (timeSec) => {
+            this.videoController?.seekTo(timeSec);
+          },
+          onVolumeChange: (vol) => {
+            this.videoController?.setVolume(vol);
+          },
+          onToggleMute: () => {
+            this.videoController?.toggleMute();
+          },
+          onSelectQuality: (qualityId) => {
+            this.videoController?.setQuality(qualityId);
+          },
+          onToggleTheater: () => {
+            this.videoController?.toggleTheaterMode();
+          },
+          onTogglePiP: () => {
+            void this.videoController?.togglePictureInPicture();
+          },
+          onToggleFullscreen: () => {
+            void this.videoController?.toggleFullscreen(this.currentPlayerEl);
+          },
+          onToggleNativePassthrough: () => {
+            this.chromeModeController.togglePassthrough();
+          },
+          onChromeRenderError: (err) => {
+            this.chromeModeController.reportRenderError(err);
+          },
+          onIntegratedControlsHiddenChange: (hidden) => {
+            if (this.integratedControlsHidden !== hidden) {
+              this.integratedControlsHidden = hidden;
+              if (this.syncPlayerOverlayMetrics()) {
+                this.renderUI();
+              }
+            }
+          },
+          onIntegratedBarHeightChange: (heightPx) => {
+            if (heightPx > 0 && Math.abs(this.integratedBarHeight - heightPx) >= 2) {
+              this.integratedBarHeight = heightPx;
+              if (this.syncPlayerOverlayMetrics()) {
+                this.renderUI();
+              }
+            }
+          },
+          onPlayerHoverChange: (hovered) => {
+            this.isPlayerHovered = hovered;
+          }
         },
         SHADOW_HOST_ID
       );
 
+      this.evaluateChromeMode();
+      this.requestMainWorldPlayerMetadata();
       this.syncNativeCaptions();
       this.renderUI();
+    } else {
+      this.syncControlAdapter();
+      this.evaluateChromeMode();
     }
   }
 
@@ -1431,6 +1670,10 @@ export class ContentRunner {
       this.syncPlaybackRateToVideo();
     }
 
+    if (next.enabled !== prev.enabled || next.playerUiMode !== prev.playerUiMode) {
+      this.evaluateChromeMode();
+    }
+
     const langChanged =
       prevPair.effectiveSource !== nextPair.effectiveSource ||
       prevPair.effectiveTarget !== nextPair.effectiveTarget;
@@ -1682,9 +1925,18 @@ export class ContentRunner {
       });
     }
 
+    const allCues = this.primaryEngine.getCues();
+    const cueStartTimes =
+      this.chromeMode === 'integrated' && allCues.length > 0 && allCues.length <= 400
+        ? allCues.map((c) => c.startTime)
+        : undefined;
+
     this.mountedUI.update({
       settings: this.settings,
       playerContainer: this.currentPlayerEl,
+      chromeMode: this.chromeMode,
+      playbackSnapshot: this.playbackSnapshot,
+      osdEvent: this.osdEvent,
       isAdShowing: this.isAdShowing,
       controlsHidden: this.controlsHidden,
       subtitleBottomOffset: this.subtitleBottomOffset,
@@ -1692,10 +1944,13 @@ export class ContentRunner {
       trackMeta: this.trackMeta,
       availableTracks: this.availableTracks,
       systemLogs: this.systemLogs,
-      cueCount: this.primaryEngine.getCues().length,
+      cueCount: allCues.length,
+      cueStartTimes,
       captionRateLimitedUntil: this.captionRateLimitedUntil,
       translationStatus: this.translationStatus,
       supportsCueSeeking: this.service?.capabilities.cueSeeking !== false,
+      effectivePlaybackRate: this.playbackSnapshot.playbackRate,
+      playbackRateFallbackActive: this.playbackRateFallbackActive,
       primaryCue: this.activePrimaryCue,
       translatedCue: this.activeTranslatedCue,
       vocabIndex: this.settings.highlightSavedWords !== false ? this.vocabIndex : [],
@@ -1709,7 +1964,13 @@ export class ContentRunner {
       onUpdateSettings: (partial) => {
         void this.handleUpdateSettings(partial);
       },
+      onPreviousCue: () => {
+        this.handlePreviousCue();
+      },
       onRepeatCue: () => this.handleRepeatCue(),
+      onNextCue: () => {
+        this.handleNextCue();
+      },
       onResetPosition: () => {
         void this.handleUpdateSettings({ subtitlePosition: null });
       },
@@ -1717,7 +1978,56 @@ export class ContentRunner {
       onOpenSettings: () => this.handleOpenSettings(),
       onSelectAvailableTrack: (url) => this.handleSelectAvailableTrack(url),
       onClearSystemLogs: () => this.handleClearSystemLogs(),
-      onSelectTarget: (sel) => this.handleSelectTarget(sel)
+      onSelectTarget: (sel) => this.handleSelectTarget(sel),
+      onTogglePlay: () => {
+        void this.videoController?.togglePlay();
+      },
+      onSeek: (timeSec) => {
+        this.videoController?.seekTo(timeSec);
+      },
+      onVolumeChange: (vol) => {
+        this.videoController?.setVolume(vol);
+      },
+      onToggleMute: () => {
+        this.videoController?.toggleMute();
+      },
+      onSelectQuality: (qualityId) => {
+        this.videoController?.setQuality(qualityId);
+      },
+      onToggleTheater: () => {
+        this.videoController?.toggleTheaterMode();
+      },
+      onTogglePiP: () => {
+        void this.videoController?.togglePictureInPicture();
+      },
+      onToggleFullscreen: () => {
+        void this.videoController?.toggleFullscreen(this.currentPlayerEl);
+      },
+      onToggleNativePassthrough: () => {
+        this.chromeModeController.togglePassthrough();
+      },
+      onChromeRenderError: (err) => {
+        this.chromeModeController.reportRenderError(err);
+      },
+      onIntegratedControlsHiddenChange: (hidden) => {
+        if (this.integratedControlsHidden !== hidden) {
+          this.integratedControlsHidden = hidden;
+          if (this.syncPlayerOverlayMetrics()) {
+            this.renderUI();
+          }
+        }
+      },
+      onIntegratedBarHeightChange: (heightPx) => {
+        if (heightPx > 0 && Math.abs(this.integratedBarHeight - heightPx) >= 2) {
+          this.integratedBarHeight = heightPx;
+          if (this.syncPlayerOverlayMetrics()) {
+            this.renderUI();
+          }
+        }
+      },
+      onPlayerHoverChange: (hovered) => {
+        this.isPlayerHovered = hovered;
+      }
     });
   }
 

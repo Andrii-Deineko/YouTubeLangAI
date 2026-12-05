@@ -1,6 +1,26 @@
 // HUD Components & Hooks
 export { PlayerControls, type PlayerControlsProps } from './hud/PlayerControls';
 export {
+  PlayerErrorBoundary,
+  type PlayerErrorBoundaryProps
+} from './hud/player/PlayerErrorBoundary';
+export {
+  TimelineBar,
+  formatPlayerTime,
+  type TimelineBarProps
+} from './hud/player/TimelineBar';
+export {
+  PassthroughReturnPill,
+  UnifiedPlayerChrome,
+  type UnifiedPlayerChromeProps
+} from './hud/player/UnifiedPlayerChrome';
+export {
+  VideoSurface,
+  type PlayerOsdEvent,
+  type VideoSurfaceProps
+} from './hud/player/VideoSurface';
+export { VolumeControl, type VolumeControlProps } from './hud/player/VolumeControl';
+export {
   SubtitleOverlay,
   type SubtitleOverlayProps,
   type WordSelectionPayload

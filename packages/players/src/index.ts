@@ -13,3 +13,19 @@ export {
   type ResolvedPlayer
 } from './resolve';
 export { isVideoVisible } from './shared/dom';
+export {
+  youtubeAdapter,
+  playerjsAdapter,
+  iframeBalancersAdapter,
+  genericHtml5Adapter,
+  registerPlayerAdapter,
+  registerDefaultPlayerAdapters,
+  clearRegisteredPlayerAdapters,
+  getRegisteredPlayerAdapters,
+  resolvePlayerAdapter,
+  toPlayerPlugin,
+  extractTracksFromVideoElement,
+  fetchSubtitleTextInFrame,
+  observeVideoElementChanges,
+  resolveMountHostContainer
+} from './adapters';

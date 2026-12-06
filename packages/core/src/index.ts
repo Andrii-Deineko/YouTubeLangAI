@@ -15,6 +15,13 @@ export {
   type ShadowUIState
 } from './content/mountShadowUI';
 export {
+  extractCleanTopPageMeta,
+  installTopFrameMetaResponder,
+  isGenericIframeTitle,
+  isTopFrame,
+  requestTopFramePageMeta
+} from './content/pageMetaBridge';
+export {
   VideoController,
   type VideoControllerCallbacks
 } from './engine/VideoController';

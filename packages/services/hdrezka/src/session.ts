@@ -7,7 +7,12 @@ import {
   type SubtitleCue,
   type TrackMetadata
 } from '@langai/contracts';
-import { playerjsPlugin, html5PlayerPlugin, resolvePlayerPlugin } from '@langai/players';
+import {
+  fetchSubtitleTextInFrame,
+  html5PlayerPlugin,
+  playerjsPlugin,
+  resolvePlayerPlugin
+} from '@langai/players';
 import {
   detectLanguageFromLabel,
   detectLanguageFromLabelAndCues,
@@ -100,16 +105,9 @@ function resolveTrackUrl(rawUrl: string): string {
 }
 
 async function fetchSubtitleContent(url: string): Promise<string> {
-  try {
-    const res = await fetch(url);
-    if (res.ok) {
-      const text = await res.text();
-      if (text && text.trim().length > 0) {
-        return text;
-      }
-    }
-  } catch {
-    // Fallback to Service Worker
+  const inFrameText = await fetchSubtitleTextInFrame(url);
+  if (inFrameText) {
+    return inFrameText;
   }
 
   try {

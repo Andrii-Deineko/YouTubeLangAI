@@ -5,8 +5,11 @@ import type {
   ServicePlugin
 } from '@langai/contracts';
 import {
+  genericHtml5Adapter,
   html5PlayerPlugin,
+  iframeBalancersAdapter,
   jwplayerPlugin,
+  toPlayerPlugin,
   videojsPlugin
 } from '@langai/players';
 import {
@@ -57,7 +60,13 @@ export function createHianimeService(): ServicePlugin {
       nativeTranslatedTrack: false,
       dynamicModule: true
     },
-    players: [jwplayerPlugin, videojsPlugin, html5PlayerPlugin],
+    players: [
+      jwplayerPlugin,
+      videojsPlugin,
+      toPlayerPlugin(iframeBalancersAdapter),
+      toPlayerPlugin(genericHtml5Adapter),
+      html5PlayerPlugin
+    ],
 
     matchesUrl(url: URL, frameChainHosts: readonly string[]): boolean {
       return matchesDomainList(url.hostname, frameChainHosts, HIANIME_ALL_DOMAINS);

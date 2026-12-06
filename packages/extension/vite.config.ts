@@ -41,6 +41,11 @@ const SERVICE_ENTRIES: readonly ServiceEntrySpec[] = [
     id: 'hianime',
     contentEntry: 'src/entries/content-hianime.ts',
     interceptorEntry: 'src/entries/interceptor-hianime.ts'
+  },
+  {
+    id: 'player-engine',
+    contentEntry: 'src/entries/content-player-engine.ts',
+    interceptorEntry: 'src/entries/interceptor-player-engine.ts'
   }
 ];
 
@@ -164,7 +169,7 @@ function buildExtensionBundlesPlugin(): Plugin {
             cssCodeSplit: false,
             lib: {
               entry: resolve(PACKAGE_ROOT, spec.contentEntry),
-              name: `LangAIContent_${spec.id}`,
+              name: `LangAIContent_${spec.id.replace(/[^a-zA-Z0-9_]/g, '_')}`,
               formats: ['iife'],
               fileName: () => `content-${spec.id}.js`
             },

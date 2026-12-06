@@ -16,6 +16,7 @@ import {
   type SubtitleCue,
   type SubtitleTrackMode,
   type SystemLogEntry,
+  type TopFramePageMeta,
   type TrackMetadata,
   type TranslationRuntimeStatus,
   type UserSettings,
@@ -39,6 +40,12 @@ import { WordPopup, type WordSelectionPayload } from '@langai/ui';
 import { VideoController } from '../engine/VideoController';
 import { isExtensionContextValid, sendRuntimeMessage } from '../messaging/runtimeClient';
 import { mountShadowUI, type MountedShadowUI } from './mountShadowUI';
+import {
+  installTopFrameMetaResponder,
+  isGenericIframeTitle,
+  isTopFrame,
+  requestTopFramePageMeta
+} from './pageMetaBridge';
 
 export function getFrameChainHosts(): string[] {
   const hosts: string[] = [];
@@ -141,6 +148,9 @@ export class ContentRunner {
   private runtimeMessageListener: ((message: unknown) => void) | null = null;
   private popstateListener: (() => void) | null = null;
   private fullscreenListener: (() => void) | null = null;
+  private topFrameMeta: TopFramePageMeta | null = null;
+  private topFrameMetaResponderTeardown: (() => void) | null = null;
+  private cancelTopFrameMetaRequest: (() => void) | null = null;
   private isDestroyed = false;
 
   constructor(serviceOrServices: ServicePlugin | readonly ServicePlugin[]) {
@@ -228,11 +238,25 @@ export class ContentRunner {
   }
 
   private getCleanVideoTitle(): string {
-    if (this.trackMeta?.title) return this.trackMeta.title;
+    const inIframe = typeof window !== 'undefined' && !isTopFrame(window);
+    if (this.trackMeta?.title && (!inIframe || !isGenericIframeTitle(this.trackMeta.title))) {
+      return this.trackMeta.title;
+    }
     const identity = this.getMediaIdentity();
-    if (identity?.title) return identity.title;
+    if (identity?.title && (!inIframe || !isGenericIframeTitle(identity.title))) {
+      return identity.title;
+    }
+    if (inIframe && this.topFrameMeta?.title && !isGenericIframeTitle(this.topFrameMeta.title)) {
+      return this.topFrameMeta.title;
+    }
     if (typeof document !== 'undefined' && document.title) {
-      return document.title.trim() || 'Video';
+      const docTitle = document.title.trim();
+      if (docTitle && (!inIframe || !isGenericIframeTitle(docTitle))) {
+        return docTitle;
+      }
+    }
+    if (this.topFrameMeta?.title) {
+      return this.topFrameMeta.title;
     }
     return this.service?.name ?? 'Video';
   }
@@ -246,6 +270,29 @@ export class ContentRunner {
 
   async start(): Promise<void> {
     if (!isExtensionContextValid()) return;
+
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      if (isTopFrame(window)) {
+        this.topFrameMetaResponderTeardown = installTopFrameMetaResponder(document, window);
+      } else {
+        const req = requestTopFramePageMeta(window, {
+          timeoutMs: 600,
+          onUpdate: (meta) => {
+            if (this.isDestroyed) return;
+            this.topFrameMeta = meta;
+            if (this.mountedUI) {
+              this.renderUI();
+            }
+          }
+        });
+        this.cancelTopFrameMetaRequest = req.cancel;
+        void req.promise.then((meta) => {
+          if (meta && !this.isDestroyed) {
+            this.topFrameMeta = meta;
+          }
+        });
+      }
+    }
 
     if (!this.service) {
       this.service = resolveMatchingService(
@@ -586,6 +633,10 @@ export class ContentRunner {
     }
     this.serviceTeardown?.();
     this.serviceTeardown = null;
+    this.topFrameMetaResponderTeardown?.();
+    this.topFrameMetaResponderTeardown = null;
+    this.cancelTopFrameMetaRequest?.();
+    this.cancelTopFrameMetaRequest = null;
     this.unsubscribeSettings?.();
     this.unsubscribeSettings = null;
     this.domObserver?.disconnect();
@@ -1184,13 +1235,17 @@ export class ContentRunner {
     const ts = Math.max(0, Math.floor(params.cue.startTime));
     const source = identity?.serviceId ?? this.service?.id ?? 'web';
     const sourceLabel = identity?.badgeLabel ?? this.service?.badgeLabel ?? this.service?.name;
-    const sourceUrl = identity
-      ? identity.buildTimestampUrl
-        ? identity.buildTimestampUrl(ts)
-        : identity.canonicalUrl
-      : typeof window !== 'undefined'
-        ? window.location.href
-        : undefined;
+    const inIframe = typeof window !== 'undefined' && !isTopFrame(window);
+    const sourceUrl =
+      inIframe && this.topFrameMeta?.url
+        ? this.topFrameMeta.url
+        : identity
+          ? identity.buildTimestampUrl
+            ? identity.buildTimestampUrl(ts)
+            : identity.canonicalUrl
+          : typeof window !== 'undefined'
+            ? window.location.href
+            : undefined;
 
     const card = createNewCard({
       word: params.word,

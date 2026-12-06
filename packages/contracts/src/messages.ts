@@ -3,6 +3,27 @@ import type { InterceptedSubtitlePayload, Json3Response } from './subtitles';
 import type { AIExplanation, QuickTranslationResult, VocabularyCard } from './vocabulary';
 import { POST_MESSAGE_SOURCE_ISOLATED, POST_MESSAGE_SOURCE_MAIN } from './plugins';
 
+export const PAGE_META_REQUEST_TYPE = 'LANGAI_GET_PAGE_META' as const;
+export const PAGE_META_RESPONSE_TYPE = 'LANGAI_PAGE_META_RESULT' as const;
+
+export interface TopFramePageMeta {
+  title: string;
+  url: string;
+}
+
+export interface PageMetaRequestMessage {
+  source: typeof POST_MESSAGE_SOURCE_ISOLATED | typeof POST_MESSAGE_SOURCE_MAIN;
+  type: typeof PAGE_META_REQUEST_TYPE;
+  requestId: string;
+}
+
+export interface PageMetaResponseMessage {
+  source: typeof POST_MESSAGE_SOURCE_ISOLATED;
+  type: typeof PAGE_META_RESPONSE_TYPE;
+  requestId: string;
+  payload: TopFramePageMeta;
+}
+
 export interface TrackCapturedPayload {
   videoId: string;
   lang: string;
@@ -129,7 +150,11 @@ export type RuntimeRequest =
     }
   | {
       type: 'INJECT_MAIN_INTERCEPTOR';
-      payload?: { serviceId?: string };
+      payload?: {
+        serviceId?: string;
+        injectContentScript?: boolean;
+        allFrames?: boolean;
+      };
     }
   | {
       type: 'ENABLE_SERVICE_MODULE';

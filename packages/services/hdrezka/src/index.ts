@@ -4,7 +4,13 @@ import type {
   PlayerMainWorldContext,
   ServicePlugin
 } from '@langai/contracts';
-import { html5PlayerPlugin, playerjsPlugin } from '@langai/players';
+import {
+  genericHtml5Adapter,
+  html5PlayerPlugin,
+  iframeBalancersAdapter,
+  playerjsPlugin,
+  toPlayerPlugin
+} from '@langai/players';
 import {
   HDREZKA_ALL_DOMAINS,
   HDREZKA_DOMAINS,
@@ -53,7 +59,12 @@ export function createHdrezkaService(): ServicePlugin {
       nativeTranslatedTrack: false,
       dynamicModule: true
     },
-    players: [playerjsPlugin, html5PlayerPlugin],
+    players: [
+      playerjsPlugin,
+      toPlayerPlugin(iframeBalancersAdapter),
+      toPlayerPlugin(genericHtml5Adapter),
+      html5PlayerPlugin
+    ],
 
     matchesUrl(url: URL, frameChainHosts: readonly string[]): boolean {
       return matchesDomainList(url.hostname, frameChainHosts, HDREZKA_ALL_DOMAINS);

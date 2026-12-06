@@ -213,6 +213,7 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
         world: 'MAIN',
         runAt: 'document_start',
         allFrames,
+        ...(allFrames ? { matchOriginAsFallback: true } : {}),
         persistAcrossSessions: true
       });
     }
@@ -224,6 +225,7 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
       world: 'ISOLATED',
       runAt: 'document_idle',
       allFrames,
+      ...(allFrames ? { matchOriginAsFallback: true } : {}),
       persistAcrossSessions: true
     });
 

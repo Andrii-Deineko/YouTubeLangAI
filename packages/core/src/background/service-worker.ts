@@ -445,8 +445,16 @@ export function initServiceWorker(
           }
         }
         case 'INJECT_MAIN_INTERCEPTOR': {
-          const tabId = sender.tab?.id;
-          const frameId = typeof sender.frameId === 'number' ? sender.frameId : 0;
+          let tabId = sender.tab?.id;
+          const invokedFromPopup = typeof tabId !== 'number';
+          if (typeof tabId !== 'number' && chrome.tabs?.query) {
+            try {
+              const activeTabs = await chrome.tabs.query({ active: true, currentWindow: true });
+              tabId = activeTabs[0]?.id;
+            } catch {
+              // Ignore tab query failure
+            }
+          }
           if (typeof tabId !== 'number') {
             return { ok: false, error: 'No tab id in sender' };
           }
@@ -455,25 +463,42 @@ export function initServiceWorker(
             message.payload?.serviceId,
             sender
           );
-          if (!targetService || !targetService.needsMainWorldInterceptor) {
+          if (!targetService) {
             return {
               ok: false,
-              error: 'No main-world interceptor configured for this service'
+              error: 'No matching service configured for injection'
             };
           }
 
-          const { mainWorldInterceptorPath } = getBundlePathsForService(targetService);
-          if (!mainWorldInterceptorPath) {
-            return { ok: false, error: 'No main-world interceptor bundle path' };
-          }
+          const { contentScriptPath, mainWorldInterceptorPath } =
+            getBundlePathsForService(targetService);
+          const injectAllFrames = Boolean(
+            message.payload?.allFrames ?? (invokedFromPopup && targetService.allFrames)
+          );
+          const injectContent = Boolean(message.payload?.injectContentScript ?? invokedFromPopup);
+          const target: chrome.scripting.InjectionTarget = injectAllFrames
+            ? { tabId, allFrames: true }
+            : {
+                tabId,
+                frameIds: [typeof sender.frameId === 'number' ? sender.frameId : 0]
+              };
 
           if (chrome.scripting?.executeScript) {
             try {
-              await chrome.scripting.executeScript({
-                target: { tabId, frameIds: [frameId] },
-                world: 'MAIN',
-                files: [mainWorldInterceptorPath]
-              });
+              if (targetService.needsMainWorldInterceptor && mainWorldInterceptorPath) {
+                await chrome.scripting.executeScript({
+                  target,
+                  world: 'MAIN',
+                  files: [mainWorldInterceptorPath]
+                });
+              }
+              if (injectContent) {
+                await chrome.scripting.executeScript({
+                  target,
+                  world: 'ISOLATED',
+                  files: [contentScriptPath]
+                });
+              }
               return { ok: true, data: true };
             } catch (execErr: unknown) {
               return {

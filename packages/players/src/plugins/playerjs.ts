@@ -22,7 +22,7 @@ import {
 } from '../probes/networkInterceptor';
 import { subscribeSpaNavigation } from '../probes/spaNavigation';
 
-const PLAYERJS_CONTAINER_SELECTORS = ['#oframecdnplayer', '#cdnplayer'] as const;
+const PLAYERJS_CONTAINER_SELECTORS = ['#oframeplayer', '#oframecdnplayer', '#cdnplayer'] as const;
 
 const PLAYERJS_SUPPRESSION_CSS = `
 .pjs-subtitles,
@@ -124,6 +124,7 @@ function collectActiveSubtitleLines(activeCue?: ActiveCueSnapshot): Set<string> 
 
 function resolveSearchRoot(playerContainer: HTMLElement): HTMLElement {
   if (
+    playerContainer.id === 'oframeplayer' ||
     playerContainer.id === 'oframecdnplayer' ||
     playerContainer.id === 'cdnplayer' ||
     playerContainer.querySelector('pjsdiv')
@@ -131,7 +132,9 @@ function resolveSearchRoot(playerContainer: HTMLElement): HTMLElement {
     return playerContainer;
   }
   if (typeof document !== 'undefined') {
-    const oframe = document.querySelector<HTMLElement>('#oframecdnplayer, #cdnplayer');
+    const oframe = document.querySelector<HTMLElement>(
+      '#oframeplayer, #oframecdnplayer, #cdnplayer'
+    );
     if (oframe) return oframe;
   }
   return playerContainer;
@@ -345,10 +348,16 @@ function detectPlayerJsContainer(root?: ParentNode): HTMLElement | null {
     if (matches[0]) return matches[0];
   }
 
-  const pjsNode = searchRoot.querySelector<HTMLElement>('pjsdiv');
+  const oframeEl = searchRoot.querySelector<HTMLElement>('[id^="oframe"]');
+  if (oframeEl) return oframeEl;
+
+  const pjsNode = searchRoot.querySelector<HTMLElement>('pjsdiv, [class*="pjs"]');
   if (pjsNode && typeof pjsNode.closest === 'function') {
-    const ancestor = pjsNode.closest<HTMLElement>('[id^="oframe"], #player-placeholder, #player, [data-player]');
+    const ancestor = pjsNode.closest<HTMLElement>(
+      '[id^="oframe"], #player-placeholder, #player, [data-player]'
+    );
     if (ancestor) return ancestor;
+    if (pjsNode.querySelector('video')) return pjsNode;
   }
 
   return null;
@@ -564,12 +573,12 @@ export const playerjsPlugin: PlayerPlugin = {
 
           if (content.includes('subtitle') || content.includes('initCDN')) {
             let foundSub = '';
-            const subMatch = content.match(/["']subtitle["']\s*:\s*["']([^"']+)["']/);
+            const subMatch = content.match(/(?:["']subtitle["']|\bsubtitle)\s*:\s*["']([^"']+)["']/);
             if (subMatch?.[1]) {
               foundSub = unescapeString(subMatch[1]);
             }
 
-            const lnsMatch = content.match(/["']subtitle_lns["']\s*:\s*(\{[^}]+\})/);
+            const lnsMatch = content.match(/(?:["']subtitle_lns["']|\bsubtitle_lns)\s*:\s*(\{[^}]+\})/);
             if (lnsMatch?.[1]) {
               try {
                 const parsed = JSON.parse(unescapeString(lnsMatch[1])) as Record<string, string>;

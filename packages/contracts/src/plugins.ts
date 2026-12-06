@@ -33,6 +33,33 @@ export interface PlayerMainWorldContext {
   log(level: 'info' | 'warn' | 'error', message: string): void;
 }
 
+export interface SubtitleTrackResult {
+  primaryCues?: SubtitleCue[];
+  translatedCues?: SubtitleCue[];
+  primaryMeta?: TrackMetadata;
+  translatedMeta?: TrackMetadata;
+  availableTracks?: AvailableTrackOption[];
+}
+
+export interface IPlayerAdapter {
+  readonly id: string;
+  /** Evaluation order when probing DOM/JS signatures (higher priority is checked first). */
+  readonly priority: number;
+  detect(doc: Document, win: Window): boolean;
+  getVideoElement(doc?: Document): HTMLVideoElement | null;
+  observeVideoElement?(
+    onVideoChange: (video: HTMLVideoElement | null) => void,
+    doc?: Document
+  ): () => void;
+  extractTracks(doc?: Document, win?: Window): Promise<SubtitleTrackResult>;
+  setNativeCaptionsHidden(hidden: boolean, activeCue?: ActiveCueSnapshot): void;
+  getMountContainer(doc?: Document): HTMLElement | null;
+  isControlsHidden?(container: HTMLElement): boolean;
+  getSubtitleBottomOffset?(container: HTMLElement): number;
+  selectTrack?(trackIdOrUrl: string, doc?: Document): Promise<SubtitleTrackResult | null> | void;
+  initMainWorldProbe?(ctx: PlayerMainWorldContext): () => void;
+}
+
 export interface PlayerPlugin {
   readonly id: string; // 'youtube-html5' | 'netflix-cadmium' | 'jwplayer' | 'playerjs' | 'videojs' | 'plyr' | 'html5'
   detectContainer(root?: ParentNode): HTMLElement | null;

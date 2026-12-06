@@ -231,7 +231,11 @@ export function GeneralTab({
         if (hasChromeRuntime()) {
           void sendRuntime<RuntimeResponse<unknown>>({
             type: 'INJECT_MAIN_INTERCEPTOR',
-            payload: { serviceId: svc.id }
+            payload: {
+              serviceId: svc.id,
+              injectContentScript: true,
+              allFrames: true
+            }
           }).catch(() => undefined);
         }
       } else {
@@ -356,7 +360,11 @@ export function GeneralTab({
       if (hasChromeRuntime()) {
         void sendRuntime<RuntimeResponse<unknown>>({
           type: 'INJECT_MAIN_INTERCEPTOR',
-          payload: { serviceId: dynamicMatchedService.id }
+          payload: {
+            serviceId: dynamicMatchedService.id,
+            injectContentScript: true,
+            allFrames: true
+          }
         }).catch(() => undefined);
       }
     } catch (err: unknown) {

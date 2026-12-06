@@ -6,15 +6,17 @@ import type {
   SubtitleTrackResult
 } from '@langai/contracts';
 import {
-  convertSubtitleLnsToPlayerJs,
   detectLanguageFromLabel,
   detectLanguageFromLabelAndCues,
   parsePlayerJsSubtitleString,
-  parseSubtitles,
-  unescapeString
+  parseSubtitles
 } from '@langai/subtitle-kit';
 import { playerjsPlugin } from '../plugins/playerjs';
-import { extractSubtitleStringFromObject, isValidCueBody } from '../probes/networkInterceptor';
+import { isValidCueBody } from '../probes/networkInterceptor';
+import {
+  collectPlayerJsManifestFromPage,
+  type PlayerJsWindowGlobals
+} from '../shared/playerjsConfig';
 import { registerPlayerAdapter } from './registry';
 import {
   extractTracksFromVideoElement,
@@ -34,12 +36,6 @@ const PLAYERJS_DOM_SELECTORS = [
   '[class*="pjs"]'
 ] as const;
 
-interface PlayerJsWindowLike extends Window {
-  Playerjs?: unknown;
-  CDNPlayerInfo?: Record<string, unknown>;
-  playerjsSubtitle?: string;
-}
-
 function hasPlayerJsSignatures(doc: Document, win: Window): boolean {
   for (const selector of PLAYERJS_DOM_SELECTORS) {
     if (doc.querySelector(selector)) {
@@ -47,7 +43,7 @@ function hasPlayerJsSignatures(doc: Document, win: Window): boolean {
     }
   }
 
-  const pjsWin = win as PlayerJsWindowLike;
+  const pjsWin = win as PlayerJsWindowGlobals;
   if (
     typeof pjsWin.Playerjs === 'function' ||
     (pjsWin.CDNPlayerInfo && typeof pjsWin.CDNPlayerInfo === 'object') ||
@@ -67,46 +63,6 @@ function hasPlayerJsSignatures(doc: Document, win: Window): boolean {
       content.includes('subtitle_lns')
     );
   });
-}
-
-function collectPlayerJsManifestString(doc: Document, win: Window): string {
-  const pjsWin = win as PlayerJsWindowLike;
-  const candidates: string[] = [];
-
-  if (pjsWin.CDNPlayerInfo && typeof pjsWin.CDNPlayerInfo === 'object') {
-    const extracted = extractSubtitleStringFromObject(pjsWin.CDNPlayerInfo);
-    if (extracted) candidates.push(extracted);
-  }
-
-  if (typeof pjsWin.playerjsSubtitle === 'string' && pjsWin.playerjsSubtitle.trim()) {
-    candidates.push(unescapeString(pjsWin.playerjsSubtitle.trim()));
-  }
-
-  const scripts = Array.from(doc.querySelectorAll<HTMLScriptElement>('script:not([src])'));
-  for (const script of scripts) {
-    const content = script.textContent || '';
-    if (!content.includes('subtitle') && !content.includes('initCDN') && !content.includes('Playerjs')) {
-      continue;
-    }
-
-    const subMatch = content.match(/(?:["']subtitle["']|\bsubtitle)\s*:\s*["']([^"']+)["']/);
-    if (subMatch?.[1]) {
-      candidates.push(unescapeString(subMatch[1]));
-    }
-
-    const lnsMatch = content.match(/(?:["']subtitle_lns["']|\bsubtitle_lns)\s*:\s*(\{[^}]+\})/);
-    if (lnsMatch?.[1]) {
-      try {
-        const parsed = JSON.parse(unescapeString(lnsMatch[1])) as Record<string, string>;
-        const converted = convertSubtitleLnsToPlayerJs(parsed);
-        if (converted) candidates.push(converted);
-      } catch {
-        // Ignore malformed inline subtitle_lns JSON
-      }
-    }
-  }
-
-  return candidates.filter(Boolean).join(',');
 }
 
 function findPlayerJsVideo(doc: Document): HTMLVideoElement | null {
@@ -143,7 +99,7 @@ export const playerjsAdapter: IPlayerAdapter = {
     if (!safeDoc || !safeWin) return {};
 
     const baseHref = safeWin.location?.href;
-    const manifestString = collectPlayerJsManifestString(safeDoc, safeWin);
+    const manifestString = collectPlayerJsManifestFromPage(safeDoc, safeWin);
 
     if (manifestString) {
       const parsedTracks = parsePlayerJsSubtitleString(manifestString, baseHref);

@@ -20,7 +20,6 @@ export {
   genericHtml5Adapter,
   registerPlayerAdapter,
   registerDefaultPlayerAdapters,
-  clearRegisteredPlayerAdapters,
   getRegisteredPlayerAdapters,
   resolvePlayerAdapter,
   toPlayerPlugin,

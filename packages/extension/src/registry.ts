@@ -1,6 +1,4 @@
 import type { ServiceDescriptor, ServicePlugin } from '@langai/contracts';
-import { hdrezkaService } from '@langai/service-hdrezka';
-import { hianimeService } from '@langai/service-hianime';
 import { netflixService } from '@langai/service-netflix';
 import { playerEngineService } from '@langai/service-player-engine';
 import { urplayService } from '@langai/service-urplay';
@@ -10,8 +8,6 @@ export const REGISTERED_SERVICES: readonly ServicePlugin[] = [
   youtubeService,
   netflixService,
   urplayService,
-  hdrezkaService,
-  hianimeService,
   playerEngineService
 ];
 

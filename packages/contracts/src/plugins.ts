@@ -73,8 +73,8 @@ export interface PlayerPlugin {
 
 export interface MediaIdentity {
   mediaId: string;          // stable video/episode ID
-  serviceId: string;        // 'youtube' | 'netflix' | 'urplay' | 'hdrezka' | 'hianime' | 'custom-cinema'
-  badgeLabel: string;       // short badge for vocabulary card ('YouTube', 'Netflix', 'UR Play', 'HDRezka')
+  serviceId: string;        // 'youtube' | 'netflix' | 'urplay' | 'player-engine'
+  badgeLabel: string;       // short badge for vocabulary card ('YouTube', 'Netflix', 'UR Play', 'Player')
   title: string;            // cleaned title without site suffixes
   canonicalUrl: string;     // full http(s) watch URL
   buildTimestampUrl?: (timestampSec: number) => string;

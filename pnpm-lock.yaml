@@ -91,12 +91,6 @@ importers:
       '@langai/players':
         specifier: workspace:*
         version: link:../players
-      '@langai/service-hdrezka':
-        specifier: workspace:*
-        version: link:../services/hdrezka
-      '@langai/service-hianime':
-        specifier: workspace:*
-        version: link:../services/hianime
       '@langai/service-netflix':
         specifier: workspace:*
         version: link:../services/netflix
@@ -136,30 +130,6 @@ importers:
       '@langai/subtitle-kit':
         specifier: workspace:*
         version: link:../subtitle-kit
-
-  packages/services/hdrezka:
-    dependencies:
-      '@langai/contracts':
-        specifier: workspace:*
-        version: link:../../contracts
-      '@langai/players':
-        specifier: workspace:*
-        version: link:../../players
-      '@langai/subtitle-kit':
-        specifier: workspace:*
-        version: link:../../subtitle-kit
-
-  packages/services/hianime:
-    dependencies:
-      '@langai/contracts':
-        specifier: workspace:*
-        version: link:../../contracts
-      '@langai/players':
-        specifier: workspace:*
-        version: link:../../players
-      '@langai/subtitle-kit':
-        specifier: workspace:*
-        version: link:../../subtitle-kit
 
   packages/services/netflix:
     dependencies:

@@ -50,6 +50,8 @@ function formatDefaultSourceLabel(source: string): string {
       return 'HDRezka';
     case 'hianime':
       return 'HiAnime';
+    case 'player-engine':
+      return 'Player';
     default:
       return source;
   }

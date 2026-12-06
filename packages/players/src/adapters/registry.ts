@@ -11,13 +11,6 @@ export function registerPlayerAdapter(adapter: IPlayerAdapter): void {
 }
 
 /**
- * Clears all registered adapters (primarily intended for unit testing).
- */
-export function clearRegisteredPlayerAdapters(): void {
-  registeredAdapters.clear();
-}
-
-/**
  * Returns all registered adapters sorted by descending `priority`.
  */
 export function getRegisteredPlayerAdapters(): readonly IPlayerAdapter[] {

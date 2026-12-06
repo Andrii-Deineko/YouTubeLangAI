@@ -3,7 +3,6 @@ import { playerjsAdapter } from './playerjs';
 import { iframeBalancersAdapter } from './iframeBalancers';
 import { genericHtml5Adapter } from './genericHtml5';
 import {
-  clearRegisteredPlayerAdapters,
   getRegisteredPlayerAdapters,
   registerPlayerAdapter,
   resolvePlayerAdapter,
@@ -23,7 +22,6 @@ export {
   iframeBalancersAdapter,
   genericHtml5Adapter,
   registerPlayerAdapter,
-  clearRegisteredPlayerAdapters,
   getRegisteredPlayerAdapters,
   resolvePlayerAdapter,
   toPlayerPlugin

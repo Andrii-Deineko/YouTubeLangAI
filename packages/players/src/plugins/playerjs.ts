@@ -6,7 +6,6 @@ import type {
 } from '@langai/contracts';
 import {
   cleanSubtitleText,
-  convertSubtitleLnsToPlayerJs,
   detectLanguageFromLabelAndCues,
   parsePlayerJsSubtitleString,
   parseSubtitles,
@@ -14,6 +13,10 @@ import {
 } from '@langai/subtitle-kit';
 import { createCssCaptionSuppressor } from '../shared/cssSuppression';
 import { findBestVideo, isVideoVisible } from '../shared/dom';
+import {
+  extractPlayerJsSubtitleFromScriptText,
+  type PlayerJsWindowGlobals
+} from '../shared/playerjsConfig';
 import {
   extractSubtitleStringFromObject,
   getNativeFetch,
@@ -542,10 +545,7 @@ export const playerjsPlugin: PlayerPlugin = {
 
     const checkCdnPlayerInfo = (): void => {
       if (disposed) return;
-      const cdnWin = window as Window & {
-        CDNPlayerInfo?: Record<string, unknown>;
-        playerjsSubtitle?: string;
-      };
+      const cdnWin = window as PlayerJsWindowGlobals;
 
       let subtitleStr = '';
       if (cdnWin.CDNPlayerInfo && typeof cdnWin.CDNPlayerInfo === 'object') {
@@ -571,30 +571,10 @@ export const playerjsPlugin: PlayerPlugin = {
           if (!content || !content.trim()) continue;
           scannedScripts.add(script);
 
-          if (content.includes('subtitle') || content.includes('initCDN')) {
-            let foundSub = '';
-            const subMatch = content.match(/(?:["']subtitle["']|\bsubtitle)\s*:\s*["']([^"']+)["']/);
-            if (subMatch?.[1]) {
-              foundSub = unescapeString(subMatch[1]);
-            }
-
-            const lnsMatch = content.match(/(?:["']subtitle_lns["']|\bsubtitle_lns)\s*:\s*(\{[^}]+\})/);
-            if (lnsMatch?.[1]) {
-              try {
-                const parsed = JSON.parse(unescapeString(lnsMatch[1])) as Record<string, string>;
-                const converted = convertSubtitleLnsToPlayerJs(parsed);
-                if (converted) {
-                  foundSub = foundSub ? `${foundSub},${converted}` : converted;
-                }
-              } catch {
-                // Ignore JSON parse error
-              }
-            }
-
-            if (foundSub && foundSub !== lastCdnSubtitle) {
-              lastCdnSubtitle = foundSub;
-              emitPlayerJsManifest(foundSub, false);
-            }
+          const foundSub = extractPlayerJsSubtitleFromScriptText(content);
+          if (foundSub && foundSub !== lastCdnSubtitle) {
+            lastCdnSubtitle = foundSub;
+            emitPlayerJsManifest(foundSub, false);
           }
         }
       } catch {

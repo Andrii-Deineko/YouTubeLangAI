@@ -33,16 +33,6 @@ const SERVICE_ENTRIES: readonly ServiceEntrySpec[] = [
     interceptorEntry: 'src/entries/interceptor-urplay.ts'
   },
   {
-    id: 'hdrezka',
-    contentEntry: 'src/entries/content-hdrezka.ts',
-    interceptorEntry: 'src/entries/interceptor-hdrezka.ts'
-  },
-  {
-    id: 'hianime',
-    contentEntry: 'src/entries/content-hianime.ts',
-    interceptorEntry: 'src/entries/interceptor-hianime.ts'
-  },
-  {
     id: 'player-engine',
     contentEntry: 'src/entries/content-player-engine.ts',
     interceptorEntry: 'src/entries/interceptor-player-engine.ts'

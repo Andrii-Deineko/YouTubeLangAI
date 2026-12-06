@@ -232,8 +232,7 @@ function parseEnabledServices(obj: Record<string, unknown>): Record<string, bool
 
   if (typeof obj.cinemaModuleEnabled === 'boolean') {
     enabledServices.urplay = obj.cinemaModuleEnabled;
-    enabledServices.hdrezka = obj.cinemaModuleEnabled;
-    enabledServices.hianime = obj.cinemaModuleEnabled;
+    enabledServices['player-engine'] = obj.cinemaModuleEnabled;
   }
 
   if (typeof obj.netflixModuleEnabled === 'boolean') {

@@ -27,8 +27,6 @@
     "@langai/service-youtube": "workspace:*",
     "@langai/service-netflix": "workspace:*",
     "@langai/service-urplay": "workspace:*",
-    "@langai/service-hdrezka": "workspace:*",
-    "@langai/service-hianime": "workspace:*",
     "@langai/service-player-engine": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

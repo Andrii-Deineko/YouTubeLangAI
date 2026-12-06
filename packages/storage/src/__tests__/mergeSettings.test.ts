@@ -76,8 +76,7 @@ describe('mergeSettings legacy migration', () => {
     expect(enabledBoth.enabledServices).toEqual({
       youtube: true,
       urplay: true,
-      hdrezka: true,
-      hianime: true,
+      'player-engine': true,
       netflix: true
     });
     expect('cinemaModuleEnabled' in enabledBoth).toBe(false);
@@ -88,8 +87,7 @@ describe('mergeSettings legacy migration', () => {
       netflixModuleEnabled: true
     });
     expect(disabledCinema.enabledServices.urplay).toBe(false);
-    expect(disabledCinema.enabledServices.hdrezka).toBe(false);
-    expect(disabledCinema.enabledServices.hianime).toBe(false);
+    expect(disabledCinema.enabledServices['player-engine']).toBe(false);
     expect(disabledCinema.enabledServices.netflix).toBe(true);
     expect(disabledCinema.enabledServices.youtube).toBe(true);
   });

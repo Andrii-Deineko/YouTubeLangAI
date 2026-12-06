@@ -6,7 +6,6 @@ import {
   URPLAY_HOST_MATCHES
 } from './domain';
 import { initUrPlayMainWorldExtractor } from './extractor';
-import { urplayPlayerPlugin } from './player';
 import { createUrPlaySessionController } from './session';
 
 const sessionController = createUrPlaySessionController();
@@ -20,12 +19,11 @@ export const urplayService: ServicePlugin = {
   capabilities: {
     cueSeeking: true,
     nativeTranslatedTrack: false,
-    dynamicModule: true,
-    integratedPlayerChrome: true
+    dynamicModule: true
   },
   needsMainWorldInterceptor: true,
   allFrames: false,
-  players: [jwplayerPlugin, urplayPlayerPlugin, html5PlayerPlugin],
+  players: [jwplayerPlugin, html5PlayerPlugin],
 
   matchesUrl(url: URL, _frameChainHosts: readonly string[]): boolean {
     return isUrPlayHost(url.hostname);
@@ -48,10 +46,6 @@ export {
   URPLAY_HOST_MATCHES
 } from './domain';
 export { initUrPlayMainWorldExtractor } from './extractor';
-export {
-  URPLAY_CHROME_SUPPRESSION_STYLE_ID,
-  urplayPlayerPlugin
-} from './player';
 export {
   detectUrPlayTrackLanguage,
   extractTracksFromNextData,

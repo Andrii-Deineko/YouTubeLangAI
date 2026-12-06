@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  JW_CHROME_SUPPRESSION_STYLE_ID,
-  jwplayerPlugin
-} from '../src/plugins/jwplayer';
-import {
   PLAYERJS_CHROME_SUPPRESSION_STYLE_ID,
   playerjsPlugin
 } from '../src/plugins/playerjs';
@@ -228,45 +224,5 @@ describe('@langai/players integrated chrome suppression', () => {
         new URL('https://hdrezka.ag/watch')
       )
     ).toBe(false);
-  });
-
-  it('jwplayerPlugin rejects ad state and suppresses/restores .jw-controls cleanly', () => {
-    const container = createMockEl('div', { classes: ['jwplayer'] });
-    const video = createMockEl('video');
-    container.children.push(video);
-
-    const { styles } = stubStyleDom([container]);
-
-    expect(jwplayerPlugin.supportsChromeReplacement).toBe(true);
-    expect(
-      jwplayerPlugin.canReplaceChrome?.(
-        container as unknown as HTMLElement,
-        new URL('https://urplay.se/program/1')
-      )
-    ).toBe(true);
-
-    container.classList.add('jw-flag-ads');
-    expect(
-      jwplayerPlugin.canReplaceChrome?.(
-        container as unknown as HTMLElement,
-        new URL('https://urplay.se/program/1')
-      )
-    ).toBe(false);
-    container.classList.remove('jw-flag-ads');
-
-    const teardown = jwplayerPlugin.suppressNativeChrome?.(
-      container as unknown as HTMLElement,
-      true
-    );
-    expect(container.getAttribute('data-langai-chrome')).toBe('integrated');
-    const styleEl = styles.get(JW_CHROME_SUPPRESSION_STYLE_ID);
-    expect(styleEl).toBeDefined();
-    expect(styleEl?.textContent).toContain(
-      '.jwplayer[data-langai-chrome="integrated"]:not(.jw-flag-ads) .jw-controls'
-    );
-
-    teardown?.();
-    expect(container.hasAttribute('data-langai-chrome')).toBe(false);
-    expect(styles.has(JW_CHROME_SUPPRESSION_STYLE_ID)).toBe(false);
   });
 });

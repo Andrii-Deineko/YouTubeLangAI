@@ -1,15 +1,8 @@
-import {
-  POST_MESSAGE_SOURCE_ISOLATED,
-  POST_MESSAGE_SOURCE_MAIN,
-  type ActiveCueSnapshot,
-  type AvailableTrackOption,
-  type IsolatedToMainMessage,
-  type MainToIsolatedMessage,
-  type PlayerCommandPayload,
-  type PlayerControlAdapter,
-  type PlayerMainWorldContext,
-  type PlayerPlugin,
-  type PlayerQualityOption
+import type {
+  ActiveCueSnapshot,
+  AvailableTrackOption,
+  PlayerMainWorldContext,
+  PlayerPlugin
 } from '@langai/contracts';
 import {
   detectLanguageFromLabel,
@@ -29,112 +22,21 @@ import { subscribeSpaNavigation } from '../probes/spaNavigation';
 
 const JW_CONTAINER_SELECTORS = [
   '#player-placeholder.jwplayer',
+  '#player-placeholder',
   '.jwplayer',
-  '[id^="jwplayer"]',
-  '#player-placeholder'
+  '[id^="jwplayer"]'
 ] as const;
 
 const JW_SUPPRESSION_CSS = `
-html body .jwplayer .jw-captions,
-html body .jwplayer .jw-captions-window,
-html body .jwplayer .jw-text-track-cue,
-html body .jwplayer .jw-text-track-container,
 .jw-captions,
 .jw-captions-window,
 .jw-text-track-cue,
 .jw-text-track-container,
 video::cue {
-  display: none !important;
   opacity: 0 !important;
-  visibility: hidden !important;
   pointer-events: none !important;
 }
 `;
-
-export const JW_CHROME_SUPPRESSION_STYLE_ID = 'langai-jwplayer-chrome-suppression';
-const JW_CHROME_ATTR = 'data-langai-chrome';
-
-const JW_CHROME_SELECTORS = [
-  '.jw-controls',
-  '.jw-controlbar',
-  '.jw-controls-backdrop',
-  '.jw-Controls-backdrop',
-  '.jw-top',
-  '.jw-display',
-  '.jw-title',
-  '.jw-overlays',
-  '.jw-settings-menu',
-  '.jw-nextup-container',
-  '.jw-rightclick',
-  '.jw-preview',
-  '.logo-overlay'
-] as const;
-
-export const JW_CHROME_SUPPRESSION_CSS =
-  `
-.jwplayer[${JW_CHROME_ATTR}="integrated"]:fullscreen,
-.jwplayer[${JW_CHROME_ATTR}="integrated"]:-webkit-full-screen,
-#player-placeholder[${JW_CHROME_ATTR}="integrated"]:fullscreen,
-#player-placeholder[${JW_CHROME_ATTR}="integrated"]:-webkit-full-screen {
-  width: 100% !important;
-  height: 100% !important;
-  max-width: none !important;
-  max-height: none !important;
-  inset: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  background: #000 !important;
-}
-.jwplayer[${JW_CHROME_ATTR}="integrated"]:fullscreen .jw-wrapper,
-.jwplayer[${JW_CHROME_ATTR}="integrated"]:-webkit-full-screen .jw-wrapper,
-.jwplayer[${JW_CHROME_ATTR}="integrated"]:fullscreen .jw-media,
-.jwplayer[${JW_CHROME_ATTR}="integrated"]:-webkit-full-screen .jw-media,
-.jwplayer[${JW_CHROME_ATTR}="integrated"]:fullscreen video,
-.jwplayer[${JW_CHROME_ATTR}="integrated"]:-webkit-full-screen video {
-  width: 100% !important;
-  height: 100% !important;
-  max-width: 100% !important;
-  max-height: 100% !important;
-  object-fit: contain !important;
-}
-` +
-  JW_CHROME_SELECTORS.map(
-    (sel) =>
-      `html body #player-placeholder[${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}, html body .jwplayer[${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}, .jwplayer[${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}, [${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}`
-  ).join(',\n') +
-  `\n{\n  display: none !important;\n  opacity: 0 !important;\n  visibility: hidden !important;\n  pointer-events: none !important;\n}\n`;
-
-function setJwChromeStyleEnabled(enabled: boolean): void {
-  if (typeof document === 'undefined') return;
-  const existing = document.getElementById(JW_CHROME_SUPPRESSION_STYLE_ID);
-  if (enabled) {
-    if (!existing) {
-      const styleEl = document.createElement('style');
-      styleEl.id = JW_CHROME_SUPPRESSION_STYLE_ID;
-      styleEl.textContent = JW_CHROME_SUPPRESSION_CSS;
-      (document.head || document.documentElement).appendChild(styleEl);
-    }
-  } else if (existing) {
-    const stillActive = document.querySelector(`[${JW_CHROME_ATTR}="integrated"]`);
-    if (!stillActive) {
-      existing.remove();
-    }
-  }
-}
-
-function postJwCommand(payload: PlayerCommandPayload): void {
-  if (typeof window === 'undefined') return;
-  const msg: IsolatedToMainMessage = {
-    source: POST_MESSAGE_SOURCE_ISOLATED,
-    type: 'PLAYER_COMMAND',
-    payload
-  };
-  try {
-    window.postMessage(msg, '*');
-  } catch {
-    // Ignore postMessage errors
-  }
-}
 
 const jwSuppressor = createCssCaptionSuppressor(
   'langai-jwplayer-captions-suppression',
@@ -155,12 +57,6 @@ interface JwPlaylistTrack {
   language?: string;
 }
 
-interface JwQualityLevel {
-  label?: string;
-  height?: number;
-  width?: number;
-}
-
 interface JwInstance {
   getCaptionsList?: () => JwCaptionEntry[];
   getCurrentCaptions?: () => number;
@@ -170,14 +66,6 @@ interface JwInstance {
   getPlaylistIndex?: () => number;
   getPlaylist?: () => Array<{ tracks?: JwPlaylistTrack[] }>;
   getConfig?: () => { tracks?: JwPlaylistTrack[] };
-  play?: (state?: boolean) => void;
-  pause?: (state?: boolean) => void;
-  seek?: (positionSec: number) => void;
-  setVolume?: (volume0to100: number) => void;
-  setMute?: (muted?: boolean) => void;
-  getQualityLevels?: () => JwQualityLevel[];
-  getCurrentQuality?: () => number;
-  setCurrentQuality?: (index: number) => void;
 }
 
 function getJwPlayerInstances(): JwInstance[] {
@@ -223,16 +111,6 @@ function detectJwContainer(root?: ParentNode): HTMLElement | null {
     root ?? (typeof document !== 'undefined' ? document : null);
   if (!searchRoot) return null;
 
-  if (typeof document !== 'undefined') {
-    const fsEl = document.fullscreenElement as HTMLElement | null;
-    if (
-      fsEl &&
-      (fsEl.classList.contains('jwplayer') || fsEl.classList.contains('jw-wrapper'))
-    ) {
-      return fsEl;
-    }
-  }
-
   const candidates: HTMLElement[] = [];
   for (const selector of JW_CONTAINER_SELECTORS) {
     const matches = Array.from(searchRoot.querySelectorAll<HTMLElement>(selector));
@@ -271,122 +149,9 @@ function toAvailableTracks(candidates: readonly CandidateCaptionTrack[]): Availa
 
 export const jwplayerPlugin: PlayerPlugin = {
   id: 'jwplayer',
-  supportsChromeReplacement: true,
 
   detectContainer(root?: ParentNode): HTMLElement | null {
     return detectJwContainer(root);
-  },
-
-  canReplaceChrome(container: HTMLElement): boolean {
-    return !container.classList.contains('jw-flag-ads');
-  },
-
-  suppressNativeChrome(container: HTMLElement, suppress: boolean): () => void {
-    if (suppress) {
-      container.setAttribute(JW_CHROME_ATTR, 'integrated');
-      setJwChromeStyleEnabled(true);
-      return () => {
-        container.removeAttribute(JW_CHROME_ATTR);
-        setJwChromeStyleEnabled(false);
-      };
-    }
-    container.removeAttribute(JW_CHROME_ATTR);
-    setJwChromeStyleEnabled(false);
-    return () => {};
-  },
-
-  createControlAdapter(video: HTMLVideoElement, _container: HTMLElement): PlayerControlAdapter {
-    return {
-      async play(): Promise<boolean> {
-        postJwCommand({ command: 'play' });
-        if (video.paused) {
-          try {
-            await video.play();
-          } catch {
-            // JWPlayer API may handle play
-          }
-        }
-        return true;
-      },
-      pause(): void {
-        postJwCommand({ command: 'pause' });
-        if (!video.paused) {
-          try {
-            video.pause();
-          } catch {
-            // Ignore pause errors
-          }
-        }
-      },
-      async togglePlay(): Promise<boolean> {
-        if (video.paused || video.ended) {
-          return this.play();
-        }
-        this.pause();
-        return true;
-      },
-      seekTo(timeSec: number): boolean {
-        if (!Number.isFinite(timeSec)) return false;
-        const clamped = Math.max(0, timeSec);
-        postJwCommand({ command: 'seek', value: clamped });
-        try {
-          video.currentTime = clamped;
-        } catch {
-          // Ignore seek errors
-        }
-        return true;
-      },
-      setVolume(volume0to1: number): void {
-        const clamped = Math.max(0, Math.min(1, volume0to1));
-        postJwCommand({ command: 'setVolume', value: clamped });
-        try {
-          video.volume = clamped;
-          if (clamped > 0 && video.muted) {
-            video.muted = false;
-            postJwCommand({ command: 'setMuted', value: false });
-          }
-        } catch {
-          // Ignore volume errors
-        }
-      },
-      setMuted(muted: boolean): void {
-        postJwCommand({ command: 'setMuted', value: muted });
-        try {
-          video.muted = muted;
-        } catch {
-          // Ignore mute errors
-        }
-      },
-      setQuality(qualityId: string): void {
-        if (!qualityId) return;
-        postJwCommand({ command: 'setQuality', value: qualityId });
-      },
-      async toggleFullscreen(): Promise<void> {
-        if (typeof document === 'undefined') return;
-        const doc = document as Document & {
-          webkitFullscreenElement?: Element | null;
-          webkitExitFullscreen?: () => Promise<void> | void;
-        };
-        const target = _container as HTMLElement & {
-          webkitRequestFullscreen?: () => Promise<void> | void;
-        };
-        try {
-          if (doc.fullscreenElement || doc.webkitFullscreenElement) {
-            if (typeof doc.exitFullscreen === 'function') {
-              await doc.exitFullscreen();
-            } else if (typeof doc.webkitExitFullscreen === 'function') {
-              await doc.webkitExitFullscreen();
-            }
-          } else if (typeof target.requestFullscreen === 'function') {
-            await target.requestFullscreen();
-          } else if (typeof target.webkitRequestFullscreen === 'function') {
-            await target.webkitRequestFullscreen();
-          }
-        } catch {
-          // Ignore fullscreen transition errors
-        }
-      }
-    };
   },
 
   findVideo(container: HTMLElement | null, root?: ParentNode): HTMLVideoElement | null {
@@ -795,75 +560,11 @@ export const jwplayerPlugin: PlayerPlugin = {
       }
     }, 1000);
 
-    const emitJwMetadata = (): void => {
-      if (disposed) return;
-      const instances = getJwPlayerInstances();
-      const jw = instances[0];
-      if (!jw || typeof jw.getQualityLevels !== 'function') return;
-      try {
-        const levels = jw.getQualityLevels();
-        if (!Array.isArray(levels) || levels.length === 0) return;
-        const currentIdx =
-          typeof jw.getCurrentQuality === 'function' ? jw.getCurrentQuality() : -1;
-        const qualities: PlayerQualityOption[] = levels.map((lvl, index) => ({
-          id: String(index),
-          label: lvl.label || (lvl.height ? `${lvl.height}p` : index === 0 ? 'Auto' : `#${index}`),
-          ...(typeof lvl.height === 'number' && lvl.height > 0 ? { height: lvl.height } : {}),
-          active: currentIdx === index
-        }));
-        const msg: MainToIsolatedMessage = {
-          source: POST_MESSAGE_SOURCE_MAIN,
-          type: 'PLAYER_METADATA',
-          payload: { qualities }
-        };
-        window.postMessage(msg, '*');
-      } catch {
-        // Ignore JWPlayer quality metadata errors
-      }
-    };
-
-    const handleCommandMessage = (event: MessageEvent<unknown>): void => {
-      if (disposed || event.source !== window) return;
-      if (typeof event.data !== 'object' || event.data === null) return;
-      const msg = event.data as Partial<IsolatedToMainMessage>;
-      if (msg.source !== POST_MESSAGE_SOURCE_ISOLATED || msg.type !== 'PLAYER_COMMAND' || !msg.payload) {
-        return;
-      }
-      const jw = getJwPlayerInstances()[0];
-      const { command, value } = msg.payload;
-      try {
-        if (jw) {
-          if (command === 'play') jw.play?.(true);
-          else if (command === 'pause') jw.pause?.(true);
-          else if (command === 'seek' && typeof value === 'number') jw.seek?.(value);
-          else if (command === 'setVolume' && typeof value === 'number') {
-            jw.setVolume?.(Math.round(Math.max(0, Math.min(1, value)) * 100));
-          } else if (command === 'setMuted') {
-            jw.setMute?.(Boolean(value));
-          } else if (command === 'setQuality' && typeof value === 'string') {
-            const idx = Number.parseInt(value, 10);
-            if (Number.isFinite(idx) && idx >= 0) {
-              jw.setCurrentQuality?.(idx);
-              window.setTimeout(() => emitJwMetadata(), 80);
-            }
-          }
-        }
-        if (command === 'requestMetadata') {
-          emitJwMetadata();
-        }
-      } catch {
-        // Ignore JWPlayer API command errors
-      }
-    };
-    window.addEventListener('message', handleCommandMessage);
-
     checkJwPlayerCaptions();
     scanTrackElements();
-    emitJwMetadata();
 
     return () => {
       disposed = true;
-      window.removeEventListener('message', handleCommandMessage);
       unsubscribeNetwork();
       unsubscribeSpa();
       document.removeEventListener('play', handlePlay, true);

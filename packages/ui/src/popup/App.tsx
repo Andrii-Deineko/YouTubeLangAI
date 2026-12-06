@@ -75,8 +75,13 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
     const html = document.documentElement;
     const body = document.body;
     const rootEl = document.getElementById('root');
+    const themeName = settings.theme || 'midnight-glass';
 
+    html.setAttribute('data-theme', themeName);
+    body.setAttribute('data-theme', themeName);
     html.style.fontSize = `${effectiveRem}px`;
+    html.style.backgroundColor = 'rgb(var(--ytai-bg-rgb))';
+    body.style.backgroundColor = 'rgb(var(--ytai-bg-rgb))';
 
     if (isFullscreen) {
       html.style.width = '';
@@ -89,10 +94,16 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
       body.style.minWidth = '';
       body.style.minHeight = '';
       body.style.overflow = '';
+      body.style.display = '';
+      body.style.flexDirection = '';
       if (rootEl) {
         rootEl.style.width = '';
         rootEl.style.height = '';
+        rootEl.style.maxWidth = '';
+        rootEl.style.maxHeight = '';
         rootEl.style.overflow = '';
+        rootEl.style.display = '';
+        rootEl.style.flexDirection = '';
       }
       return;
     }
@@ -108,36 +119,46 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
       body.style.minWidth = '';
       body.style.minHeight = '';
       body.style.overflow = 'hidden';
+      body.style.display = 'flex';
+      body.style.flexDirection = 'column';
       if (rootEl) {
         rootEl.style.width = '100%';
         rootEl.style.height = '100%';
+        rootEl.style.maxWidth = '';
+        rootEl.style.maxHeight = '';
         rootEl.style.overflow = 'hidden';
+        rootEl.style.display = 'flex';
+        rootEl.style.flexDirection = 'column';
       }
       return;
     }
 
-    // Standard browser-action popup: request exact target dimensions on html & body so Chrome
-    // expands/shrinks the popup cleanly on zoom changes without stale innerWidth/innerHeight feedback loops.
+    // Standard browser-action popup: size html to target dimensions and let body & #root
+    // fill 100% of the actual viewport without clamping #root to stale 100vh.
     html.style.width = `${targetWidth}px`;
     html.style.height = `${targetHeight}px`;
-    html.style.minWidth = `${targetWidth}px`;
-    html.style.minHeight = `${targetHeight}px`;
+    html.style.minWidth = '';
+    html.style.minHeight = '';
     html.style.overflow = 'hidden';
 
-    body.style.width = `${targetWidth}px`;
-    body.style.height = `${targetHeight}px`;
-    body.style.minWidth = `${targetWidth}px`;
-    body.style.minHeight = `${targetHeight}px`;
+    body.style.width = '100%';
+    body.style.height = '100%';
+    body.style.minWidth = '';
+    body.style.minHeight = '';
     body.style.overflow = 'hidden';
+    body.style.display = 'flex';
+    body.style.flexDirection = 'column';
 
     if (rootEl) {
       rootEl.style.width = '100%';
       rootEl.style.height = '100%';
-      rootEl.style.maxWidth = '100vw';
-      rootEl.style.maxHeight = '100vh';
+      rootEl.style.maxWidth = '';
+      rootEl.style.maxHeight = '';
       rootEl.style.overflow = 'hidden';
+      rootEl.style.display = 'flex';
+      rootEl.style.flexDirection = 'column';
     }
-  }, [effectiveRem, isDetachedWindow, isFullscreen, targetHeight, targetWidth]);
+  }, [effectiveRem, isDetachedWindow, isFullscreen, settings.theme, targetHeight, targetWidth]);
 
   useEffect(() => {
     let mounted = true;

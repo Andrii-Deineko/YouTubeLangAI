@@ -167,6 +167,7 @@ export class ContentRunner {
   private unsubscribeSettings: (() => void) | null = null;
   private domObserver: MutationObserver | null = null;
   private playerStateObserver: MutationObserver | null = null;
+  private playerResizeObserver: ResizeObserver | null = null;
   private playerStateRafId: number | null = null;
   private resizeListener: (() => void) | null = null;
   private runtimeMessageListener: ((message: unknown) => void) | null = null;
@@ -833,6 +834,8 @@ export class ContentRunner {
     }
     this.playerStateObserver?.disconnect();
     this.playerStateObserver = null;
+    this.playerResizeObserver?.disconnect();
+    this.playerResizeObserver = null;
     if (this.resizeListener) {
       window.removeEventListener('resize', this.resizeListener);
       this.resizeListener = null;
@@ -1239,6 +1242,8 @@ export class ContentRunner {
   private observePlayerContainerMetrics(container: HTMLElement): void {
     this.playerStateObserver?.disconnect();
     this.playerStateObserver = null;
+    this.playerResizeObserver?.disconnect();
+    this.playerResizeObserver = null;
     if (this.resizeListener) {
       window.removeEventListener('resize', this.resizeListener);
       this.resizeListener = null;
@@ -1264,6 +1269,13 @@ export class ContentRunner {
       attributes: true,
       attributeFilter: ['class', 'style']
     });
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.playerResizeObserver = new ResizeObserver(() => {
+        scheduleSync();
+      });
+      this.playerResizeObserver.observe(container);
+    }
 
     this.resizeListener = () => scheduleSync();
     window.addEventListener('resize', this.resizeListener);

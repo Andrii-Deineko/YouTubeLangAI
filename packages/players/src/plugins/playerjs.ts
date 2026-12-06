@@ -97,6 +97,7 @@ const PLAYERJS_CHROME_SUPPRESSION_CSS = `
 #oframecdnplayer[${PLAYERJS_CHROME_ATTR}="integrated"] > pjsdiv:not(:has(video)),
 #cdnplayer[${PLAYERJS_CHROME_ATTR}="integrated"] > pjsdiv:not(:has(video)),
 [${PLAYERJS_CHROME_ATTR}="integrated"] [${PLAYERJS_UI_MARK_ATTR}="true"] {
+  display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
@@ -756,11 +757,7 @@ export const playerjsPlugin: PlayerPlugin = {
           webkitFullscreenElement?: Element | null;
           webkitExitFullscreen?: () => Promise<void> | void;
         };
-        const outerCdn =
-          typeof _container.closest === 'function'
-            ? _container.closest<HTMLElement>('#cdnplayer')
-            : null;
-        const target = (outerCdn ?? _container) as HTMLElement & {
+        const target = _container as HTMLElement & {
           webkitRequestFullscreen?: () => Promise<void> | void;
         };
         try {
@@ -779,15 +776,18 @@ export const playerjsPlugin: PlayerPlugin = {
           // Ignore fullscreen transition errors
         } finally {
           if (typeof window !== 'undefined') {
-            const triggerResize = (): void => {
+            const syncLayout = (): void => {
+              if (_container.getAttribute(PLAYERJS_CHROME_ATTR) === 'integrated') {
+                markPlayerJsUiChildren(_container);
+              }
               try {
                 window.dispatchEvent(new Event('resize'));
               } catch {
                 // Ignore resize dispatch errors
               }
             };
-            window.requestAnimationFrame(triggerResize);
-            window.setTimeout(triggerResize, 160);
+            window.requestAnimationFrame(syncLayout);
+            window.setTimeout(syncLayout, 160);
           }
         }
       }

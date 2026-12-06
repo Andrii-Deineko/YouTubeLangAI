@@ -357,10 +357,15 @@ export class ChromeModeController {
       const { hostElement, video } = this.lastInput;
 
       if (hostElement && !hostElement.isConnected) {
-        this.triggerEmergencyFallback(
-          'container-too-small',
-          'Integrated player HUD host was detached from DOM'
+        this.restoreNativeChrome(this.lastInput.player, this.lastInput.container);
+        this.stopWatchdog();
+        this.mode = 'fallback_overlay';
+        this.fallbackReason = 'container-too-small';
+        this.callbacks.onLog?.(
+          'warn',
+          'Integrated player HUD host was detached from DOM; temporarily yielding to classic overlay'
         );
+        this.callbacks.onModeChange('fallback_overlay', 'container-too-small');
         return;
       }
 
@@ -373,10 +378,15 @@ export class ChromeModeController {
             (!videoRect || (videoRect.width > 0 && videoRect.height > 0))
         );
         if (videoVisible || !video) {
-          this.triggerEmergencyFallback(
-            'container-too-small',
-            'Player container collapsed to 0x0 while integrated chrome was active'
+          this.restoreNativeChrome(this.lastInput.player, this.lastInput.container);
+          this.stopWatchdog();
+          this.mode = 'fallback_overlay';
+          this.fallbackReason = 'container-too-small';
+          this.callbacks.onLog?.(
+            'warn',
+            'Player container collapsed to 0x0; temporarily yielding to classic overlay'
           );
+          this.callbacks.onModeChange('fallback_overlay', 'container-too-small');
           return;
         }
       }

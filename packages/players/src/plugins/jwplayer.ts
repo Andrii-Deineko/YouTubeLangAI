@@ -35,12 +35,18 @@ const JW_CONTAINER_SELECTORS = [
 ] as const;
 
 const JW_SUPPRESSION_CSS = `
+html body .jwplayer .jw-captions,
+html body .jwplayer .jw-captions-window,
+html body .jwplayer .jw-text-track-cue,
+html body .jwplayer .jw-text-track-container,
 .jw-captions,
 .jw-captions-window,
 .jw-text-track-cue,
 .jw-text-track-container,
 video::cue {
+  display: none !important;
   opacity: 0 !important;
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 `;
@@ -51,20 +57,52 @@ const JW_CHROME_ATTR = 'data-langai-chrome';
 const JW_CHROME_SELECTORS = [
   '.jw-controls',
   '.jw-controlbar',
+  '.jw-controls-backdrop',
+  '.jw-Controls-backdrop',
+  '.jw-top',
   '.jw-display',
   '.jw-title',
   '.jw-overlays',
   '.jw-settings-menu',
   '.jw-nextup-container',
-  '.jw-Controls-backdrop'
+  '.jw-rightclick',
+  '.jw-preview',
+  '.logo-overlay'
 ] as const;
 
 export const JW_CHROME_SUPPRESSION_CSS =
+  `
+.jwplayer[${JW_CHROME_ATTR}="integrated"]:fullscreen,
+.jwplayer[${JW_CHROME_ATTR}="integrated"]:-webkit-full-screen,
+#player-placeholder[${JW_CHROME_ATTR}="integrated"]:fullscreen,
+#player-placeholder[${JW_CHROME_ATTR}="integrated"]:-webkit-full-screen {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: #000 !important;
+}
+.jwplayer[${JW_CHROME_ATTR}="integrated"]:fullscreen .jw-wrapper,
+.jwplayer[${JW_CHROME_ATTR}="integrated"]:-webkit-full-screen .jw-wrapper,
+.jwplayer[${JW_CHROME_ATTR}="integrated"]:fullscreen .jw-media,
+.jwplayer[${JW_CHROME_ATTR}="integrated"]:-webkit-full-screen .jw-media,
+.jwplayer[${JW_CHROME_ATTR}="integrated"]:fullscreen video,
+.jwplayer[${JW_CHROME_ATTR}="integrated"]:-webkit-full-screen video {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+}
+` +
   JW_CHROME_SELECTORS.map(
     (sel) =>
-      `.jwplayer[${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}, [${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}`
+      `html body #player-placeholder[${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}, html body .jwplayer[${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}, .jwplayer[${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}, [${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}`
   ).join(',\n') +
-  `\n{\n  opacity: 0 !important;\n  visibility: hidden !important;\n  pointer-events: none !important;\n}\n`;
+  `\n{\n  display: none !important;\n  opacity: 0 !important;\n  visibility: hidden !important;\n  pointer-events: none !important;\n}\n`;
 
 function setJwChromeStyleEnabled(enabled: boolean): void {
   if (typeof document === 'undefined') return;
@@ -184,6 +222,16 @@ function detectJwContainer(root?: ParentNode): HTMLElement | null {
   const searchRoot: ParentNode | null =
     root ?? (typeof document !== 'undefined' ? document : null);
   if (!searchRoot) return null;
+
+  if (typeof document !== 'undefined') {
+    const fsEl = document.fullscreenElement as HTMLElement | null;
+    if (
+      fsEl &&
+      (fsEl.classList.contains('jwplayer') || fsEl.classList.contains('jw-wrapper'))
+    ) {
+      return fsEl;
+    }
+  }
 
   const candidates: HTMLElement[] = [];
   for (const selector of JW_CONTAINER_SELECTORS) {
@@ -312,6 +360,31 @@ export const jwplayerPlugin: PlayerPlugin = {
       setQuality(qualityId: string): void {
         if (!qualityId) return;
         postJwCommand({ command: 'setQuality', value: qualityId });
+      },
+      async toggleFullscreen(): Promise<void> {
+        if (typeof document === 'undefined') return;
+        const doc = document as Document & {
+          webkitFullscreenElement?: Element | null;
+          webkitExitFullscreen?: () => Promise<void> | void;
+        };
+        const target = _container as HTMLElement & {
+          webkitRequestFullscreen?: () => Promise<void> | void;
+        };
+        try {
+          if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+            if (typeof doc.exitFullscreen === 'function') {
+              await doc.exitFullscreen();
+            } else if (typeof doc.webkitExitFullscreen === 'function') {
+              await doc.webkitExitFullscreen();
+            }
+          } else if (typeof target.requestFullscreen === 'function') {
+            await target.requestFullscreen();
+          } else if (typeof target.webkitRequestFullscreen === 'function') {
+            await target.webkitRequestFullscreen();
+          }
+        } catch {
+          // Ignore fullscreen transition errors
+        }
       }
     };
   },

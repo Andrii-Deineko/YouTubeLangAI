@@ -76,6 +76,7 @@ export interface PlayerControlsProps {
   altPressed?: boolean;
   hasActivePopup?: boolean;
   embedded?: boolean;
+  compact?: boolean;
   popoverPlacement?: 'bottom' | 'top';
   hideRepeatButton?: boolean;
   onOpenMenuChange?: (isOpen: boolean) => void;
@@ -158,6 +159,7 @@ export function PlayerControls({
   altPressed,
   hasActivePopup,
   embedded = false,
+  compact = false,
   popoverPlacement = 'bottom',
   hideRepeatButton = false,
   onOpenMenuChange,
@@ -632,10 +634,12 @@ export function PlayerControls({
                   color: 'var(--ytai-text-secondary)'
                 }
           }
-          className={`flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full ${scale.powerBtnPadClass} font-medium transition hover:opacity-90 shadow-sm`}
+          className={`flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full ${
+            embedded && compact ? scale.iconBtnPadClass : scale.powerBtnPadClass
+          } font-medium transition hover:opacity-90 shadow-sm`}
         >
           <Power size={scale.iconSize} />
-          <span>Lang AI</span>
+          {!(embedded && compact) && <span>Lang AI</span>}
         </button>
 
         {Boolean(captionRateLimitedUntil && captionRateLimitedUntil > Date.now()) && (

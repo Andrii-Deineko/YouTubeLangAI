@@ -42,6 +42,8 @@ const PLAYERJS_CHROME_ATTR = 'data-langai-chrome';
 const PLAYERJS_UI_MARK_ATTR = 'data-langai-pjs-ui';
 
 const PLAYERJS_CHROME_SUPPRESSION_CSS = `
+#cdnplayer:fullscreen,
+#cdnplayer:-webkit-full-screen,
 [${PLAYERJS_CHROME_ATTR}="integrated"]:fullscreen,
 [${PLAYERJS_CHROME_ATTR}="integrated"]:-webkit-full-screen {
   width: 100% !important;
@@ -54,6 +56,20 @@ const PLAYERJS_CHROME_SUPPRESSION_CSS = `
   transform: none !important;
   background: #000 !important;
 }
+#cdnplayer:fullscreen #oframecdnplayer,
+#cdnplayer:-webkit-full-screen #oframecdnplayer {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  position: relative !important;
+  inset: 0 !important;
+  left: 0 !important;
+  top: 0 !important;
+  transform: none !important;
+}
+#cdnplayer:fullscreen pjsdiv:has(video),
+#cdnplayer:-webkit-full-screen pjsdiv:has(video),
 [${PLAYERJS_CHROME_ATTR}="integrated"]:fullscreen pjsdiv:has(video),
 [${PLAYERJS_CHROME_ATTR}="integrated"]:-webkit-full-screen pjsdiv:has(video),
 [${PLAYERJS_CHROME_ATTR}="integrated"]:fullscreen > div:has(video),
@@ -66,6 +82,8 @@ const PLAYERJS_CHROME_SUPPRESSION_CSS = `
   top: 0 !important;
   transform: none !important;
 }
+#cdnplayer:fullscreen video,
+#cdnplayer:-webkit-full-screen video,
 [${PLAYERJS_CHROME_ATTR}="integrated"]:fullscreen video,
 [${PLAYERJS_CHROME_ATTR}="integrated"]:-webkit-full-screen video {
   width: 100% !important;
@@ -738,7 +756,11 @@ export const playerjsPlugin: PlayerPlugin = {
           webkitFullscreenElement?: Element | null;
           webkitExitFullscreen?: () => Promise<void> | void;
         };
-        const target = _container as HTMLElement & {
+        const outerCdn =
+          typeof _container.closest === 'function'
+            ? _container.closest<HTMLElement>('#cdnplayer')
+            : null;
+        const target = (outerCdn ?? _container) as HTMLElement & {
           webkitRequestFullscreen?: () => Promise<void> | void;
         };
         try {

@@ -469,6 +469,7 @@ export function UnifiedPlayerChrome({
           <div className="flex min-w-0 shrink items-center justify-end gap-0.5">
             <PlayerControls
               embedded={true}
+              compact={isCompact}
               popoverPlacement="top"
               hideRepeatButton={true}
               onOpenMenuChange={setLangMenuOpen}

@@ -212,6 +212,41 @@ export function UnifiedPlayerChrome({
     }
   }, [osdEvent, scheduleIdleHide]);
 
+  // Wake the control bar on any mouse/pointer movement inside the player container
+  // (or anywhere on screen while fullscreen), even if pointer passes over subtitles or
+  // enters directly into the hidden bottom strip.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let lastWakeMs = 0;
+    const handleMove = (e: MouseEvent | PointerEvent): void => {
+      const now = Date.now();
+      if (now - lastWakeMs < 80) return;
+      if (playerContainer && !playback.isFullscreen) {
+        const rect = playerContainer.getBoundingClientRect();
+        if (
+          e.clientX < rect.left ||
+          e.clientX > rect.right ||
+          e.clientY < rect.top ||
+          e.clientY > rect.bottom
+        ) {
+          return;
+        }
+      }
+      lastWakeMs = now;
+      scheduleIdleHide();
+    };
+
+    const target: EventTarget = playback.isFullscreen
+      ? window
+      : (playerContainer ?? window);
+    target.addEventListener('pointermove', handleMove as EventListener, { passive: true });
+    target.addEventListener('mousemove', handleMove as EventListener, { passive: true });
+    return () => {
+      target.removeEventListener('pointermove', handleMove as EventListener);
+      target.removeEventListener('mousemove', handleMove as EventListener);
+    };
+  }, [playback.isFullscreen, playerContainer, scheduleIdleHide]);
+
   useEffect(() => {
     return () => {
       if (idleTimerRef.current !== null) {
@@ -274,6 +309,21 @@ export function UnifiedPlayerChrome({
         onUserActivity={scheduleIdleHide}
         onHoverChange={onPlayerHoverChange}
       />
+
+      {/* Bottom hover-wake sensor when controls are hidden */}
+      {controlsHidden && (
+        <div
+          data-testid="langai-bottom-wake-zone"
+          onMouseEnter={() => {
+            setBarHovered(true);
+            onPlayerHoverChange?.(true);
+            scheduleIdleHide();
+          }}
+          onPointerMove={scheduleIdleHide}
+          onMouseMove={scheduleIdleHide}
+          className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 h-16"
+        />
+      )}
 
       {/* Bottom Integrated Control Bar */}
       <div

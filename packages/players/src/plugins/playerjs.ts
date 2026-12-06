@@ -30,7 +30,13 @@ import {
 } from '../probes/networkInterceptor';
 import { subscribeSpaNavigation } from '../probes/spaNavigation';
 
-const PLAYERJS_CONTAINER_SELECTORS = ['#oframecdnplayer', '#cdnplayer'] as const;
+const PLAYERJS_CONTAINER_SELECTORS = [
+  '#oframecdnplayer',
+  '[id^="oframe"]',
+  '#cdnplayer',
+  '[id*="cdnplayer"]',
+  '.playerjs'
+] as const;
 export const PLAYERJS_CHROME_SUPPRESSION_STYLE_ID = 'langai-playerjs-chrome-suppression';
 const PLAYERJS_CHROME_ATTR = 'data-langai-chrome';
 const PLAYERJS_UI_MARK_ATTR = 'data-langai-pjs-ui';
@@ -38,14 +44,19 @@ const PLAYERJS_UI_MARK_ATTR = 'data-langai-pjs-ui';
 const PLAYERJS_CHROME_SUPPRESSION_CSS = `
 #oframecdnplayer[${PLAYERJS_CHROME_ATTR}="integrated"] > pjsdiv:not(:has(video)),
 #cdnplayer[${PLAYERJS_CHROME_ATTR}="integrated"] > pjsdiv:not(:has(video)),
-[${PLAYERJS_CHROME_ATTR}="integrated"] > [${PLAYERJS_UI_MARK_ATTR}="true"] {
+[${PLAYERJS_CHROME_ATTR}="integrated"] [${PLAYERJS_UI_MARK_ATTR}="true"] {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
 }
 `;
 
-const chromeObservers = new WeakMap<HTMLElement, MutationObserver>();
+interface ChromeObserverState {
+  observer: MutationObserver;
+  rafId: number | null;
+}
+
+const chromeObservers = new WeakMap<HTMLElement, ChromeObserverState>();
 
 function setPlayerJsChromeStyleEnabled(enabled: boolean): void {
   if (typeof document === 'undefined') return;
@@ -66,15 +77,50 @@ function setPlayerJsChromeStyleEnabled(enabled: boolean): void {
 }
 
 function markPlayerJsUiChildren(container: HTMLElement): void {
-  for (const child of Array.from(container.children)) {
-    const el = child as HTMLElement;
-    if (el.id === SHADOW_HOST_ID) continue;
-    if (el.tagName.toLowerCase() !== 'pjsdiv') continue;
-    if (el.querySelector('video')) {
-      el.removeAttribute(PLAYERJS_UI_MARK_ATTR);
-    } else {
+  const video = container.querySelector<HTMLVideoElement>('video');
+  if (!video || !video.parentElement) {
+    for (const child of Array.from(container.children)) {
+      const el = child as HTMLElement;
+      if (el.id === SHADOW_HOST_ID) continue;
+      if (el.tagName.toLowerCase() !== 'pjsdiv') continue;
+      if (el.querySelector('video')) {
+        el.removeAttribute(PLAYERJS_UI_MARK_ATTR);
+      } else {
+        el.setAttribute(PLAYERJS_UI_MARK_ATTR, 'true');
+      }
+    }
+    return;
+  }
+
+  // Walk from <video> up to container: at every nesting level, mark all sibling
+  // UI layers (pjsdiv/controls/overlays) that do not contain <video> or our HUD host.
+  let current: HTMLElement | null = video;
+  while (current && current !== container) {
+    if (typeof current.removeAttribute === 'function') {
+      current.removeAttribute(PLAYERJS_UI_MARK_ATTR);
+    }
+    const parent: HTMLElement | null = current.parentElement;
+    if (!parent) break;
+    for (const child of Array.from(parent.children)) {
+      const el = child as HTMLElement;
+      const containsVideo =
+        el === current ||
+        el === video ||
+        (typeof el.contains === 'function' ? el.contains(video) : Boolean(el.querySelector('video')));
+      if (containsVideo || el.id === SHADOW_HOST_ID) {
+        if (typeof el.removeAttribute === 'function') {
+          el.removeAttribute(PLAYERJS_UI_MARK_ATTR);
+        }
+        continue;
+      }
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'style' || tag === 'script') {
+        continue;
+      }
       el.setAttribute(PLAYERJS_UI_MARK_ATTR, 'true');
     }
+    if (parent === container) break;
+    current = parent;
   }
 }
 
@@ -519,6 +565,9 @@ export const playerjsPlugin: PlayerPlugin = {
     if (!video || !video.isConnected) {
       return false;
     }
+    const containerRect = container.getBoundingClientRect();
+    const minAdWidth = containerRect.width > 0 ? Math.max(120, containerRect.width * 0.4) : 120;
+    const minAdHeight = containerRect.height > 0 ? Math.max(120, containerRect.height * 0.4) : 120;
     const iframes = container.querySelectorAll<HTMLIFrameElement>('iframe');
     for (const iframe of Array.from(iframes)) {
       const rect = iframe.getBoundingClientRect();
@@ -526,7 +575,13 @@ export const playerjsPlugin: PlayerPlugin = {
         typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
           ? window.getComputedStyle(iframe)
           : iframe.style;
-      if (computed.display !== 'none' && computed.visibility !== 'hidden' && rect.width > 50 && rect.height > 50) {
+      if (
+        computed.display !== 'none' &&
+        computed.visibility !== 'hidden' &&
+        computed.pointerEvents !== 'none' &&
+        rect.width >= minAdWidth &&
+        rect.height >= minAdHeight
+      ) {
         return false;
       }
     }
@@ -537,7 +592,10 @@ export const playerjsPlugin: PlayerPlugin = {
     const teardown = (): void => {
       const existingObs = chromeObservers.get(container);
       if (existingObs) {
-        existingObs.disconnect();
+        if (existingObs.rafId !== null && typeof window !== 'undefined') {
+          window.cancelAnimationFrame(existingObs.rafId);
+        }
+        existingObs.observer.disconnect();
         chromeObservers.delete(container);
       }
       container.removeAttribute(PLAYERJS_CHROME_ATTR);
@@ -555,11 +613,20 @@ export const playerjsPlugin: PlayerPlugin = {
     setPlayerJsChromeStyleEnabled(true);
 
     if (!chromeObservers.has(container) && typeof MutationObserver !== 'undefined') {
-      const obs = new MutationObserver(() => {
-        markPlayerJsUiChildren(container);
-      });
-      obs.observe(container, { childList: true });
-      chromeObservers.set(container, obs);
+      const state: ChromeObserverState = {
+        rafId: null,
+        observer: new MutationObserver(() => {
+          if (state.rafId !== null || typeof window === 'undefined') return;
+          state.rafId = window.requestAnimationFrame(() => {
+            state.rafId = null;
+            if (container.getAttribute(PLAYERJS_CHROME_ATTR) === 'integrated') {
+              markPlayerJsUiChildren(container);
+            }
+          });
+        })
+      };
+      state.observer.observe(container, { childList: true, subtree: true });
+      chromeObservers.set(container, state);
     }
 
     return teardown;

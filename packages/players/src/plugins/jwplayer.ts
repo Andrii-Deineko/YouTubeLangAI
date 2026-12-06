@@ -29,9 +29,9 @@ import { subscribeSpaNavigation } from '../probes/spaNavigation';
 
 const JW_CONTAINER_SELECTORS = [
   '#player-placeholder.jwplayer',
-  '#player-placeholder',
   '.jwplayer',
-  '[id^="jwplayer"]'
+  '[id^="jwplayer"]',
+  '#player-placeholder'
 ] as const;
 
 const JW_SUPPRESSION_CSS = `
@@ -61,7 +61,8 @@ const JW_CHROME_SELECTORS = [
 
 export const JW_CHROME_SUPPRESSION_CSS =
   JW_CHROME_SELECTORS.map(
-    (sel) => `.jwplayer[${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}`
+    (sel) =>
+      `.jwplayer[${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}, [${JW_CHROME_ATTR}="integrated"]:not(.jw-flag-ads) ${sel}`
   ).join(',\n') +
   `\n{\n  opacity: 0 !important;\n  visibility: hidden !important;\n  pointer-events: none !important;\n}\n`;
 

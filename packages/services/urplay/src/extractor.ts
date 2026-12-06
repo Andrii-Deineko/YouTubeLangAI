@@ -22,7 +22,8 @@ import {
   type CandidateUrPlayTrack
 } from './nextData';
 
-const FULLSCREEN_CONTAINER_SELECTOR = '#player-placeholder, .jwplayer';
+const FULLSCREEN_CONTAINER_SELECTOR =
+  '#player-placeholder, .jwplayer, figure[class*="playerContainer"], div[class*="playerContainer"], div[class*="c-player"]';
 const MAX_CACHED_PROGRAMS = 40;
 
 function resolveUrlSafely(rawUrl: string, baseHref: string): string {

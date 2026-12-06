@@ -12,7 +12,10 @@ interface MockEl {
   id: string;
   tagName: string;
   isConnected: boolean;
+  parentElement: MockEl | null;
   children: MockEl[];
+  appendChild: (child: MockEl) => MockEl;
+  contains: (target: MockEl) => boolean;
   classList: {
     contains: (c: string) => boolean;
     add: (c: string) => void;
@@ -41,7 +44,17 @@ function createMockEl(
     id: opts?.id ?? '',
     tagName: tagName.toUpperCase(),
     isConnected: true,
+    parentElement: null,
     children,
+    appendChild: (child: MockEl) => {
+      child.parentElement = el;
+      children.push(child);
+      return child;
+    },
+    contains: (target: MockEl) => {
+      if (target === el) return true;
+      return children.some((c) => c.contains(target));
+    },
     classList: {
       contains: (c) => classes.has(c),
       add: (c) => {
@@ -166,6 +179,40 @@ describe('@langai/players integrated chrome suppression', () => {
     teardown?.();
     expect(container.hasAttribute('data-langai-chrome')).toBe(false);
     expect(uiBar.hasAttribute('data-langai-pjs-ui')).toBe(false);
+    expect(styles.has(PLAYERJS_CHROME_SUPPRESSION_STYLE_ID)).toBe(false);
+  });
+
+  it('playerjsPlugin suppresses nested UI pjsdiv wrappers along the video ancestor chain', () => {
+    const container = createMockEl('div', { id: 'cdnplayer' });
+    const oframe = createMockEl('div', { id: 'oframecdnplayer' });
+    const outerPjs = createMockEl('pjsdiv');
+    const videoBox = createMockEl('pjsdiv');
+    const video = createMockEl('video');
+    const nestedControls = createMockEl('pjsdiv');
+    const hudHost = createMockEl('div', { id: 'langai-hud-root' });
+
+    videoBox.appendChild(video);
+    outerPjs.appendChild(videoBox);
+    outerPjs.appendChild(nestedControls);
+    oframe.appendChild(outerPjs);
+    container.appendChild(oframe);
+    container.appendChild(hudHost);
+
+    const { styles } = stubStyleDom([container]);
+
+    const teardown = playerjsPlugin.suppressNativeChrome?.(
+      container as unknown as HTMLElement,
+      true
+    );
+    expect(nestedControls.getAttribute('data-langai-pjs-ui')).toBe('true');
+    expect(videoBox.hasAttribute('data-langai-pjs-ui')).toBe(false);
+    expect(outerPjs.hasAttribute('data-langai-pjs-ui')).toBe(false);
+    expect(oframe.hasAttribute('data-langai-pjs-ui')).toBe(false);
+    expect(hudHost.hasAttribute('data-langai-pjs-ui')).toBe(false);
+    expect(styles.has(PLAYERJS_CHROME_SUPPRESSION_STYLE_ID)).toBe(true);
+
+    teardown?.();
+    expect(nestedControls.hasAttribute('data-langai-pjs-ui')).toBe(false);
     expect(styles.has(PLAYERJS_CHROME_SUPPRESSION_STYLE_ID)).toBe(false);
   });
 

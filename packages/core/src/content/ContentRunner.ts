@@ -435,6 +435,10 @@ export class ContentRunner {
         return;
       }
       this.attachToPlayer();
+      this.evaluateChromeMode();
+      if (this.videoController) {
+        this.playbackSnapshot = this.videoController.getPlaybackSnapshot();
+      }
       this.syncPlayerOverlayMetrics();
       this.renderUI();
     };
@@ -1672,6 +1676,9 @@ export class ContentRunner {
       this.syncPlaybackRateToVideo();
     }
 
+    if (next.playerUiMode !== prev.playerUiMode) {
+      this.chromeModeController.resetForUserModeChange();
+    }
     if (next.enabled !== prev.enabled || next.playerUiMode !== prev.playerUiMode) {
       this.evaluateChromeMode();
     }
@@ -2214,10 +2221,39 @@ export class ContentRunner {
   }
 }
 
+const SINGLETON_CLEANUP_KEY = '__langaiActiveContentRunnerCleanup';
+
 export function initContentRunner(
   serviceOrServices: ServicePlugin | readonly ServicePlugin[]
 ): () => void {
+  if (typeof window !== 'undefined') {
+    const win = window as unknown as Record<string, unknown>;
+    const prevCleanup = win[SINGLETON_CLEANUP_KEY];
+    if (typeof prevCleanup === 'function') {
+      try {
+        (prevCleanup as () => void)();
+      } catch {
+        // Ignore cleanup errors from stale runner
+      }
+    }
+  }
+
   const runner = new ContentRunner(serviceOrServices);
+  const cleanup = (): void => {
+    runner.destroy();
+    if (typeof window !== 'undefined') {
+      const win = window as unknown as Record<string, unknown>;
+      if (win[SINGLETON_CLEANUP_KEY] === cleanup) {
+        delete win[SINGLETON_CLEANUP_KEY];
+      }
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    const win = window as unknown as Record<string, unknown>;
+    win[SINGLETON_CLEANUP_KEY] = cleanup;
+  }
+
   void runner.start();
-  return () => runner.destroy();
+  return cleanup;
 }

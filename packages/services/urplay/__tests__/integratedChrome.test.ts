@@ -91,6 +91,65 @@ describe('@langai/service-urplay integrated player chrome', () => {
     expect(styles.has(URPLAY_CHROME_SUPPRESSION_STYLE_ID)).toBe(false);
   });
 
+  it('suppresses and restores UR Play native textTracks during suppressNativeCaptions', () => {
+    const attrs = new Map<string, string>();
+    const styles = new Map<string, { id: string; textContent: string; remove: () => void }>();
+    const track = { mode: 'showing' as TextTrackMode };
+    const video = {
+      isConnected: true,
+      controls: false,
+      textTracks: [track]
+    } as unknown as HTMLVideoElement;
+
+    const figure = {
+      setAttribute: (k: string, v: string) => attrs.set(k, v),
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      hasAttribute: (k: string) => attrs.has(k),
+      removeAttribute: (k: string) => attrs.delete(k),
+      querySelectorAll: (sel: string) => (sel === 'video' ? [video] : [])
+    };
+
+    const docMock = {
+      head: {
+        appendChild: (s: { id: string; textContent: string; remove: () => void }) => {
+          styles.set(s.id, s);
+          return s;
+        }
+      },
+      documentElement: {
+        appendChild: (s: { id: string; textContent: string; remove: () => void }) => {
+          styles.set(s.id, s);
+          return s;
+        }
+      },
+      createElement: () => {
+        const s = {
+          id: '',
+          textContent: '',
+          remove: () => {
+            styles.delete(s.id);
+          }
+        };
+        return s;
+      },
+      getElementById: (id: string) => styles.get(id) ?? null,
+      querySelector: () =>
+        attrs.get('data-langai-urplay-captions') === 'suppressed' ? figure : null
+    };
+    vi.stubGlobal('document', docMock);
+
+    const teardown = urplayPlayerPlugin.suppressNativeCaptions?.(
+      figure as unknown as HTMLElement,
+      true
+    );
+    expect(figure.getAttribute('data-langai-urplay-captions')).toBe('suppressed');
+    expect(track.mode).toBe('hidden');
+
+    teardown?.();
+    expect(figure.hasAttribute('data-langai-urplay-captions')).toBe(false);
+    expect(track.mode).toBe('showing');
+  });
+
   it('skips .jwplayer containers in urplayPlayerPlugin.detectContainer', () => {
     const jw = {
       classList: { contains: (c: string) => c === 'jwplayer' },

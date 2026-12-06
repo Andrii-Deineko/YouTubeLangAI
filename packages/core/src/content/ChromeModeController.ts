@@ -193,6 +193,13 @@ export class ChromeModeController {
     }
   }
 
+  public resetForUserModeChange(): void {
+    this.emergencyFallbackReason = null;
+    this.passthroughRequested = false;
+    this.consecutiveCommandFailures = 0;
+    this.clearCommandTimers();
+  }
+
   public destroy(): void {
     if (this.disposed) return;
     this.disposed = true;

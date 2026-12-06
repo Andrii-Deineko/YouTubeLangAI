@@ -91,6 +91,7 @@ export function VideoSurface({
 
   const handleDoubleClick = (e: MouseEvent<HTMLDivElement>): void => {
     if (!active) return;
+    e.preventDefault();
     e.stopPropagation();
     if (clickTimerRef.current !== null) {
       window.clearTimeout(clickTimerRef.current);
@@ -129,6 +130,7 @@ export function VideoSurface({
         if (active) e.stopPropagation();
       }}
       onPointerMove={onUserActivity}
+      onMouseMove={onUserActivity}
       onPointerEnter={() => {
         onHoverChange?.(true);
         onUserActivity();

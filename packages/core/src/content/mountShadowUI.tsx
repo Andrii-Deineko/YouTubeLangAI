@@ -299,17 +299,22 @@ export function mountShadowUI(
   initialState: ShadowUIState,
   hostId: string = SHADOW_HOST_ID
 ): MountedShadowUI {
-  const existing =
-    playerContainer.querySelector(`#${hostId}`) ||
-    playerContainer.querySelector(`#${SHADOW_HOST_ID}`);
-  if (existing) {
-    existing.remove();
+  if (typeof document !== 'undefined') {
+    const staleHosts = document.querySelectorAll(`#${hostId}, #${SHADOW_HOST_ID}`);
+    staleHosts.forEach((node) => node.remove());
+  } else {
+    const existing =
+      playerContainer.querySelector(`#${hostId}`) ||
+      playerContainer.querySelector(`#${SHADOW_HOST_ID}`);
+    if (existing) {
+      existing.remove();
+    }
   }
 
   const host = document.createElement('div');
   host.id = hostId;
   host.style.cssText =
-    'position: absolute; inset: 0; pointer-events: none; z-index: 60; overflow: visible;';
+    'position: absolute; inset: 0; pointer-events: none; z-index: 2147483640; overflow: visible;';
   host.setAttribute('data-theme', initialState.settings.theme || 'midnight-glass');
   host.setAttribute('data-controls-hidden', initialState.controlsHidden ? 'true' : 'false');
   host.style.setProperty(

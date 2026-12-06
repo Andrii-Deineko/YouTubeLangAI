@@ -271,19 +271,30 @@ export function UnifiedPlayerChrome({
       }
       const containerWidth = playerContainer?.getBoundingClientRect().width ?? rect.width;
       if (containerWidth > 0) {
-        setIsCompact(containerWidth < 640);
+        setIsCompact(containerWidth < 760);
       }
     };
 
     updateMetrics();
-    if (typeof ResizeObserver === 'undefined') return;
+    const rafId = window.requestAnimationFrame(updateMetrics);
+    const timerId = window.setTimeout(updateMetrics, 160);
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        window.clearTimeout(timerId);
+      };
+    }
     const ro = new ResizeObserver(updateMetrics);
     ro.observe(barEl);
     if (playerContainer) {
       ro.observe(playerContainer);
     }
-    return () => ro.disconnect();
-  }, [onBarHeightChange, playerContainer]);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      ro.disconnect();
+    };
+  }, [onBarHeightChange, playback.isFullscreen, playerContainer]);
 
   const activeQuality =
     playback.qualities.find((q) => q.active) ?? playback.qualities[0] ?? null;
@@ -364,9 +375,9 @@ export function UnifiedPlayerChrome({
           onScrubStateChange={setIsScrubbing}
         />
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex w-full min-w-0 items-center justify-between gap-1.5">
           {/* Left Controls */}
-          <div className="flex min-w-0 items-center gap-0.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-0.5">
             <button
               type="button"
               title={
@@ -395,7 +406,7 @@ export function UnifiedPlayerChrome({
               )}
             </button>
 
-            {supportsCueSeeking && cueCount > 0 && (
+            {supportsCueSeeking && cueCount > 0 && !isCompact && (
               <div className="flex items-center">
                 <button
                   type="button"
@@ -455,7 +466,7 @@ export function UnifiedPlayerChrome({
           </div>
 
           {/* Right Controls: LangAI + Media */}
-          <div className="flex items-center gap-0.5">
+          <div className="flex min-w-0 shrink items-center justify-end gap-0.5">
             <PlayerControls
               embedded={true}
               popoverPlacement="top"

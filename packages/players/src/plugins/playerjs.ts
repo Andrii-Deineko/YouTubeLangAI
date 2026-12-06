@@ -42,6 +42,40 @@ const PLAYERJS_CHROME_ATTR = 'data-langai-chrome';
 const PLAYERJS_UI_MARK_ATTR = 'data-langai-pjs-ui';
 
 const PLAYERJS_CHROME_SUPPRESSION_CSS = `
+[${PLAYERJS_CHROME_ATTR}="integrated"]:fullscreen,
+[${PLAYERJS_CHROME_ATTR}="integrated"]:-webkit-full-screen {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: none !important;
+  background: #000 !important;
+}
+[${PLAYERJS_CHROME_ATTR}="integrated"]:fullscreen pjsdiv:has(video),
+[${PLAYERJS_CHROME_ATTR}="integrated"]:-webkit-full-screen pjsdiv:has(video),
+[${PLAYERJS_CHROME_ATTR}="integrated"]:fullscreen > div:has(video),
+[${PLAYERJS_CHROME_ATTR}="integrated"]:-webkit-full-screen > div:has(video) {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  left: 0 !important;
+  top: 0 !important;
+  transform: none !important;
+}
+[${PLAYERJS_CHROME_ATTR}="integrated"]:fullscreen video,
+[${PLAYERJS_CHROME_ATTR}="integrated"]:-webkit-full-screen video {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  left: 0 !important;
+  top: 0 !important;
+  object-fit: contain !important;
+}
 #oframecdnplayer[${PLAYERJS_CHROME_ATTR}="integrated"] > pjsdiv:not(:has(video)),
 #cdnplayer[${PLAYERJS_CHROME_ATTR}="integrated"] > pjsdiv:not(:has(video)),
 [${PLAYERJS_CHROME_ATTR}="integrated"] [${PLAYERJS_UI_MARK_ATTR}="true"] {
@@ -697,6 +731,43 @@ export const playerjsPlugin: PlayerPlugin = {
       setQuality(qualityId: string): void {
         if (!qualityId) return;
         postPlayerJsCommand({ command: 'setQuality', value: qualityId });
+      },
+      async toggleFullscreen(): Promise<void> {
+        if (typeof document === 'undefined') return;
+        const doc = document as Document & {
+          webkitFullscreenElement?: Element | null;
+          webkitExitFullscreen?: () => Promise<void> | void;
+        };
+        const target = _container as HTMLElement & {
+          webkitRequestFullscreen?: () => Promise<void> | void;
+        };
+        try {
+          if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+            if (typeof doc.exitFullscreen === 'function') {
+              await doc.exitFullscreen();
+            } else if (typeof doc.webkitExitFullscreen === 'function') {
+              await doc.webkitExitFullscreen();
+            }
+          } else if (typeof target.requestFullscreen === 'function') {
+            await target.requestFullscreen();
+          } else if (typeof target.webkitRequestFullscreen === 'function') {
+            await target.webkitRequestFullscreen();
+          }
+        } catch {
+          // Ignore fullscreen transition errors
+        } finally {
+          if (typeof window !== 'undefined') {
+            const triggerResize = (): void => {
+              try {
+                window.dispatchEvent(new Event('resize'));
+              } catch {
+                // Ignore resize dispatch errors
+              }
+            };
+            window.requestAnimationFrame(triggerResize);
+            window.setTimeout(triggerResize, 160);
+          }
+        }
       }
     };
   },

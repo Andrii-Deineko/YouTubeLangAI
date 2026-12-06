@@ -441,6 +441,24 @@ export class ContentRunner {
       }
       this.syncPlayerOverlayMetrics();
       this.renderUI();
+      if (typeof window !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          if (this.isDestroyed) return;
+          this.attachToPlayer();
+          this.evaluateChromeMode();
+          if (this.videoController) {
+            this.playbackSnapshot = this.videoController.getPlaybackSnapshot();
+          }
+          this.syncPlayerOverlayMetrics();
+          this.renderUI();
+        });
+        window.setTimeout(() => {
+          if (this.isDestroyed) return;
+          this.evaluateChromeMode();
+          this.syncPlayerOverlayMetrics();
+          this.renderUI();
+        }, 180);
+      }
     };
     document.addEventListener('fullscreenchange', this.fullscreenListener);
     document.addEventListener('webkitfullscreenchange', this.fullscreenListener);

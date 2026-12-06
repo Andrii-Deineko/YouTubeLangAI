@@ -13,10 +13,36 @@ const URPLAY_CAPTIONS_ATTR = 'data-langai-urplay-captions';
 const URPLAY_CONTAINER_SELECTORS = [
   'figure[class*="playerContainer"]',
   'div[class*="playerContainer"]',
-  'div[class*="c-player"]'
+  'div[class*="c-player"]',
+  'figure[class*="player" i]',
+  'div[class*="player" i]',
+  '[data-testid*="player" i]',
+  '.video-js',
+  '.shaka-video-container',
+  '[class*="videoContainer" i]',
+  '[class*="videoWrapper" i]'
 ] as const;
 
 const URPLAY_CHROME_SUPPRESSION_CSS = `
+[${URPLAY_CHROME_ATTR}="integrated"]:fullscreen,
+[${URPLAY_CHROME_ATTR}="integrated"]:-webkit-full-screen {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: #000 !important;
+}
+[${URPLAY_CHROME_ATTR}="integrated"]:fullscreen video,
+[${URPLAY_CHROME_ATTR}="integrated"]:-webkit-full-screen video {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+}
 [${URPLAY_CHROME_ATTR}="integrated"] [${URPLAY_UI_MARK_ATTR}="true"],
 [${URPLAY_CHROME_ATTR}="integrated"] [class*="control" i]:not(#${SHADOW_HOST_ID}):not(:has(video)),
 [${URPLAY_CHROME_ATTR}="integrated"] [class*="Control" i]:not(#${SHADOW_HOST_ID}):not(:has(video)),
@@ -143,15 +169,82 @@ function setStyleTag(id: string, css: string, enabled: boolean, guardSelector?: 
   }
 }
 
+function isJwPlayerElement(el: HTMLElement): boolean {
+  if (el.classList.contains('jwplayer')) return true;
+  if (typeof el.querySelector === 'function' && el.querySelector('.jwplayer')) return true;
+  if (typeof el.closest === 'function' && el.closest('.jwplayer')) return true;
+  return false;
+}
+
+function findTightUrPlayVideoContainer(video: HTMLVideoElement): HTMLElement | null {
+  const videoRect =
+    typeof video.getBoundingClientRect === 'function'
+      ? video.getBoundingClientRect()
+      : { width: 0, height: 0 };
+  let best: HTMLElement | null = video.parentElement;
+  let curr: HTMLElement | null = video.parentElement;
+  let depth = 0;
+
+  while (curr && depth < 5) {
+    const tag = curr.tagName?.toLowerCase();
+    if (tag === 'body' || tag === 'html' || tag === 'main' || tag === 'article') {
+      break;
+    }
+    if (isJwPlayerElement(curr)) {
+      return null;
+    }
+    if (typeof curr.getBoundingClientRect === 'function' && videoRect.width > 0 && videoRect.height > 0) {
+      const rect = curr.getBoundingClientRect();
+      if (
+        rect.width >= videoRect.width - 4 &&
+        rect.height >= videoRect.height - 4 &&
+        rect.width <= videoRect.width + 80 &&
+        rect.height <= videoRect.height + 120
+      ) {
+        best = curr;
+      } else {
+        break;
+      }
+    } else {
+      best = curr;
+    }
+    curr = curr.parentElement;
+    depth += 1;
+  }
+
+  return best;
+}
+
 function detectUrPlayContainer(root?: ParentNode): HTMLElement | null {
   const searchRoot: ParentNode | null =
     root ?? (typeof document !== 'undefined' ? document : null);
   if (!searchRoot) return null;
 
+  // If the page is currently fullscreen on a container holding <video>, prefer it
+  // so the Shadow DOM HUD never disappears in fullscreen.
+  if (typeof document !== 'undefined') {
+    const fsEl = document.fullscreenElement as HTMLElement | null;
+    if (fsEl && fsEl.tagName?.toLowerCase() !== 'video' && !isJwPlayerElement(fsEl)) {
+      const fsVideo = fsEl.querySelector<HTMLVideoElement>('video');
+      if (fsVideo && fsVideo.isConnected) {
+        return fsEl;
+      }
+    }
+  }
+
   for (const selector of URPLAY_CONTAINER_SELECTORS) {
-    const matches = Array.from(searchRoot.querySelectorAll<HTMLElement>(selector));
+    let matches: HTMLElement[] = [];
+    try {
+      matches = Array.from(searchRoot.querySelectorAll<HTMLElement>(selector));
+    } catch {
+      continue;
+    }
     for (const el of matches) {
-      if (el.classList.contains('jwplayer') || el.querySelector('.jwplayer')) {
+      if (isJwPlayerElement(el)) {
+        continue;
+      }
+      const tag = el.tagName?.toLowerCase();
+      if (tag === 'body' || tag === 'html' || tag === 'main') {
         continue;
       }
       const video = el.querySelector<HTMLVideoElement>('video');
@@ -160,6 +253,29 @@ function detectUrPlayContainer(root?: ParentNode): HTMLElement | null {
       }
     }
   }
+
+  // Fallback: locate the active <video> and wrap its tight player container
+  // so UR Play's hashed CSS-module class names never break integrated mode.
+  const videos = Array.from(searchRoot.querySelectorAll<HTMLVideoElement>('video'));
+  let bestVideo: HTMLVideoElement | null = null;
+  let bestArea = -1;
+  for (const v of videos) {
+    if (!v.isConnected) continue;
+    if (typeof v.closest === 'function' && v.closest('.jwplayer')) continue;
+    const rect =
+      typeof v.getBoundingClientRect === 'function'
+        ? v.getBoundingClientRect()
+        : { width: 0, height: 0 };
+    const area = rect.width * rect.height;
+    if (area > bestArea) {
+      bestArea = area;
+      bestVideo = v;
+    }
+  }
+  if (bestVideo) {
+    return findTightUrPlayVideoContainer(bestVideo);
+  }
+
   return null;
 }
 

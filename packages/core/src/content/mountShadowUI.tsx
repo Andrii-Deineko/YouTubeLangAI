@@ -314,7 +314,7 @@ export function mountShadowUI(
   const host = document.createElement('div');
   host.id = hostId;
   host.style.cssText =
-    'position: absolute; inset: 0; pointer-events: none; z-index: 2147483640; overflow: visible;';
+    'position: absolute; inset: 0; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2147483640; overflow: visible;';
   host.setAttribute('data-theme', initialState.settings.theme || 'midnight-glass');
   host.setAttribute('data-controls-hidden', initialState.controlsHidden ? 'true' : 'false');
   host.style.setProperty(

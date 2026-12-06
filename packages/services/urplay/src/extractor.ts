@@ -23,7 +23,7 @@ import {
 } from './nextData';
 
 const FULLSCREEN_CONTAINER_SELECTOR =
-  '#player-placeholder, .jwplayer, figure[class*="playerContainer"], div[class*="playerContainer"], div[class*="c-player"]';
+  '#player-placeholder, .jwplayer, [data-langai-chrome="integrated"], figure[class*="player" i], div[class*="playerContainer" i], div[class*="c-player" i], .video-js, .shaka-video-container';
 const MAX_CACHED_PROGRAMS = 40;
 
 function resolveUrlSafely(rawUrl: string, baseHref: string): string {
@@ -474,7 +474,10 @@ export function initUrPlayMainWorldExtractor(ctx: PlayerMainWorldContext): () =>
         options?: FullscreenOptions
       ): Promise<void> {
         if (typeof HTMLVideoElement !== 'undefined' && this instanceof HTMLVideoElement) {
-          const container = this.closest<HTMLElement>(FULLSCREEN_CONTAINER_SELECTOR);
+          const container =
+            this.closest<HTMLElement>(FULLSCREEN_CONTAINER_SELECTOR) ??
+            document.getElementById('langai-hud-root')?.parentElement ??
+            this.parentElement;
           if (
             container &&
             container !== this &&
@@ -496,7 +499,10 @@ export function initUrPlayMainWorldExtractor(ctx: PlayerMainWorldContext): () =>
       const origWebkitRef = origWebkitFullscreen;
       wrappedWebkitFullscreen = function (this: Element, ...args: unknown[]): unknown {
         if (typeof HTMLVideoElement !== 'undefined' && this instanceof HTMLVideoElement) {
-          const container = this.closest<HTMLElement>(FULLSCREEN_CONTAINER_SELECTOR);
+          const container =
+            this.closest<HTMLElement>(FULLSCREEN_CONTAINER_SELECTOR) ??
+            document.getElementById('langai-hud-root')?.parentElement ??
+            this.parentElement;
           const targetWebkit = container as unknown as {
             webkitRequestFullscreen?: (...a: unknown[]) => unknown;
           } | null;

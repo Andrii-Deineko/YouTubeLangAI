@@ -150,13 +150,36 @@ describe('@langai/service-urplay integrated player chrome', () => {
     expect(track.mode).toBe('showing');
   });
 
+  it('falls back to tight video container when UR Play uses hashed class names', () => {
+    const wrapper = {
+      tagName: 'DIV',
+      classList: { contains: () => false },
+      parentElement: null as unknown as HTMLElement,
+      querySelector: () => null,
+      closest: () => null,
+      getBoundingClientRect: () => ({ width: 800, height: 450 })
+    };
+    const video = {
+      tagName: 'VIDEO',
+      isConnected: true,
+      parentElement: wrapper,
+      closest: () => null,
+      getBoundingClientRect: () => ({ width: 800, height: 450 })
+    };
+    const root = {
+      querySelectorAll: (sel: string) => (sel === 'video' ? [video] : [])
+    } as unknown as ParentNode;
+
+    expect(urplayPlayerPlugin.detectContainer(root)).toBe(wrapper);
+  });
+
   it('skips .jwplayer containers in urplayPlayerPlugin.detectContainer', () => {
     const jw = {
       classList: { contains: (c: string) => c === 'jwplayer' },
       querySelector: () => ({ isConnected: true })
     };
     const root = {
-      querySelectorAll: () => [jw]
+      querySelectorAll: (sel: string) => (sel === 'video' ? [] : [jw])
     } as unknown as ParentNode;
 
     expect(urplayPlayerPlugin.detectContainer(root)).toBeNull();

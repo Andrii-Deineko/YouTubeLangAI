@@ -59,6 +59,7 @@ export interface UiTranslationStrings {
   builtInServiceDesc: string;
   dynamicServiceDesc: (hosts: string) => string;
   servicePermissionDenied: (name: string) => string;
+  allSitesPermissionDenied: string;
   serviceToggleFailed: (name: string) => string;
   siteAllowed: string;
   siteNeedsPerm: string;
@@ -358,6 +359,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     dynamicServiceDesc: (hosts: string) =>
       hosts ? `Optional module (${hosts})` : 'Optional dynamic platform module',
     servicePermissionDenied: (name: string) => `Host permission is required for ${name}`,
+    allSitesPermissionDenied: 'Access to websites was declined in Chrome prompt',
     serviceToggleFailed: (name: string) => `Failed to toggle ${name}`,
     siteAllowed: 'Site permission granted',
     siteNeedsPerm: 'Permission required for current site',
@@ -661,6 +663,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     dynamicServiceDesc: (hosts: string) =>
       hosts ? `Додатковий модуль (${hosts})` : 'Додатковий динамічний модуль',
     servicePermissionDenied: (name: string) => `Потрібен дозвіл доступу до сайту для ${name}`,
+    allSitesPermissionDenied: 'Доступ до вебсайтів відхилено у вікні дозволу Chrome',
     serviceToggleFailed: (name: string) => `Не вдалося перемкнути модуль ${name}`,
     siteAllowed: 'Дозвіл для сайту надано',
     siteNeedsPerm: 'Потрібен дозвіл для поточного сайту',

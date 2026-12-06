@@ -477,6 +477,75 @@ describe('ModuleManager declarative registration and pattern safety', () => {
       ]);
     }
   });
+
+  it('cleans up stale registered script IDs and allows catch-all player-engine activation with *://*/* permission', async () => {
+    resetMigrationStateForTesting();
+    const catchAllService: ServicePlugin = {
+      ...sampleDynamicService,
+      id: 'player-engine',
+      hostMatches: [],
+      playerIframeMatches: undefined
+    };
+
+    const unregisterMock = vi.fn(async () => undefined);
+    const registerMock = vi.fn(async () => undefined);
+    const getRegisteredMock = vi.fn(async () => [
+      { id: 'content-hdrezka' },
+      { id: 'interceptor-hdrezka' },
+      { id: 'content-hianime' }
+    ]);
+
+    let storedSettings: Record<string, unknown> = {
+      customMirrors: [],
+      enabledServices: {}
+    };
+
+    vi.stubGlobal('chrome', {
+      runtime: { id: 'test-ext-id' },
+      storage: {
+        local: {
+          get: vi.fn(async () => ({
+            langai_migrated_v2: true,
+            [SETTINGS_KEY]: storedSettings
+          })),
+          set: vi.fn(async (obj: Record<string, unknown>) => {
+            if (obj[SETTINGS_KEY]) {
+              storedSettings = obj[SETTINGS_KEY] as Record<string, unknown>;
+            }
+          })
+        }
+      },
+      permissions: {
+        contains: vi.fn(async ({ origins }: { origins: string[] }) => origins.includes('*://*/*')),
+        request: vi.fn(async () => true)
+      },
+      scripting: {
+        registerContentScripts: registerMock,
+        unregisterContentScripts: unregisterMock,
+        getRegisteredContentScripts: getRegisteredMock
+      }
+    });
+
+    const mgr = createModuleManager([catchAllService]);
+    const staleRemoved = await mgr.cleanupStaleScriptRegistrations();
+    expect(staleRemoved).toEqual(['content-hdrezka', 'interceptor-hdrezka', 'content-hianime']);
+    expect(unregisterMock).toHaveBeenCalledWith({
+      ids: ['content-hdrezka', 'interceptor-hdrezka', 'content-hianime']
+    });
+
+    const enabled = await mgr.enableService('player-engine');
+    expect(enabled).toEqual({ success: true });
+    // Must not call registerContentScripts on *://*/*
+    expect(registerMock).not.toHaveBeenCalled();
+
+    const status = await mgr.getServiceStatus('player-engine');
+    expect(status).toEqual({
+      serviceId: 'player-engine',
+      enabled: true,
+      hasPermission: true,
+      registered: true
+    });
+  });
 });
 
 describe('runMainWorldInterceptor and sendRuntimeMessage', () => {

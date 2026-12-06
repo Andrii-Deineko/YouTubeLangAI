@@ -125,6 +125,7 @@ export function collectServiceMatchPatterns(
 export interface ModuleManager {
   getServices(): readonly ServicePlugin[];
   getServiceMatchPatterns(serviceId: string, customMirrors?: readonly string[]): string[];
+  cleanupStaleScriptRegistrations(): Promise<string[]>;
   requestServicePermissions(serviceId: string): Promise<boolean>;
   hasServicePermissions(serviceId: string): Promise<boolean>;
   isServiceScriptRegistered(serviceId: string): Promise<boolean>;
@@ -136,8 +137,64 @@ export interface ModuleManager {
   reinjectStaticServices(): Promise<void>;
 }
 
+function isCatchAllDynamicService(service: ServicePlugin): boolean {
+  return service.capabilities.dynamicModule && service.hostMatches.length === 0;
+}
+
 export function createModuleManager(services: readonly ServicePlugin[]): ModuleManager {
   const serviceMap = new Map<string, ServicePlugin>(services.map((s) => [s.id, s]));
+
+  async function hasAllSitesPermission(): Promise<boolean> {
+    if (typeof chrome === 'undefined' || !chrome.permissions?.contains) {
+      return false;
+    }
+    try {
+      if (await chrome.permissions.contains({ origins: ['*://*/*'] })) {
+        return true;
+      }
+    } catch {
+      // Fallback to separate http/https checks
+    }
+    try {
+      const [hasHttps, hasHttp] = await Promise.all([
+        chrome.permissions.contains({ origins: ['https://*/*'] }),
+        chrome.permissions.contains({ origins: ['http://*/*'] })
+      ]);
+      return hasHttps && hasHttp;
+    } catch {
+      return false;
+    }
+  }
+
+  async function cleanupStaleScriptRegistrations(): Promise<string[]> {
+    if (
+      typeof chrome === 'undefined' ||
+      !chrome.scripting?.getRegisteredContentScripts ||
+      !chrome.scripting?.unregisterContentScripts
+    ) {
+      return [];
+    }
+
+    const validIds = new Set<string>();
+    for (const svc of services) {
+      for (const id of getScriptIdsForService(svc).allIds) {
+        validIds.add(id);
+      }
+    }
+
+    try {
+      const registered = await chrome.scripting.getRegisteredContentScripts();
+      const staleIds = registered
+        .map((entry) => entry.id)
+        .filter((id) => Boolean(id) && !validIds.has(id));
+      if (staleIds.length > 0) {
+        await chrome.scripting.unregisterContentScripts({ ids: staleIds });
+      }
+      return staleIds;
+    } catch {
+      return [];
+    }
+  }
 
   async function getGrantedPatternsForService(
     service: ServicePlugin,
@@ -237,6 +294,10 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
     if (!service) return false;
     if (!service.capabilities.dynamicModule) return true;
 
+    if (isCatchAllDynamicService(service) && (await hasAllSitesPermission())) {
+      return true;
+    }
+
     const settings = await getSettings();
     const granted = await getGrantedPatternsForService(service, settings.customMirrors);
     return granted.length > 0;
@@ -302,7 +363,9 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
       service,
       settings.customMirrors
     );
-    if (grantedMatches.length === 0) {
+    const hasAllSites = isCatchAllDynamicService(service) && (await hasAllSitesPermission());
+
+    if (grantedMatches.length === 0 && !hasAllSites) {
       return {
         success: false,
         error: `Host permissions not granted for service "${service.id}"`
@@ -310,7 +373,11 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
     }
 
     try {
-      await registerServiceScripts(service, grantedMatches);
+      if (grantedMatches.length > 0) {
+        await registerServiceScripts(service, grantedMatches);
+      } else {
+        await unregisterServiceScripts(service);
+      }
       await saveSettings({
         enabledServices: {
           ...settings.enabledServices,
@@ -363,20 +430,26 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
     }
 
     const hasPermission = await hasServicePermissions(service.id);
-    const registered = await isServiceScriptRegistered(service.id);
+    const enabled = Boolean(settings.enabledServices?.[service.id]);
+    const registered =
+      (await isServiceScriptRegistered(service.id)) ||
+      (isCatchAllDynamicService(service) && enabled && hasPermission);
     return {
       serviceId: service.id,
-      enabled: Boolean(settings.enabledServices?.[service.id]),
+      enabled,
       hasPermission,
       registered
     };
   }
 
   async function syncAllServices(): Promise<Record<string, ServiceModuleStatus>> {
+    await cleanupStaleScriptRegistrations();
+
     const settings = await getSettings();
     const enabledMap = { ...settings.enabledServices };
     let settingsDirty = false;
     const statuses: Record<string, ServiceModuleStatus> = {};
+    const allSitesGranted = await hasAllSitesPermission();
 
     for (const service of services) {
       if (!service.capabilities.dynamicModule) {
@@ -394,11 +467,12 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
         service,
         settings.customMirrors
       );
-      const hasPermission = grantedMatches.length > 0;
+      const isCatchAll = isCatchAllDynamicService(service);
+      const hasPermission = grantedMatches.length > 0 || (isCatchAll && allSitesGranted);
       let registered = await isServiceScriptRegistered(service.id);
 
       if (wantEnabled) {
-        if (hasPermission) {
+        if (grantedMatches.length > 0) {
           try {
             await registerServiceScripts(service, grantedMatches);
             registered = true;
@@ -410,6 +484,14 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
             enabled: true,
             hasPermission: true,
             registered
+          };
+        } else if (isCatchAll && allSitesGranted) {
+          await unregisterServiceScripts(service);
+          statuses[service.id] = {
+            serviceId: service.id,
+            enabled: true,
+            hasPermission: true,
+            registered: true
           };
         } else {
           await unregisterServiceScripts(service);
@@ -444,6 +526,7 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
   }
 
   async function getAllServiceStatuses(): Promise<Record<string, ServiceModuleStatus>> {
+    await cleanupStaleScriptRegistrations();
     const result: Record<string, ServiceModuleStatus> = {};
     for (const service of services) {
       result[service.id] = await getServiceStatus(service.id);
@@ -505,6 +588,7 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
       const svc = serviceMap.get(serviceId);
       return svc ? collectServiceMatchPatterns(svc, customMirrors) : [];
     },
+    cleanupStaleScriptRegistrations,
     requestServicePermissions,
     hasServicePermissions,
     isServiceScriptRegistered,

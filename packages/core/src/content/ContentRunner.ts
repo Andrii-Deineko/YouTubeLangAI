@@ -1546,10 +1546,47 @@ export class ContentRunner {
   }
 }
 
+const CONTENT_RUNNER_GUARD_KEY = '__LANGAI_ACTIVE_CONTENT_RUNNER__';
+
+interface ActiveRunnerRecord {
+  serviceId: string;
+  runner: ContentRunner;
+  teardown: () => void;
+}
+
 export function initContentRunner(
   serviceOrServices: ServicePlugin | readonly ServicePlugin[]
 ): () => void {
+  const winRecord =
+    typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
+  const targetId = Array.isArray(serviceOrServices)
+    ? 'multi'
+    : (serviceOrServices as ServicePlugin).id;
+
+  const existing = winRecord?.[CONTENT_RUNNER_GUARD_KEY] as ActiveRunnerRecord | undefined;
+  if (existing && existing.serviceId === targetId) {
+    return existing.teardown;
+  }
+  if (existing) {
+    try {
+      existing.teardown();
+    } catch {
+      // Ignore teardown errors from previous runner
+    }
+  }
+
   const runner = new ContentRunner(serviceOrServices);
+  const teardown = (): void => {
+    runner.destroy();
+    if (winRecord && winRecord[CONTENT_RUNNER_GUARD_KEY] === record) {
+      winRecord[CONTENT_RUNNER_GUARD_KEY] = undefined;
+    }
+  };
+  const record: ActiveRunnerRecord = { serviceId: targetId, runner, teardown };
+  if (winRecord) {
+    winRecord[CONTENT_RUNNER_GUARD_KEY] = record;
+  }
+
   void runner.start();
-  return () => runner.destroy();
+  return teardown;
 }

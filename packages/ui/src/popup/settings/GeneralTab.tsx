@@ -129,7 +129,7 @@ export function GeneralTab({
     let active = true;
 
     if (hasChromeRuntime()) {
-      void sendRuntime<AllServiceStatusesResponse>({ type: 'GET_ALL_SERVICE_STATUSES' })
+      void sendRuntime<AllServiceStatusesResponse>({ type: 'SYNC_SERVICE_MODULES' })
         .then((res) => {
           if (active && res.ok) {
             setServiceStatuses(res.data);
@@ -148,7 +148,9 @@ export function GeneralTab({
             setCurrentSiteHostname(host);
             if (typeof chrome.permissions?.contains === 'function') {
               const cleanHost = normalizeHostname(host);
-              const hasBroad = await chrome.permissions.contains({ origins: ['https://*/*'] });
+              const hasAll = await chrome.permissions.contains({ origins: ['*://*/*'] });
+              const hasBroad =
+                hasAll || (await chrome.permissions.contains({ origins: ['https://*/*'] }));
               const hasOrigin =
                 hasBroad ||
                 (await chrome.permissions.contains({ origins: [`${urlObj.origin}/*`] }));
@@ -173,6 +175,19 @@ export function GeneralTab({
     svc: ServiceDescriptor,
     checked: boolean
   ): Promise<void> => {
+    const serviceOrigins = [
+      ...svc.hostMatches,
+      ...(svc.playerIframeMatches ?? [])
+    ];
+    const origins =
+      serviceOrigins.length > 0 ? Array.from(new Set(serviceOrigins)) : ['*://*/*'];
+
+    // Request permissions immediately within the user click gesture (no prior await)
+    const permissionPromise =
+      checked && typeof chrome !== 'undefined' && typeof chrome.permissions?.request === 'function'
+        ? chrome.permissions.request({ origins })
+        : null;
+
     setBusyServiceId(svc.id);
     setServiceErrors((prev) => {
       const next = { ...prev };
@@ -182,21 +197,14 @@ export function GeneralTab({
 
     try {
       if (checked) {
-        const serviceOrigins = [
-          ...svc.hostMatches,
-          ...(svc.playerIframeMatches ?? [])
-        ];
-        const origins =
-          serviceOrigins.length > 0 ? Array.from(new Set(serviceOrigins)) : ['*://*/*'];
-        const granted =
-          typeof chrome !== 'undefined' && typeof chrome.permissions?.request === 'function'
-            ? await chrome.permissions.request({ origins })
-            : true;
+        const granted = permissionPromise ? await permissionPromise : true;
 
         if (!granted) {
           setServiceErrors((prev) => ({
             ...prev,
-            [svc.id]: t.servicePermissionDenied(svc.name)
+            [svc.id]: origins.includes('*://*/*')
+              ? t.allSitesPermissionDenied
+              : t.servicePermissionDenied(svc.name)
           }));
           return;
         }

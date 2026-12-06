@@ -555,6 +555,62 @@ export function initServiceWorker(
     void moduleManager.syncAllServices();
   };
 
+  const onTabUpdatedListener = (
+    tabId: number,
+    changeInfo: { status?: string },
+    tab: { url?: string }
+  ): void => {
+    if (changeInfo.status !== 'complete' || !tab.url) return;
+    if (!chrome.scripting?.executeScript) return;
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(tab.url);
+    } catch {
+      return;
+    }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') return;
+
+    const host = parsedUrl.hostname.toLowerCase();
+    const hasSpecializedMatch = services.some(
+      (svc) => svc.hostMatches.length > 0 && svc.matchesUrl(parsedUrl, [host])
+    );
+    if (hasSpecializedMatch) return;
+
+    const catchAllService = services.find(
+      (svc) => svc.capabilities.dynamicModule && svc.hostMatches.length === 0
+    );
+    if (!catchAllService) return;
+
+    void (async () => {
+      try {
+        const settings = await getSettings();
+        if (settings.enabledServices?.[catchAllService.id] !== true) return;
+        const hasPerm = await moduleManager.hasServicePermissions(catchAllService.id);
+        if (!hasPerm) return;
+
+        const { contentScriptPath, mainWorldInterceptorPath } =
+          getBundlePathsForService(catchAllService);
+        const allFrames = Boolean(catchAllService.allFrames);
+
+        if (catchAllService.needsMainWorldInterceptor && mainWorldInterceptorPath) {
+          await chrome.scripting.executeScript({
+            target: { tabId, allFrames },
+            world: 'MAIN',
+            files: [mainWorldInterceptorPath]
+          });
+        }
+        await chrome.scripting.executeScript({
+          target: { tabId, allFrames },
+          world: 'ISOLATED',
+          files: [contentScriptPath]
+        });
+      } catch {
+        // Ignore restricted pages or frames without permission
+      }
+    })();
+  };
+
   const onMessageListener = (
     message: RuntimeRequest,
     sender: chrome.runtime.MessageSender,
@@ -568,6 +624,7 @@ export function initServiceWorker(
     chrome.runtime.onInstalled?.addListener(onInstalledListener);
     chrome.runtime.onStartup?.addListener(onStartupListener);
     chrome.permissions?.onRemoved?.addListener(onPermissionsRemovedListener);
+    chrome.tabs?.onUpdated?.addListener(onTabUpdatedListener);
     chrome.runtime.onMessage?.addListener(onMessageListener);
   }
 
@@ -576,6 +633,7 @@ export function initServiceWorker(
       chrome.runtime.onInstalled?.removeListener(onInstalledListener);
       chrome.runtime.onStartup?.removeListener(onStartupListener);
       chrome.permissions?.onRemoved?.removeListener(onPermissionsRemovedListener);
+      chrome.tabs?.onUpdated?.removeListener(onTabUpdatedListener);
       chrome.runtime.onMessage?.removeListener(onMessageListener);
     }
   };

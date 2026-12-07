@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   BookOpen,
+  ExternalLink,
   GraduationCap,
   Maximize2,
   Settings as SettingsIcon,
@@ -20,7 +21,7 @@ import {
   onSettingsChanged,
   onVocabularyChanged,
   saveSettings,
-  saveVocabularyCard
+  updateVocabularyCard
 } from '@langai/storage';
 import { getUiStrings } from '../i18n/translations';
 import { FlashcardTrainer } from './FlashcardTrainer';
@@ -50,88 +51,114 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
   const [cards, setCards] = useState<VocabularyCard[]>([]);
   const [loaded, setLoaded] = useState(false);
 
-  const isFullscreen = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('mode') === 'full';
+  const viewMode = useMemo<'popup' | 'window' | 'full'>(() => {
+    if (typeof window === 'undefined') return 'popup';
+    const mode = new URLSearchParams(window.location.search).get('mode');
+    if (mode === 'full') return 'full';
+    if (mode === 'window') return 'window';
+    return 'popup';
   }, []);
+
+  const isFullscreen = viewMode === 'full';
+  const isDetachedWindow = viewMode === 'window';
 
   const popupScale = settings.popupScale ?? 1;
   const effectiveRem = Math.round(16 * popupScale * 10) / 10;
-  const targetWidth = Math.round(Math.max(400, Math.min(720, effectiveRem * 28.75)));
-  const targetHeight = Math.round(Math.max(420, Math.min(540, effectiveRem * 29.5)));
-
-  const [popupSize, setPopupSize] = useState<{ width: number; height: number }>({
-    width: targetWidth,
-    height: targetHeight
-  });
+  // Chrome MV3 action popup hard limit is 800x600 CSS px.
+  // Use up to 760x600 smoothly without clamping html/body against stale window.innerWidth/innerHeight.
+  const targetWidth = Math.round(Math.max(420, Math.min(760, effectiveRem * 29)));
+  const targetHeight = Math.round(Math.max(540, Math.min(600, effectiveRem * 36.5)));
 
   useEffect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
-    document.documentElement.style.fontSize = `${effectiveRem}px`;
+    const html = document.documentElement;
+    const body = document.body;
+    const rootEl = document.getElementById('root');
+    const themeName = settings.theme || 'midnight-glass';
+
+    html.setAttribute('data-theme', themeName);
+    body.setAttribute('data-theme', themeName);
+    html.style.fontSize = `${effectiveRem}px`;
+    html.style.backgroundColor = 'rgb(var(--ytai-bg-rgb))';
+    body.style.backgroundColor = 'rgb(var(--ytai-bg-rgb))';
 
     if (isFullscreen) {
-      document.documentElement.style.width = '';
-      document.documentElement.style.height = '';
-      document.documentElement.style.overflow = '';
-      document.body.style.width = '';
-      document.body.style.height = '';
-      document.body.style.overflow = '';
-      const rootEl = document.getElementById('root');
+      html.style.width = '';
+      html.style.height = '';
+      html.style.minWidth = '';
+      html.style.minHeight = '';
+      html.style.overflow = '';
+      body.style.width = '';
+      body.style.height = '';
+      body.style.minWidth = '';
+      body.style.minHeight = '';
+      body.style.overflow = '';
+      body.style.display = '';
+      body.style.flexDirection = '';
       if (rootEl) {
         rootEl.style.width = '';
         rootEl.style.height = '';
+        rootEl.style.maxWidth = '';
+        rootEl.style.maxHeight = '';
         rootEl.style.overflow = '';
+        rootEl.style.display = '';
+        rootEl.style.flexDirection = '';
       }
       return;
     }
 
-    const applyPopupSize = (w: number, h: number): void => {
-      document.documentElement.style.width = `${w}px`;
-      document.documentElement.style.height = `${h}px`;
-      document.documentElement.style.overflow = 'hidden';
-      document.body.style.width = `${w}px`;
-      document.body.style.height = `${h}px`;
-      document.body.style.overflow = 'hidden';
-      const rootEl = document.getElementById('root');
+    if (isDetachedWindow) {
+      html.style.width = '100%';
+      html.style.height = '100%';
+      html.style.minWidth = '';
+      html.style.minHeight = '';
+      html.style.overflow = 'hidden';
+      body.style.width = '100%';
+      body.style.height = '100%';
+      body.style.minWidth = '';
+      body.style.minHeight = '';
+      body.style.overflow = 'hidden';
+      body.style.display = 'flex';
+      body.style.flexDirection = 'column';
       if (rootEl) {
-        rootEl.style.width = `${w}px`;
-        rootEl.style.height = `${h}px`;
+        rootEl.style.width = '100%';
+        rootEl.style.height = '100%';
+        rootEl.style.maxWidth = '';
+        rootEl.style.maxHeight = '';
         rootEl.style.overflow = 'hidden';
+        rootEl.style.display = 'flex';
+        rootEl.style.flexDirection = 'column';
       }
-    };
+      return;
+    }
 
-    applyPopupSize(targetWidth, targetHeight);
-    setPopupSize((prev) =>
-      prev.width !== targetWidth || prev.height !== targetHeight
-        ? { width: targetWidth, height: targetHeight }
-        : prev
-    );
+    // Standard browser-action popup: size html to target dimensions and let body & #root
+    // fill 100% of the actual viewport without clamping #root to stale 100vh.
+    html.style.width = `${targetWidth}px`;
+    html.style.height = `${targetHeight}px`;
+    html.style.minWidth = '';
+    html.style.minHeight = '';
+    html.style.overflow = 'hidden';
 
-    const syncToViewport = (): void => {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const clampedW = vw >= 300 ? Math.min(targetWidth, vw) : targetWidth;
-      const clampedH = vh >= 200 ? Math.min(targetHeight, vh) : targetHeight;
-      applyPopupSize(clampedW, clampedH);
-      setPopupSize((prev) =>
-        prev.width !== clampedW || prev.height !== clampedH
-          ? { width: clampedW, height: clampedH }
-          : prev
-      );
-    };
+    body.style.width = '100%';
+    body.style.height = '100%';
+    body.style.minWidth = '';
+    body.style.minHeight = '';
+    body.style.overflow = 'hidden';
+    body.style.display = 'flex';
+    body.style.flexDirection = 'column';
 
-    const rafId = window.requestAnimationFrame(() => {
-      syncToViewport();
-      window.setTimeout(syncToViewport, 80);
-    });
-    window.addEventListener('resize', syncToViewport);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', syncToViewport);
-    };
-  }, [effectiveRem, isFullscreen, targetHeight, targetWidth]);
+    if (rootEl) {
+      rootEl.style.width = '100%';
+      rootEl.style.height = '100%';
+      rootEl.style.maxWidth = '';
+      rootEl.style.maxHeight = '';
+      rootEl.style.overflow = 'hidden';
+      rootEl.style.display = 'flex';
+      rootEl.style.flexDirection = 'column';
+    }
+  }, [effectiveRem, isDetachedWindow, isFullscreen, settings.theme, targetHeight, targetWidth]);
 
   useEffect(() => {
     let mounted = true;
@@ -188,7 +215,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
   };
 
   const handleUpdateCard = async (updated: VocabularyCard): Promise<void> => {
-    await saveVocabularyCard(updated);
+    await updateVocabularyCard(updated);
     setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
   };
 
@@ -197,11 +224,45 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
     setCards((prev) => prev.filter((c) => c.id !== cardId));
   };
 
+  const openTallWindow = (): void => {
+    if (typeof window === 'undefined') return;
+    const current = new URL(fullscreenUrl ?? window.location.href);
+    current.searchParams.set('mode', 'window');
+    current.searchParams.set('tab', activeTab);
+    const targetUrl = current.toString();
+
+    const availH = window.screen?.availHeight || 960;
+    const winHeight = Math.min(960, Math.max(740, Math.round(availH * 0.86)));
+    const winWidth = Math.min(640, Math.max(460, targetWidth + 24));
+
+    if (typeof chrome !== 'undefined' && chrome.windows?.create) {
+      void chrome.windows
+        .create({
+          url: targetUrl,
+          type: 'popup',
+          width: winWidth,
+          height: winHeight
+        })
+        .then(() => {
+          if (viewMode === 'popup') {
+            window.close();
+          }
+        });
+    } else {
+      window.open(
+        targetUrl,
+        'langai-tall-popup',
+        `popup=yes,width=${winWidth},height=${winHeight},resizable=yes`
+      );
+    }
+  };
+
   const openFullscreenTrainer = (): void => {
     let targetUrl = fullscreenUrl;
     if (!targetUrl && typeof window !== 'undefined') {
       const current = new URL(window.location.href);
       current.searchParams.set('mode', 'full');
+      current.searchParams.set('tab', activeTab);
       targetUrl = current.toString();
     }
     if (!targetUrl) return;
@@ -218,15 +279,12 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
       data-theme={settings.theme || 'midnight-glass'}
       style={{
         backgroundColor: 'rgb(var(--ytai-bg-rgb))',
-        color: 'var(--ytai-text-primary)',
-        ...(!isFullscreen
-          ? { width: `${popupSize.width}px`, height: `${popupSize.height}px` }
-          : {})
+        color: 'var(--ytai-text-primary)'
       }}
       className={`transition-colors duration-200 ${
         isFullscreen
           ? 'min-h-screen w-full px-6 py-8'
-          : 'flex flex-col overflow-hidden p-3'
+          : 'flex h-full w-full flex-col overflow-hidden p-3'
       }`}
     >
       <div
@@ -276,20 +334,38 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
           </div>
 
           {!isFullscreen && (
-            <button
-              type="button"
-              title={t.openFullscreenTrainer}
-              onClick={openFullscreenTrainer}
-              style={{
-                backgroundColor: 'var(--ytai-surface)',
-                borderColor: 'var(--ytai-border)',
-                color: 'var(--ytai-text-secondary)'
-              }}
-              className="ytai-marquee-btn flex max-w-[9rem] shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[0.6875rem] font-medium transition hover:opacity-85"
-            >
-              <Maximize2 className="h-3.5 w-3.5 shrink-0" />
-              <MarqueeText>{t.fullscreen}</MarqueeText>
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {!isDetachedWindow && (
+                <button
+                  type="button"
+                  title={t.openTallWindow}
+                  onClick={openTallWindow}
+                  style={{
+                    backgroundColor: 'var(--ytai-surface)',
+                    borderColor: 'var(--ytai-border)',
+                    color: 'var(--ytai-text-secondary)'
+                  }}
+                  className="ytai-marquee-btn flex max-w-[7rem] shrink-0 items-center gap-1 rounded-xl border px-2 py-1.5 text-[0.6875rem] font-medium transition hover:opacity-85 cursor-pointer"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  <MarqueeText>{t.tallWindow}</MarqueeText>
+                </button>
+              )}
+              <button
+                type="button"
+                title={t.openFullscreenTrainer}
+                onClick={openFullscreenTrainer}
+                style={{
+                  backgroundColor: 'var(--ytai-surface)',
+                  borderColor: 'var(--ytai-border)',
+                  color: 'var(--ytai-text-secondary)'
+                }}
+                className="ytai-marquee-btn flex max-w-[9rem] shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[0.6875rem] font-medium transition hover:opacity-85 cursor-pointer"
+              >
+                <Maximize2 className="h-3.5 w-3.5 shrink-0" />
+                <MarqueeText>{t.fullscreen}</MarqueeText>
+              </button>
+            </div>
           )}
         </header>
 
@@ -404,8 +480,10 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
             <div className={isFullscreen ? '' : 'min-h-0 flex-1 overflow-y-auto pr-0.5'}>
               <FlashcardTrainer
                 cards={cards}
+                settings={settings}
                 uiLanguage={settings.uiLanguage}
                 onUpdateCard={handleUpdateCard}
+                onUpdateSettings={handleUpdateSettings}
               />
             </div>
           ) : activeTab === 'vocabulary' ? (

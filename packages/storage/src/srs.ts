@@ -6,7 +6,14 @@ import {
   type Card,
   type Grade
 } from 'ts-fsrs';
-import type { FSRSState, VocabularyCard } from '@langai/contracts';
+import {
+  getMasteryLevel,
+  getMasteryStage,
+  type FSRSState,
+  type MasteryLevel,
+  type MasteryStage,
+  type VocabularyCard
+} from '@langai/contracts';
 
 export {
   createInitialFsrsState,
@@ -155,4 +162,40 @@ export function getCardStateLabel(state: number): string {
   }
 }
 
-export { Rating, State, type Grade };
+export interface TrainerGradeRecommendationInput {
+  level: 1 | 2 | 3;
+  hadTypo?: boolean;
+  usedHint?: boolean;
+  responseTimeMs?: number;
+}
+
+/**
+ * Recommends an FSRS grade after a successful trainer response:
+ * - Hard if the learner used a letter hint or made a 1-char typo
+ * - Easy if Level 3 full recall was completed cleanly and quickly (<= 5s)
+ * - Good otherwise
+ */
+export function recommendTrainerGrade(input: TrainerGradeRecommendationInput): Grade {
+  if (input.hadTypo || input.usedHint) {
+    return Rating.Hard;
+  }
+  if (
+    input.level === 3 &&
+    typeof input.responseTimeMs === 'number' &&
+    input.responseTimeMs > 0 &&
+    input.responseTimeMs <= 5000
+  ) {
+    return Rating.Easy;
+  }
+  return Rating.Good;
+}
+
+export {
+  Rating,
+  State,
+  getMasteryLevel,
+  getMasteryStage,
+  type Grade,
+  type MasteryLevel,
+  type MasteryStage
+};

@@ -5,6 +5,10 @@ export {
   resolveMatchingService
 } from './content/ContentRunner';
 export {
+  buildBidirectionalVocabularyCard,
+  type BidirectionalCardBuildParams
+} from './content/vocabCardBuilder';
+export {
   MAIN_WORLD_LOG_EVENT,
   MAIN_WORLD_TRACKS_EVENT,
   runMainWorldInterceptor
@@ -15,7 +19,15 @@ export {
   type ShadowUIState
 } from './content/mountShadowUI';
 export {
+  ChromeModeController,
+  MIN_INTEGRATED_HEIGHT,
+  MIN_INTEGRATED_WIDTH,
+  type ChromeModeControllerCallbacks,
+  type ChromeModeEvaluationInput
+} from './content/ChromeModeController';
+export {
   VideoController,
+  createDefaultPlaybackSnapshot,
   type VideoControllerCallbacks
 } from './engine/VideoController';
 export {

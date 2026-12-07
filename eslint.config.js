@@ -9,8 +9,9 @@ export default tseslint.config(
       'src/**',
       'scripts/**',
       '*.config.js',
-      'postcss.config.js',
-      'tailwind.config.js'
+      '**/postcss.config.js',
+      '**/tailwind.config.js',
+      '**/vite.config.ts'
     ]
   },
   js.configs.recommended,
@@ -151,6 +152,117 @@ export default tseslint.config(
                 '@langai/extension'
               ],
               message: 'Service plugins may only import @langai/contracts, @langai/subtitle-kit, and @langai/players.'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  // Architectural boundary: @langai/lexicon imports ONLY @langai/contracts
+  {
+    files: ['packages/lexicon/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '@langai/subtitle-kit',
+                '@langai/players',
+                '@langai/core',
+                '@langai/ui',
+                '@langai/storage',
+                '@langai/translators',
+                '@langai/service-*',
+                '@langai/extension',
+                '@langai/server',
+                '@langai/web-portal',
+                '@langai/sync-client'
+              ],
+              message: '@langai/lexicon may only import @langai/contracts.'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  // Architectural boundary: @langai/sync-client imports ONLY @langai/contracts
+  {
+    files: ['packages/sync-client/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '@langai/players',
+                '@langai/core',
+                '@langai/ui',
+                '@langai/storage',
+                '@langai/translators',
+                '@langai/service-*',
+                '@langai/extension',
+                '@langai/server',
+                '@langai/web-portal',
+                '@langai/lexicon'
+              ],
+              message: '@langai/sync-client may only import @langai/contracts.'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  // Architectural boundary: @langai/server imports ONLY @langai/contracts and @langai/lexicon
+  {
+    files: ['packages/server/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '@langai/players',
+                '@langai/core',
+                '@langai/ui',
+                '@langai/storage',
+                '@langai/translators',
+                '@langai/service-*',
+                '@langai/extension',
+                '@langai/web-portal',
+                '@langai/sync-client'
+              ],
+              message: '@langai/server may only import @langai/contracts and @langai/lexicon.'
+            }
+          ]
+        }
+      ]
+    }
+  },
+  // Architectural boundary: @langai/web-portal imports ONLY @langai/contracts
+  {
+    files: ['packages/web-portal/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '@langai/players',
+                '@langai/core',
+                '@langai/ui',
+                '@langai/storage',
+                '@langai/translators',
+                '@langai/service-*',
+                '@langai/extension',
+                '@langai/server',
+                '@langai/lexicon'
+              ],
+              message: '@langai/web-portal may only import @langai/contracts.'
             }
           ]
         }

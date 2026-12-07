@@ -1,8 +1,9 @@
 import { useState, type ReactElement } from 'react';
-import { Keyboard, Layers, Languages, Palette, Sparkles } from 'lucide-react';
+import { Cloud, Keyboard, Layers, Languages, Palette, Sparkles } from 'lucide-react';
 import type { ServiceDescriptor, UserSettings } from '@langai/contracts';
 import { getUiStrings } from '../i18n/translations';
 import { MarqueeText } from './MarqueeText';
+import { CloudAccountTab } from './settings/CloudAccountTab';
 import { GeneralTab } from './settings/GeneralTab';
 import { HotkeysTab } from './settings/HotkeysTab';
 import { IntegrationsTab } from './settings/IntegrationsTab';
@@ -16,7 +17,7 @@ export interface SettingsPanelProps {
   onUpdateSettings: (partial: Partial<UserSettings>) => Promise<void>;
 }
 
-type SettingsSubTab = 'general' | 'style' | 'player' | 'keys' | 'integrations';
+type SettingsSubTab = 'general' | 'style' | 'player' | 'keys' | 'integrations' | 'cloud';
 
 export function SettingsPanel({
   settings,
@@ -35,14 +36,15 @@ export function SettingsPanel({
     { id: 'style', label: t.subTabStyle, icon: Palette },
     { id: 'player', label: t.subTabPlayer, icon: Languages },
     { id: 'keys', label: t.subTabKeys, icon: Keyboard },
-    { id: 'integrations', label: t.subTabIntegrations, icon: Sparkles }
+    { id: 'integrations', label: t.subTabIntegrations, icon: Sparkles },
+    { id: 'cloud', label: t.tabCloud, icon: Cloud }
   ];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden text-xs">
-      {/* Sticky 5 Mini-Tab Bar */}
+      {/* Sticky 6 Mini-Tab Bar */}
       <div
-        className="grid shrink-0 grid-cols-5 gap-1 rounded-xl border p-1"
+        className="grid shrink-0 grid-cols-6 gap-1 rounded-xl border p-1"
         style={sectionCardStyle}
       >
         {subTabs.map((tab) => {
@@ -86,6 +88,9 @@ export function SettingsPanel({
         )}
         {activeSubTab === 'integrations' && (
           <IntegrationsTab settings={settings} onUpdateSettings={onUpdateSettings} />
+        )}
+        {activeSubTab === 'cloud' && (
+          <CloudAccountTab settings={settings} onUpdateSettings={onUpdateSettings} />
         )}
       </div>
     </div>

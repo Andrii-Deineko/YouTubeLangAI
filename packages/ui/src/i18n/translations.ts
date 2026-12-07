@@ -6,6 +6,8 @@ export interface UiTranslationStrings {
   wordsDue: (words: number, due: number) => string;
   fullscreen: string;
   openFullscreenTrainer: string;
+  tallWindow: string;
+  openTallWindow: string;
   tabTrainer: string;
   tabVocabulary: string;
   tabSettings: string;
@@ -291,6 +293,130 @@ export interface UiTranslationStrings {
   popupShortcuts: string;
   savedBtn: string;
   saveWordBtn: string;
+
+  // Vocab v3, Highlighting, Bidirectional Save & 3-Level Trainer
+  learningLangsLabel: string;
+  learningLangsHint: string;
+  toggleHighlightSavedWords: string;
+  langFilterMix: string;
+  langFilterAll: string;
+  masteryNew: string;
+  masteryLearning: string;
+  masteryFamiliar: string;
+  masteryMastered: string;
+  savedTranslationBadge: string;
+  translateToLearningLang: string;
+  otherLanguageOption: string;
+  saveToLangBtn: (langCode: string) => string;
+  savedToLangBtn: (langCode: string) => string;
+  pickEquivalentHint: string;
+  trainerModeAuto: string;
+  trainerModeLevel1: string;
+  trainerModeLevel2: string;
+  trainerModeLevel3: string;
+  trainerModeClassic: string;
+  trainerLevel1Badge: string;
+  trainerLevel2Badge: string;
+  trainerLevel3Badge: string;
+  trainerClassicBadge: string;
+  trainerCheckBtn: string;
+  trainerHintLetterBtn: string;
+  trainerNextCardBtn: string;
+  trainerTypeAnswerPlaceholder: string;
+  trainerFillMissingPlaceholder: string;
+  trainerExactFeedback: string;
+  trainerTypoFeedback: string;
+  trainerWrongFeedback: string;
+  trainerSynonymFeedback: (synonym: string, firstLetter: string) => string;
+  trainerAcceptAlternativeBtn: string;
+  trainerTryAgainHint: string;
+  trainerSynonymsLabel: string;
+  trainerRecommendedTag: string;
+
+  // Speed & Adaptive Pause controls
+  playbackSpeed: string;
+  speedStepDown: string;
+  speedStepUp: string;
+  speedReset: string;
+  cueSlowdown: string;
+  cueSlowdownDesc: string;
+  basePlaybackRate: string;
+  cuePlaybackRate: string;
+  adaptivePause: string;
+  adaptivePauseDesc: string;
+  adaptivePauseMultiplier: string;
+  playbackRateFallbackHint: string;
+  keybindDecreaseSpeed: string;
+  keybindIncreaseSpeed: string;
+  keybindResetSpeed: string;
+
+  // QuickWordCard
+  quickCardTitle: string;
+  openFullLexicon: string;
+  pronunciation: string;
+  wordForms: string;
+  synonymsLabel: string;
+  fsrsMetrics: string;
+  masteryLevel: string;
+  nextReview: string;
+  noAcademicEntry: string;
+  loadingLexicon: string;
+
+  // Cloud Account & Sync settings
+  tabCloud: string;
+  cloudAccountTitle: string;
+  cloudAccountDesc: string;
+  emailLabel: string;
+  loginIdentifierLabel: string;
+  passwordLabel: string;
+  displayNameLabel: string;
+  generateStrongPassword: string;
+  strongPasswordAutoApproved: string;
+  showPassword: string;
+  hidePassword: string;
+  signIn: string;
+  register: string;
+  signOut: string;
+  syncNow: string;
+  syncing: string;
+  syncSuccess: string;
+  syncFailed: string;
+  openWebPortal: string;
+  serverUrlLabel: string;
+  portalUrlLabel: string;
+  accountRole: string;
+  aiQuotaLabel: string;
+  guestModeDesc: string;
+
+  // Integrated Player Chrome & Player UI Mode
+  playerUiModeTitle: string;
+  playerUiModeDesc: string;
+  playerUiModeAuto: string;
+  playerUiModeIntegrated: string;
+  playerUiModeOverlay: string;
+  playerPlay: string;
+  playerPause: string;
+  playerReplay: string;
+  playerMute: string;
+  playerUnmute: string;
+  playerVolume: string;
+  playerPrevCue: string;
+  playerRepeatCue: string;
+  playerNextCue: string;
+  playerQuality: string;
+  playerQualityAuto: string;
+  playerPip: string;
+  playerExitPip: string;
+  playerTheater: string;
+  playerExitTheater: string;
+  playerFullscreen: string;
+  playerExitFullscreen: string;
+  playerNativeUi: string;
+  playerReturnIntegrated: string;
+  playerLive: string;
+  playerBuffering: string;
+  playerRemainingTimeHint: string;
+  playerTimeline: string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
@@ -300,6 +426,8 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     wordsDue: (words: number, due: number) => `${words} words · ${due} due for review`,
     fullscreen: 'Fullscreen',
     openFullscreenTrainer: 'Open fullscreen trainer',
+    tallWindow: 'Tall',
+    openTallWindow: 'Open in a taller resizable floating window',
     tabTrainer: 'Trainer',
     tabVocabulary: 'Vocabulary',
     tabSettings: 'Settings',
@@ -596,7 +724,132 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     examplesLabel: 'Examples',
     popupShortcuts: 'S save · R repeat · Esc',
     savedBtn: 'Saved',
-    saveWordBtn: 'Save word'
+    saveWordBtn: 'Save word',
+
+    // Vocab v3, Highlighting, Bidirectional Save & 3-Level Trainer
+    learningLangsLabel: 'Learning languages',
+    learningLangsHint: 'Shown as quick pills when saving native words and in the Trainer selector.',
+    toggleHighlightSavedWords: 'Highlight saved words in subtitles by mastery level',
+    langFilterMix: 'Mix (all languages)',
+    langFilterAll: 'All languages',
+    masteryNew: 'New',
+    masteryLearning: 'Learning',
+    masteryFamiliar: 'Familiar',
+    masteryMastered: 'Mastered',
+    savedTranslationBadge: 'Saved:',
+    translateToLearningLang: 'Learn in:',
+    otherLanguageOption: 'More…',
+    saveToLangBtn: (langCode: string) => `Save to ${langCode}`,
+    savedToLangBtn: (langCode: string) => `Saved (${langCode})`,
+    pickEquivalentHint: 'Click an equivalent to choose the saved word:',
+    trainerModeAuto: 'Auto',
+    trainerModeLevel1: 'Level 1',
+    trainerModeLevel2: 'Level 2',
+    trainerModeLevel3: 'Level 3',
+    trainerModeClassic: 'Classic',
+    trainerLevel1Badge: 'L1 · Choice',
+    trainerLevel2Badge: 'L2 · Letters',
+    trainerLevel3Badge: 'L3 · Recall',
+    trainerClassicBadge: 'Classic Flip',
+    trainerCheckBtn: 'Check',
+    trainerHintLetterBtn: '+1 letter',
+    trainerNextCardBtn: 'Next (Enter)',
+    trainerTypeAnswerPlaceholder: 'Type the word or phrase…',
+    trainerFillMissingPlaceholder: 'Type missing letters…',
+    trainerExactFeedback: 'Correct!',
+    trainerTypoFeedback: 'Almost right (minor typo) — Hard recommended',
+    trainerWrongFeedback: 'Not quite — scheduled again in this session',
+    trainerSynonymFeedback: (synonym: string, firstLetter: string) =>
+      `“${synonym}” is a valid synonym! Try the saved word starting with “${firstLetter}…”.`,
+    trainerAcceptAlternativeBtn: 'Accept alternative',
+    trainerTryAgainHint: 'Free retry — no penalty',
+    trainerSynonymsLabel: 'Synonyms:',
+    trainerRecommendedTag: 'rec',
+
+    // Speed & Adaptive Pause controls
+    playbackSpeed: 'Playback Speed',
+    speedStepDown: 'Decrease speed (-0.05×)',
+    speedStepUp: 'Increase speed (+0.05×)',
+    speedReset: 'Reset speed (1.00×)',
+    cueSlowdown: 'Cue Slowdown',
+    cueSlowdownDesc: 'Automatically slow down during subtitle cues and return to base speed in gaps',
+    basePlaybackRate: 'Base speed',
+    cuePlaybackRate: 'Cue speed',
+    adaptivePause: 'Adaptive Pause Timer',
+    adaptivePauseDesc: 'Scale auto-pause duration based on subtitle length',
+    adaptivePauseMultiplier: 'Duration multiplier',
+    playbackRateFallbackHint: 'Player restricts rate changes — adaptive auto-pause fallback active',
+    keybindDecreaseSpeed: 'Decrease playback speed',
+    keybindIncreaseSpeed: 'Increase playback speed',
+    keybindResetSpeed: 'Reset playback speed',
+
+    // QuickWordCard
+    quickCardTitle: 'Quick Word Card',
+    openFullLexicon: 'Open full lexicon entry',
+    pronunciation: 'Pronunciation',
+    wordForms: 'Forms',
+    synonymsLabel: 'Synonyms',
+    fsrsMetrics: 'FSRS',
+    masteryLevel: 'LVL',
+    nextReview: 'Next review',
+    noAcademicEntry: 'Offline or no lexicon entry found',
+    loadingLexicon: 'Loading lexicon...',
+
+    // Cloud Account & Sync settings
+    tabCloud: 'Cloud',
+    cloudAccountTitle: 'Cloud Account & Sync',
+    cloudAccountDesc: 'Sign in to sync vocabulary cards, watch history, and access the academic lexicon',
+    emailLabel: 'Email',
+    loginIdentifierLabel: 'Email or username',
+    passwordLabel: 'Password',
+    displayNameLabel: 'Display Name (optional)',
+    generateStrongPassword: 'Suggest strong password',
+    strongPasswordAutoApproved: 'Strong password auto-approved',
+    showPassword: 'Show',
+    hidePassword: 'Hide',
+    signIn: 'Sign In',
+    register: 'Register',
+    signOut: 'Sign Out',
+    syncNow: 'Sync Now',
+    syncing: 'Syncing...',
+    syncSuccess: 'Sync completed',
+    syncFailed: 'Sync failed',
+    openWebPortal: 'Open Web Portal',
+    serverUrlLabel: 'Backend Server URL',
+    portalUrlLabel: 'Web Portal URL',
+    accountRole: 'Plan',
+    aiQuotaLabel: 'Monthly AI Quota',
+    guestModeDesc: 'Guest mode — cards are stored locally on this device only.',
+
+    // Integrated Player Chrome & Player UI Mode
+    playerUiModeTitle: 'Player Interface Mode',
+    playerUiModeDesc: 'Replace native controls on supported platforms with automatic fallback',
+    playerUiModeAuto: 'Auto (Recommended)',
+    playerUiModeIntegrated: 'Integrated Player',
+    playerUiModeOverlay: 'Classic Overlay',
+    playerPlay: 'Play (Space / K)',
+    playerPause: 'Pause (Space / K)',
+    playerReplay: 'Replay',
+    playerMute: 'Mute (M)',
+    playerUnmute: 'Unmute (M)',
+    playerVolume: 'Volume',
+    playerPrevCue: 'Previous subtitle cue',
+    playerRepeatCue: 'Repeat current subtitle cue',
+    playerNextCue: 'Next subtitle cue',
+    playerQuality: 'Video Quality',
+    playerQualityAuto: 'Auto',
+    playerPip: 'Picture-in-Picture',
+    playerExitPip: 'Exit Picture-in-Picture',
+    playerTheater: 'Theater Mode',
+    playerExitTheater: 'Default View',
+    playerFullscreen: 'Fullscreen (F)',
+    playerExitFullscreen: 'Exit Fullscreen (F)',
+    playerNativeUi: 'Show Native Player UI',
+    playerReturnIntegrated: 'Return to LangAI Player',
+    playerLive: 'LIVE',
+    playerBuffering: 'Buffering...',
+    playerRemainingTimeHint: 'Click to toggle remaining time',
+    playerTimeline: 'Timeline'
   },
   uk: {
     // Popup navigation & header
@@ -604,6 +857,8 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     wordsDue: (words: number, due: number) => `${words} слів · ${due} на повторення`,
     fullscreen: 'На весь екран',
     openFullscreenTrainer: 'Відкрити тренажер на весь екран',
+    tallWindow: 'Високе вікно',
+    openTallWindow: 'Відкрити у вищому плаваючому вікні зі зміною розміру',
     tabTrainer: 'Тренажер',
     tabVocabulary: 'Словник',
     tabSettings: 'Налаштування',
@@ -901,7 +1156,133 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     examplesLabel: 'Приклади',
     popupShortcuts: 'S зберегти · R повтор · Esc',
     savedBtn: 'Збережено',
-    saveWordBtn: 'У словник'
+    saveWordBtn: 'У словник',
+
+    // Vocab v3, Highlighting, Bidirectional Save & 3-Level Trainer
+    learningLangsLabel: 'Мови вивчення',
+    learningLangsHint:
+      'Відображаються швидкими кнопками при збереженні рідних слів і в селекторі тренажера.',
+    toggleHighlightSavedWords: 'Підсвічувати збережені слова в субтитрах за рівнем памʼяті',
+    langFilterMix: 'Мікс (усі мови)',
+    langFilterAll: 'Усі мови',
+    masteryNew: 'Нове',
+    masteryLearning: 'Вивчається',
+    masteryFamiliar: 'Знайоме',
+    masteryMastered: 'Вивчено',
+    savedTranslationBadge: 'У словнику:',
+    translateToLearningLang: 'Вчити на:',
+    otherLanguageOption: 'Інша…',
+    saveToLangBtn: (langCode: string) => `У словник (${langCode})`,
+    savedToLangBtn: (langCode: string) => `Збережено (${langCode})`,
+    pickEquivalentHint: 'Клікніть варіант, щоб обрати точний еквівалент:',
+    trainerModeAuto: 'Авто',
+    trainerModeLevel1: 'Рівень 1',
+    trainerModeLevel2: 'Рівень 2',
+    trainerModeLevel3: 'Рівень 3',
+    trainerModeClassic: 'Класика',
+    trainerLevel1Badge: 'Р1 · Вибір',
+    trainerLevel2Badge: 'Р2 · Літери',
+    trainerLevel3Badge: 'Р3 · Введення',
+    trainerClassicBadge: 'Картка',
+    trainerCheckBtn: 'Перевірити',
+    trainerHintLetterBtn: '+1 літера',
+    trainerNextCardBtn: 'Далі (Enter)',
+    trainerTypeAnswerPlaceholder: 'Введіть слово або фразу…',
+    trainerFillMissingPlaceholder: 'Заповніть пропущені літери…',
+    trainerExactFeedback: 'Правильно!',
+    trainerTypoFeedback: 'Майже вірно (опечатка) — рекомендовано «Важко»',
+    trainerWrongFeedback: 'Неточно — картку додано ще раз у цю сесію',
+    trainerSynonymFeedback: (synonym: string, firstLetter: string) =>
+      `«${synonym}» — вірний синонім! Спробуйте збережене слово на літеру «${firstLetter}…».`,
+    trainerAcceptAlternativeBtn: 'Прийняти альтернативу',
+    trainerTryAgainHint: 'Безкоштовна повторна спроба',
+    trainerSynonymsLabel: 'Синоніми:',
+    trainerRecommendedTag: 'рек',
+
+    // Speed & Adaptive Pause controls
+    playbackSpeed: 'Швидкість відтворення',
+    speedStepDown: 'Зменшити швидкість (-0.05×)',
+    speedStepUp: 'Збільшити швидкість (+0.05×)',
+    speedReset: 'Скинути швидкість (1.00×)',
+    cueSlowdown: 'Уповільнення на репліках',
+    cueSlowdownDesc: 'Автоматично сповільнює відео під час субтитрів і повертає базову швидкість у паузах',
+    basePlaybackRate: 'Базова швидкість',
+    cuePlaybackRate: 'Швидкість репліки',
+    adaptivePause: 'Адаптивний таймер паузи',
+    adaptivePauseDesc: 'Розраховує тривалість автопаузи залежно від довжини субтитра',
+    adaptivePauseMultiplier: 'Множник тривалості',
+    playbackRateFallbackHint: 'Плеєр обмежує зміну швидкості — активний адаптивний автопауз',
+    keybindDecreaseSpeed: 'Зменшити швидкість відтворення',
+    keybindIncreaseSpeed: 'Збільшити швидкість відтворення',
+    keybindResetSpeed: 'Скинути швидкість відтворення',
+
+    // QuickWordCard
+    quickCardTitle: 'Швидка картка слова',
+    openFullLexicon: 'Повна стаття словника',
+    pronunciation: 'Вимова',
+    wordForms: 'Форми',
+    synonymsLabel: 'Синоніми',
+    fsrsMetrics: 'FSRS',
+    masteryLevel: 'РІВ',
+    nextReview: 'Наступний повтор',
+    noAcademicEntry: 'Офлайн або статтю словника не знайдено',
+    loadingLexicon: 'Завантаження словника...',
+
+    // Cloud Account & Sync settings
+    tabCloud: 'Хмара',
+    cloudAccountTitle: 'Хмарний акаунт і синхронізація',
+    cloudAccountDesc: 'Увійдіть для синхронізації словника, історії перегляду та доступу до академічного словника',
+    emailLabel: 'Електронна пошта',
+    loginIdentifierLabel: 'Електронна пошта або логін',
+    passwordLabel: 'Пароль',
+    displayNameLabel: 'Імʼя (необовʼязково)',
+    generateStrongPassword: 'Запропонувати надійний пароль',
+    strongPasswordAutoApproved: 'Надійний пароль автоматично підтверджено',
+    showPassword: 'Показати',
+    hidePassword: 'Сховати',
+    signIn: 'Увійти',
+    register: 'Реєстрація',
+    signOut: 'Вийти',
+    syncNow: 'Синхронізувати',
+    syncing: 'Синхронізація...',
+    syncSuccess: 'Синхронізацію завершено',
+    syncFailed: 'Помилка синхронізації',
+    openWebPortal: 'Відкрити вебпортал',
+    serverUrlLabel: 'URL бекенд-сервера',
+    portalUrlLabel: 'URL вебпорталу',
+    accountRole: 'Тариф',
+    aiQuotaLabel: 'Місячний ліміт AI',
+    guestModeDesc: 'Гостьовий режим — картки зберігаються лише локально на цьому пристрої.',
+
+    // Integrated Player Chrome & Player UI Mode
+    playerUiModeTitle: 'Режим інтерфейсу плеєра',
+    playerUiModeDesc: 'Замінює нативні елементи керування на підтримуваних платформах з автофолбеком',
+    playerUiModeAuto: 'Авто (Рекомендовано)',
+    playerUiModeIntegrated: 'Вбудований плеєр',
+    playerUiModeOverlay: 'Класичний оверлей',
+    playerPlay: 'Відтворити (Space / K)',
+    playerPause: 'Пауза (Space / K)',
+    playerReplay: 'Повторити відео',
+    playerMute: 'Вимкнути звук (M)',
+    playerUnmute: 'Увімкнути звук (M)',
+    playerVolume: 'Гучність',
+    playerPrevCue: 'Попередня репліка',
+    playerRepeatCue: 'Повторити поточну репліку',
+    playerNextCue: 'Наступна репліка',
+    playerQuality: 'Якість відео',
+    playerQualityAuto: 'Авто',
+    playerPip: 'Картинка в картинці',
+    playerExitPip: 'Вийти з картинки в картинці',
+    playerTheater: 'Режим кінотеатру',
+    playerExitTheater: 'Звичайний вигляд',
+    playerFullscreen: 'На весь екран (F)',
+    playerExitFullscreen: 'Вийти з повноекранного режиму (F)',
+    playerNativeUi: 'Показати нативний плеєр',
+    playerReturnIntegrated: 'Повернутися в плеєр LangAI',
+    playerLive: 'LIVE',
+    playerBuffering: 'Буферизація...',
+    playerRemainingTimeHint: 'Натисніть, щоб перемкнути залишок часу',
+    playerTimeline: 'Шкала часу'
   }
 };
 

@@ -1,22 +1,50 @@
 import {
+  appendDeepLinkTimestamp,
+  extractDeepLinkTimestamp,
   isValidTranslationText,
+  stripUrlHash,
   type AIExplanation,
   type QuickTranslationResult,
   type RuntimeRequest,
   type RuntimeResponse,
-  type ServicePlugin
+  type ServicePlugin,
+  type VocabularyCard
 } from '@langai/contracts';
 import {
   buildAIExplanationCacheKey,
   buildTranslationCacheKey,
+  deleteVocabularyCard,
+  deleteVocabularyCardFromDB,
+  enqueueSyncOutboxInDB,
   exportCardsToAnki,
+  getAllVocabularyCardsFromDB,
+  getAllWatchHistoryFromDB,
   getCachedAIExplanation,
   getCachedTranslation,
   getSettings,
+  getSubtitleVocabIndex,
+  getSyncCursor,
+  getSyncOutboxFromDB,
+  getVocabulary,
+  markSyncOutboxAttemptInDB,
+  putVocabularyCardInDB,
+  putWatchHistoryInDB,
+  removeSyncOutboxItemsInDB,
+  saveSettings,
+  saveVocabularyCardAndGetCard,
   setCachedAIExplanation,
   setCachedTranslation,
-  testAnkiConnection
+  setSyncCursor,
+  testAnkiConnection,
+  updateVocabularyCard
 } from '@langai/storage';
+import {
+  AuthClient,
+  LexiconApiClient,
+  SyncEngine,
+  WatchSessionTracker,
+  type SyncStorageAdapter
+} from '@langai/sync-client';
 import {
   cancelTranslationJob,
   fetchAvailableModels,
@@ -232,6 +260,168 @@ export function initServiceWorker(
   const llmQueue = new ConcurrencyQueue(2);
   const inFlightTranslations = new Map<string, Promise<QuickTranslationResult>>();
   const inFlightAI = new Map<string, Promise<AIExplanation>>();
+  const consumedDeepLinksMemory = new Set<string>();
+
+  const syncStorageAdapter: SyncStorageAdapter = {
+    getOutbox: () => getSyncOutboxFromDB(),
+    enqueueOutbox: (item) => enqueueSyncOutboxInDB(item),
+    removeOutboxItems: (ids) => removeSyncOutboxItemsInDB(ids),
+    markOutboxAttempt: (id, error) => markSyncOutboxAttemptInDB(id, error),
+    getCursor: () => getSyncCursor(),
+    setCursor: (cursor) => setSyncCursor(cursor),
+    getAllCards: () => getAllVocabularyCardsFromDB(),
+    upsertCard: (card) => putVocabularyCardInDB(card),
+    deleteCard: (cardId) => deleteVocabularyCardFromDB(cardId),
+    getAllWatchHistory: () => getAllWatchHistoryFromDB(),
+    upsertWatchHistory: (item) => putWatchHistoryInDB(item)
+  };
+
+  function createAuthClient(serverUrl: string): AuthClient {
+    return new AuthClient({
+      serverUrl,
+      getSession: async () => {
+        const settings = await getSettings();
+        return settings.authSession;
+      },
+      setSession: async (session) => {
+        await saveSettings({ authSession: session });
+      }
+    });
+  }
+
+  function enqueueCardSyncIfAuthenticated(
+    action: { type: 'upsert'; card: VocabularyCard } | { type: 'delete'; cardId: string }
+  ): void {
+    void (async () => {
+      try {
+        const settings = await getSettings();
+        if (!settings.authSession) return;
+        const authClient = createAuthClient(settings.serverUrl);
+        const syncEngine = new SyncEngine({
+          serverUrl: settings.serverUrl,
+          authClient,
+          storage: syncStorageAdapter
+        });
+        if (action.type === 'upsert') {
+          await syncEngine.queueCardUpsert(action.card);
+        } else {
+          await syncEngine.queueCardDelete(action.cardId);
+        }
+      } catch {
+        // Fire-and-forget: never block or fail local vocabulary operations
+      }
+    })();
+  }
+
+  let watchTrackerPromise: Promise<WatchSessionTracker> | null = null;
+
+  function getWatchSessionTracker(): Promise<WatchSessionTracker> {
+    if (!watchTrackerPromise) {
+      watchTrackerPromise = (async () => {
+        const initialHistory = await getAllWatchHistoryFromDB().catch(() => []);
+        return new WatchSessionTracker({
+          initialHistory,
+          onPersist: async (item) => {
+            await putWatchHistoryInDB(item);
+            try {
+              const settings = await getSettings();
+              if (settings.authSession) {
+                const authClient = createAuthClient(settings.serverUrl);
+                const syncEngine = new SyncEngine({
+                  serverUrl: settings.serverUrl,
+                  authClient,
+                  storage: syncStorageAdapter
+                });
+                void syncEngine.queueWatchHistoryUpsert(item).catch(() => undefined);
+              }
+            } catch {
+              // Ignore sync outbox enqueue errors
+            }
+          }
+        });
+      })();
+    }
+    return watchTrackerPromise;
+  }
+
+  function isValidHttpUrl(rawUrl: string | undefined): rawUrl is string {
+    if (!rawUrl) return false;
+    try {
+      const parsed = new URL(rawUrl);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  function isTechnicalTitle(title: string | undefined): boolean {
+    if (!title) return true;
+    const clean = title.trim().toLowerCase();
+    if (!clean) return true;
+    if (clean === 'video' || clean === 'player' || clean === 'iframe' || clean === 'embed') {
+      return true;
+    }
+    if (/^https?:\/\//.test(clean) || /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(clean)) {
+      return true;
+    }
+    return false;
+  }
+
+  function enrichSubframeCard(
+    card: VocabularyCard,
+    sender: chrome.runtime.MessageSender
+  ): VocabularyCard {
+    const isSubframe = typeof sender.frameId === 'number' && sender.frameId !== 0;
+    if (!isSubframe) {
+      return card;
+    }
+    const next: VocabularyCard = { ...card };
+    const tabUrl = sender.tab?.url;
+    if (isValidHttpUrl(tabUrl)) {
+      next.sourceUrl = appendDeepLinkTimestamp(tabUrl, card.timestampSec);
+    }
+    const tabTitle = sender.tab?.title?.trim();
+    if (tabTitle && isTechnicalTitle(card.videoTitle)) {
+      next.videoTitle = tabTitle;
+      next.sourceTitle = tabTitle;
+    }
+    return next;
+  }
+
+  async function consumeDeepLinkForSender(
+    sender: chrome.runtime.MessageSender
+  ): Promise<{ timestampSec: number | null }> {
+    const tabUrl = sender.tab?.url;
+    if (!isValidHttpUrl(tabUrl)) {
+      return { timestampSec: null };
+    }
+    const timestampSec = extractDeepLinkTimestamp(tabUrl);
+    if (timestampSec === null) {
+      return { timestampSec: null };
+    }
+    const tabId = sender.tab?.id ?? 0;
+    const sessionKey = `langai_dl_${tabId}_${stripUrlHash(tabUrl)}_${timestampSec}`;
+
+    if (consumedDeepLinksMemory.has(sessionKey)) {
+      return { timestampSec: null };
+    }
+
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.session) {
+        const stored = await chrome.storage.session.get(sessionKey);
+        if (stored?.[sessionKey] === true) {
+          consumedDeepLinksMemory.add(sessionKey);
+          return { timestampSec: null };
+        }
+        await chrome.storage.session.set({ [sessionKey]: true });
+      }
+    } catch {
+      // Fallback to in-memory set when chrome.storage.session is unavailable
+    }
+
+    consumedDeepLinksMemory.add(sessionKey);
+    return { timestampSec };
+  }
 
   async function handleQuickTranslate(
     text: string,
@@ -505,6 +695,143 @@ export function initServiceWorker(
         case 'SYNC_SERVICE_MODULES': {
           const statuses = await moduleManager.syncAllServices();
           return { ok: true, data: statuses };
+        }
+        case 'VOCAB_SAVE_CARD': {
+          const enriched = enrichSubframeCard(message.payload.card, sender);
+          const { card: savedCard } = await saveVocabularyCardAndGetCard(enriched);
+          enqueueCardSyncIfAuthenticated({ type: 'upsert', card: savedCard });
+          return { ok: true, data: savedCard };
+        }
+        case 'VOCAB_GET_ALL': {
+          const cards = await getVocabulary();
+          return { ok: true, data: cards };
+        }
+        case 'VOCAB_GET_SUBTITLE_INDEX': {
+          const entries = await getSubtitleVocabIndex(message.payload.lang);
+          return { ok: true, data: entries };
+        }
+        case 'VOCAB_UPDATE_CARD': {
+          await updateVocabularyCard(message.payload.card);
+          enqueueCardSyncIfAuthenticated({ type: 'upsert', card: message.payload.card });
+          return { ok: true, data: message.payload.card };
+        }
+        case 'VOCAB_DELETE_CARD': {
+          await deleteVocabularyCard(message.payload.cardId);
+          enqueueCardSyncIfAuthenticated({ type: 'delete', cardId: message.payload.cardId });
+          return { ok: true, data: true };
+        }
+        case 'CONSUME_DEEP_LINK_TIMESTAMP': {
+          const result = await consumeDeepLinkForSender(sender);
+          return { ok: true, data: result };
+        }
+        case 'AUTH_LOGIN': {
+          const settings = await getSettings();
+          const authClient = createAuthClient(settings.serverUrl);
+          const session = await authClient.login(message.payload.email, message.payload.password);
+          return { ok: true, data: session };
+        }
+        case 'AUTH_REGISTER': {
+          const settings = await getSettings();
+          const authClient = createAuthClient(settings.serverUrl);
+          const session = await authClient.register(
+            message.payload.email,
+            message.payload.password,
+            message.payload.displayName
+          );
+          return { ok: true, data: session };
+        }
+        case 'AUTH_GOOGLE': {
+          const settings = await getSettings();
+          const authClient = createAuthClient(settings.serverUrl);
+          const session = await authClient.loginWithGoogle(message.payload.idToken);
+          return { ok: true, data: session };
+        }
+        case 'AUTH_LOGOUT': {
+          const settings = await getSettings();
+          const authClient = createAuthClient(settings.serverUrl);
+          await authClient.logout();
+          return { ok: true, data: true };
+        }
+        case 'AUTH_REFRESH': {
+          const settings = await getSettings();
+          const authClient = createAuthClient(settings.serverUrl);
+          const session = await authClient.refresh();
+          if (!session) {
+            return { ok: false, error: 'Session refresh failed' };
+          }
+          return { ok: true, data: session };
+        }
+        case 'AUTH_ME': {
+          const settings = await getSettings();
+          const authClient = createAuthClient(settings.serverUrl);
+          const user = await authClient.getMe();
+          return { ok: true, data: user };
+        }
+        case 'SYNC_NOW': {
+          const settings = await getSettings();
+          const authClient = createAuthClient(settings.serverUrl);
+          const syncEngine = new SyncEngine({
+            serverUrl: settings.serverUrl,
+            authClient,
+            storage: syncStorageAdapter
+          });
+          const result = await syncEngine.syncNow(Boolean(message.payload?.forceFull));
+          return { ok: true, data: result };
+        }
+        case 'FETCH_LEXICON_ENTRY': {
+          const settings = await getSettings();
+          const authClient = createAuthClient(settings.serverUrl);
+          const lexiconClient = new LexiconApiClient({
+            serverUrl: settings.serverUrl,
+            authClient
+          });
+          const entry = await lexiconClient.fetchLexiconEntry(
+            message.payload.lang,
+            message.payload.lemma
+          );
+          return { ok: true, data: entry };
+        }
+        case 'REQUEST_PRO_AI_EXAMPLES': {
+          const settings = await getSettings();
+          const authClient = createAuthClient(settings.serverUrl);
+          const lexiconClient = new LexiconApiClient({
+            serverUrl: settings.serverUrl,
+            authClient
+          });
+          const res = await lexiconClient.requestProAiExamples({
+            word: message.payload.lemma,
+            lemma: message.payload.lemma,
+            sourceLang: message.payload.lang,
+            nativeLang: message.payload.nativeLang,
+            ...(message.payload.partOfSpeech
+              ? { partOfSpeech: message.payload.partOfSpeech }
+              : {})
+          });
+          return {
+            ok: true,
+            data: {
+              examples: res.examples,
+              quotaRemaining: res.aiQuotaRemaining ?? 0
+            }
+          };
+        }
+        case 'RECORD_WATCH_ACTIVITY': {
+          const tracker = await getWatchSessionTracker();
+          const input = {
+            videoId: message.payload.videoId,
+            videoTitle: message.payload.videoTitle,
+            source: message.payload.source,
+            sourceLabel: message.payload.sourceLabel,
+            sourceUrl: message.payload.sourceUrl,
+            sourceLang: message.payload.sourceLang,
+            nativeLang: message.payload.nativeLang
+          };
+          if (message.payload.activity === 'save') {
+            await tracker.recordCardSaved(input);
+          } else {
+            await tracker.recordWordTranslated(input);
+          }
+          return { ok: true, data: true };
         }
         default:
           return { ok: false, error: 'Unsupported message type' };

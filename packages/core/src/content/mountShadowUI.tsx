@@ -2,17 +2,24 @@ import { StrictMode, type CSSProperties, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
   SHADOW_HOST_ID,
+  type ActiveChromeMode,
   type AvailableTrackOption,
+  type PlayerPlaybackSnapshot,
   type SubtitleCue,
   type SubtitlePosition,
+  type SubtitleVocabIndexEntry,
   type SystemLogEntry,
   type TrackMetadata,
   type TranslationRuntimeStatus,
   type UserSettings
 } from '@langai/contracts';
 import {
+  PassthroughReturnPill,
   PlayerControls,
+  PlayerErrorBoundary,
   SubtitleOverlay,
+  UnifiedPlayerChrome,
+  type PlayerOsdEvent,
   type WordSelectionPayload
 } from '@langai/ui';
 import hudCss from '@langai/ui/styles/hud.css?inline';
@@ -21,6 +28,9 @@ import themesCss from '@langai/ui/styles/themes.css?inline';
 export interface ShadowUIState {
   settings: UserSettings;
   playerContainer: HTMLElement | null;
+  chromeMode?: ActiveChromeMode;
+  playbackSnapshot?: PlayerPlaybackSnapshot;
+  osdEvent?: PlayerOsdEvent | null;
   isAdShowing: boolean;
   controlsHidden: boolean;
   subtitleBottomOffset: number;
@@ -29,24 +39,45 @@ export interface ShadowUIState {
   availableTracks?: AvailableTrackOption[];
   systemLogs?: SystemLogEntry[];
   cueCount: number;
+  cueStartTimes?: readonly number[];
   captionRateLimitedUntil?: number;
   translationStatus?: TranslationRuntimeStatus;
   supportsCueSeeking?: boolean;
+  effectivePlaybackRate?: number;
+  playbackRateFallbackActive?: boolean;
   primaryCue: SubtitleCue | null;
   translatedCue: SubtitleCue | null;
+  vocabIndex?: readonly SubtitleVocabIndexEntry[];
+  primaryLang?: string;
+  translationLang?: string;
   altPressed: boolean;
   selectedTarget: string | null;
   popupElement?: ReactNode;
   autoPauseCountdown?: number | null;
   onResumeAutoPause?: () => void;
   onUpdateSettings: (partial: Partial<UserSettings>) => void;
+  onPreviousCue?: () => void;
   onRepeatCue: () => void;
+  onNextCue?: () => void;
   onResetPosition: () => void;
   onRetryTranslation?: () => void;
   onOpenSettings?: () => void;
   onSelectAvailableTrack?: (trackUrl: string) => void;
   onClearSystemLogs?: () => void;
   onSelectTarget: (selection: WordSelectionPayload) => void;
+  onTogglePlay?: () => void;
+  onSeek?: (timeSec: number) => void;
+  onVolumeChange?: (volume0to1: number) => void;
+  onToggleMute?: () => void;
+  onSelectQuality?: (qualityId: string) => void;
+  onToggleTheater?: () => void;
+  onTogglePiP?: () => void;
+  onToggleFullscreen?: () => void;
+  onToggleNativePassthrough?: () => void;
+  onChromeRenderError?: (error: Error) => void;
+  onIntegratedControlsHiddenChange?: (hidden: boolean) => void;
+  onIntegratedBarHeightChange?: (heightPx: number) => void;
+  onPlayerHoverChange?: (hovered: boolean) => void;
 }
 
 export interface MountedShadowUI {
@@ -67,6 +98,9 @@ function ShadowHUD({ state }: { state: ShadowUIState }): ReactNode {
   const {
     settings,
     playerContainer,
+    chromeMode = 'fallback_overlay',
+    playbackSnapshot,
+    osdEvent = null,
     isAdShowing,
     controlsHidden,
     subtitleBottomOffset,
@@ -75,24 +109,45 @@ function ShadowHUD({ state }: { state: ShadowUIState }): ReactNode {
     availableTracks,
     systemLogs,
     cueCount,
+    cueStartTimes,
     captionRateLimitedUntil,
     translationStatus,
     supportsCueSeeking,
+    effectivePlaybackRate,
+    playbackRateFallbackActive,
     primaryCue,
     translatedCue,
+    vocabIndex,
+    primaryLang,
+    translationLang,
     altPressed,
     selectedTarget,
     popupElement,
     autoPauseCountdown,
     onResumeAutoPause,
     onUpdateSettings,
+    onPreviousCue,
     onRepeatCue,
+    onNextCue,
     onResetPosition,
     onRetryTranslation,
     onOpenSettings,
     onSelectAvailableTrack,
     onClearSystemLogs,
-    onSelectTarget
+    onSelectTarget,
+    onTogglePlay,
+    onSeek,
+    onVolumeChange,
+    onToggleMute,
+    onSelectQuality,
+    onToggleTheater,
+    onTogglePiP,
+    onToggleFullscreen,
+    onToggleNativePassthrough,
+    onChromeRenderError,
+    onIntegratedControlsHiddenChange,
+    onIntegratedBarHeightChange,
+    onPlayerHoverChange
   } = state;
 
   const rootStyle: CSSProperties & Record<string, string> = {
@@ -100,41 +155,111 @@ function ShadowHUD({ state }: { state: ShadowUIState }): ReactNode {
     '--langai-subtitle-bottom-offset': `${subtitleBottomOffset}px`
   };
 
+  const classicControls = (
+    <PlayerControls
+      settings={settings}
+      playerContainer={playerContainer}
+      isControlsHidden={controlsHidden}
+      adapterName={serviceName}
+      trackMeta={trackMeta}
+      availableTracks={availableTracks}
+      systemLogs={systemLogs}
+      cueCount={cueCount}
+      captionRateLimitedUntil={captionRateLimitedUntil}
+      translationStatus={translationStatus}
+      supportsCueSeeking={supportsCueSeeking}
+      effectivePlaybackRate={effectivePlaybackRate}
+      playbackRateFallbackActive={playbackRateFallbackActive}
+      altPressed={altPressed}
+      hasActivePopup={Boolean(selectedTarget || popupElement)}
+      onUpdateSettings={onUpdateSettings}
+      onRepeatCue={onRepeatCue}
+      onResetPosition={onResetPosition}
+      onRetryTranslation={onRetryTranslation}
+      onOpenSettings={onOpenSettings}
+      onSelectAvailableTrack={onSelectAvailableTrack}
+      onClearSystemLogs={onClearSystemLogs}
+    />
+  );
+
+  const renderIntegratedChrome =
+    chromeMode === 'integrated' && Boolean(playbackSnapshot) && settings.enabled && !isAdShowing;
+
   return (
     <div
       data-theme={settings.theme || 'midnight-glass'}
       data-controls-hidden={controlsHidden ? 'true' : 'false'}
+      data-chrome-mode={chromeMode}
       style={rootStyle}
       className="pointer-events-none relative h-full w-full font-sans"
     >
-      <PlayerControls
-        settings={settings}
-        playerContainer={playerContainer}
-        isControlsHidden={controlsHidden}
-        adapterName={serviceName}
-        trackMeta={trackMeta}
-        availableTracks={availableTracks}
-        systemLogs={systemLogs}
-        cueCount={cueCount}
-        captionRateLimitedUntil={captionRateLimitedUntil}
-        translationStatus={translationStatus}
-        supportsCueSeeking={supportsCueSeeking}
-        altPressed={altPressed}
-        hasActivePopup={Boolean(selectedTarget || popupElement)}
-        onUpdateSettings={onUpdateSettings}
-        onRepeatCue={onRepeatCue}
-        onResetPosition={onResetPosition}
-        onRetryTranslation={onRetryTranslation}
-        onOpenSettings={onOpenSettings}
-        onSelectAvailableTrack={onSelectAvailableTrack}
-        onClearSystemLogs={onClearSystemLogs}
-      />
+      {renderIntegratedChrome && playbackSnapshot ? (
+        <PlayerErrorBoundary
+          onError={(err) => onChromeRenderError?.(err)}
+          fallback={classicControls}
+        >
+          <UnifiedPlayerChrome
+            settings={settings}
+            playerContainer={playerContainer}
+            playback={playbackSnapshot}
+            osdEvent={osdEvent}
+            adapterName={serviceName}
+            trackMeta={trackMeta}
+            availableTracks={availableTracks}
+            systemLogs={systemLogs}
+            cueCount={cueCount}
+            cueStartTimes={cueStartTimes}
+            captionRateLimitedUntil={captionRateLimitedUntil}
+            translationStatus={translationStatus}
+            supportsCueSeeking={supportsCueSeeking}
+            effectivePlaybackRate={effectivePlaybackRate}
+            playbackRateFallbackActive={playbackRateFallbackActive}
+            altPressed={altPressed}
+            hasActivePopup={Boolean(selectedTarget || popupElement)}
+            onControlsHiddenChange={onIntegratedControlsHiddenChange}
+            onBarHeightChange={onIntegratedBarHeightChange}
+            onPlayerHoverChange={onPlayerHoverChange}
+            onTogglePlay={() => onTogglePlay?.()}
+            onSeek={(sec) => onSeek?.(sec)}
+            onVolumeChange={(vol) => onVolumeChange?.(vol)}
+            onToggleMute={() => onToggleMute?.()}
+            onSelectQuality={(q) => onSelectQuality?.(q)}
+            onToggleTheater={() => onToggleTheater?.()}
+            onTogglePiP={() => onTogglePiP?.()}
+            onToggleFullscreen={() => onToggleFullscreen?.()}
+            onToggleNativePassthrough={() => onToggleNativePassthrough?.()}
+            onPreviousCue={() => onPreviousCue?.()}
+            onRepeatCue={onRepeatCue}
+            onNextCue={() => onNextCue?.()}
+            onUpdateSettings={onUpdateSettings}
+            onResetPosition={onResetPosition}
+            onRetryTranslation={onRetryTranslation}
+            onOpenSettings={onOpenSettings}
+            onSelectAvailableTrack={onSelectAvailableTrack}
+            onClearSystemLogs={onClearSystemLogs}
+          />
+        </PlayerErrorBoundary>
+      ) : (
+        <>
+          {classicControls}
+          {chromeMode === 'yielded_passthrough' && onToggleNativePassthrough && (
+            <PassthroughReturnPill
+              uiLanguage={settings.uiLanguage}
+              onReturn={onToggleNativePassthrough}
+            />
+          )}
+        </>
+      )}
 
       {settings.enabled && !isAdShowing && (
         <>
           <SubtitleOverlay
             primaryCue={primaryCue}
             translatedCue={translatedCue}
+            vocabIndex={vocabIndex}
+            primaryLang={primaryLang}
+            translationLang={translationLang}
+            highlightSavedWords={settings.highlightSavedWords !== false}
             translationStatus={translationStatus}
             subtitleTrackMode={settings.subtitleTrackMode}
             activeListeningMode={settings.activeListeningMode}
@@ -174,17 +299,22 @@ export function mountShadowUI(
   initialState: ShadowUIState,
   hostId: string = SHADOW_HOST_ID
 ): MountedShadowUI {
-  const existing =
-    playerContainer.querySelector(`#${hostId}`) ||
-    playerContainer.querySelector(`#${SHADOW_HOST_ID}`);
-  if (existing) {
-    existing.remove();
+  if (typeof document !== 'undefined') {
+    const staleHosts = document.querySelectorAll(`#${hostId}, #${SHADOW_HOST_ID}`);
+    staleHosts.forEach((node) => node.remove());
+  } else {
+    const existing =
+      playerContainer.querySelector(`#${hostId}`) ||
+      playerContainer.querySelector(`#${SHADOW_HOST_ID}`);
+    if (existing) {
+      existing.remove();
+    }
   }
 
   const host = document.createElement('div');
   host.id = hostId;
   host.style.cssText =
-    'position: absolute; inset: 0; pointer-events: none; z-index: 60; overflow: visible;';
+    'position: absolute; inset: 0; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2147483640; overflow: visible;';
   host.setAttribute('data-theme', initialState.settings.theme || 'midnight-glass');
   host.setAttribute('data-controls-hidden', initialState.controlsHidden ? 'true' : 'false');
   host.style.setProperty(

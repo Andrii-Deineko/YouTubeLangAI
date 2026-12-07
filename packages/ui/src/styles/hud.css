@@ -43,3 +43,34 @@
   opacity: 1 !important;
   pointer-events: auto !important;
 }
+
+/* ==========================================================================
+   Integrated Player Chrome (OSD animation & volume slider)
+   ========================================================================== */
+@keyframes ytai-osd-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
+.ytai-osd-badge {
+  animation: ytai-osd-pop 700ms ease forwards;
+}
+
+.ytai-volume-slider {
+  height: 4px;
+  border-radius: 9999px;
+}

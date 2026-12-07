@@ -136,7 +136,8 @@ describe('@langai/service-youtube', () => {
     expect(youtubeService.capabilities).toEqual({
       cueSeeking: true,
       nativeTranslatedTrack: true,
-      dynamicModule: false
+      dynamicModule: false,
+      integratedPlayerChrome: true
     });
     expect(youtubeService.needsMainWorldInterceptor).toBe(true);
     expect(youtubeService.players[0]).toBe(youtubePlayerPlugin);

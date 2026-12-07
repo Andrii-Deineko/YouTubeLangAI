@@ -1,6 +1,14 @@
 import { useEffect, useState, type ReactElement } from 'react';
-import { Eye, EyeOff, Ghost } from 'lucide-react';
-import type { UserSettings } from '@langai/contracts';
+import { Eye, EyeOff, Ghost, Minus, Plus, RotateCcw } from 'lucide-react';
+import type { PlayerUiMode, UserSettings } from '@langai/contracts';
+import {
+  MAX_PLAYBACK_RATE,
+  MIN_PLAYBACK_RATE,
+  PLAYBACK_RATE_STEP,
+  formatPlaybackRate,
+  quantizePlaybackRate,
+  stepPlaybackRate
+} from '@langai/subtitle-kit';
 import { getUiStrings } from '../../i18n/translations';
 import {
   LANGUAGE_OPTIONS,
@@ -41,6 +49,19 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
 
   const currentLangPair = resolveLanguagePair(settings);
   const dualSubtitlesEnabled = settings.subtitleTrackMode !== 'original';
+  const currentPlaybackRate = quantizePlaybackRate(settings.playbackRate ?? 1.0);
+  const currentBaseRate = quantizePlaybackRate(settings.basePlaybackRate ?? 1.0);
+  const currentCueRate = quantizePlaybackRate(settings.cuePlaybackRate ?? 0.75);
+  const currentAdaptiveMultiplier = Number.isFinite(settings.adaptivePauseMultiplier)
+    ? Math.min(2.0, Math.max(0.5, Math.round(settings.adaptivePauseMultiplier * 10) / 10))
+    : 1.0;
+  const adaptiveMinSec = Number.isFinite(settings.adaptivePauseMinSec)
+    ? settings.adaptivePauseMinSec
+    : 0.5;
+  const adaptiveMaxSec = Number.isFinite(settings.adaptivePauseMaxSec)
+    ? settings.adaptivePauseMaxSec
+    : 8.0;
+  const speedPresets = [0.6, 0.75, 0.85, 1.0, 1.25, 1.5] as const;
 
   return (
     <>
@@ -161,6 +182,49 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
           </select>
           <p className="mt-1 text-[0.625rem] leading-tight" style={mutedTextStyle}>
             {t.secondaryLangHint}
+          </p>
+        </div>
+
+        {/* Learning Languages (for bidirectional save & Trainer selector) */}
+        <div
+          className="space-y-1.5 border-t pt-2.5"
+          style={{ borderColor: 'var(--ytai-border)' }}
+        >
+          <div className="text-[0.6875rem] font-medium" style={mutedTextStyle}>
+            {t.learningLangsLabel}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const currentLearning = settings.learningLangs?.length
+                ? settings.learningLangs
+                : ['en', 'sv'];
+              const isSelected = currentLearning.includes(opt.code);
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => {
+                    const next = isSelected
+                      ? currentLearning.length > 1
+                        ? currentLearning.filter((c) => c !== opt.code)
+                        : currentLearning
+                      : [...currentLearning, opt.code];
+                    void onUpdateSettings({ learningLangs: next });
+                  }}
+                  style={isSelected ? activePillStyle : mutedTextStyle}
+                  className={`rounded-lg border px-2 py-0.5 font-mono text-[0.625rem] transition cursor-pointer ${
+                    isSelected
+                      ? 'border-transparent font-bold shadow-sm'
+                      : 'border-[var(--ytai-border)] hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
+                  }`}
+                >
+                  {formatShortLangCode(opt.code)}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[0.625rem] leading-tight" style={mutedTextStyle}>
+            {t.learningLangsHint}
           </p>
         </div>
 
@@ -330,6 +394,326 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
             })}
           </div>
         </div>
+
+        {/* Adaptive Pause Timer */}
+        <div
+          className="space-y-2 border-t pt-2.5"
+          style={{ borderColor: 'var(--ytai-border)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[0.6875rem] font-medium" style={primaryTextStyle}>
+                {t.adaptivePause}
+              </div>
+              <p className="text-[0.625rem] leading-tight" style={mutedTextStyle}>
+                {t.adaptivePauseDesc}
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={Boolean(settings.adaptivePauseEnabled)}
+              onChange={(checked) => void onUpdateSettings({ adaptivePauseEnabled: checked })}
+            />
+          </div>
+
+          {settings.adaptivePauseEnabled && (
+            <div className="space-y-1.5 rounded-xl border px-3 py-2" style={innerCardStyle}>
+              <div className="flex items-center justify-between text-[0.6875rem]">
+                <span style={mutedTextStyle}>{t.adaptivePauseMultiplier}</span>
+                <span className="font-mono font-semibold" style={{ color: 'var(--ytai-accent)' }}>
+                  {currentAdaptiveMultiplier.toFixed(1)}×
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.5}
+                max={2.0}
+                step={0.1}
+                value={currentAdaptiveMultiplier}
+                onChange={(e) =>
+                  void onUpdateSettings({
+                    adaptivePauseMultiplier:
+                      Math.round(Number.parseFloat(e.target.value) * 10) / 10
+                  })
+                }
+                className="ytai-range w-full cursor-pointer"
+              />
+              <div
+                className="flex items-center justify-between font-mono text-[0.625rem]"
+                style={mutedTextStyle}
+              >
+                <span>
+                  min {adaptiveMinSec}
+                  {t.secShort}
+                </span>
+                <span>
+                  max {adaptiveMaxSec}
+                  {t.secShort}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Playback Speed & Cue Slowdown */}
+      <section className="space-y-2.5 rounded-2xl border p-3" style={sectionCardStyle}>
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="text-[0.6875rem] font-semibold uppercase tracking-wider"
+            style={mutedTextStyle}
+          >
+            {t.playbackSpeed}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-xs font-bold" style={{ color: 'var(--ytai-accent)' }}>
+              {formatPlaybackRate(currentPlaybackRate)}
+            </span>
+            <button
+              type="button"
+              title={t.speedReset}
+              onClick={() => void onUpdateSettings({ playbackRate: 1.0 })}
+              className="ytai-ghost-btn flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[0.625rem] transition cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>{t.resetBtn}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            title={t.speedStepDown}
+            disabled={currentPlaybackRate <= MIN_PLAYBACK_RATE}
+            onClick={() =>
+              void onUpdateSettings({
+                playbackRate: stepPlaybackRate(currentPlaybackRate, -1)
+              })
+            }
+            style={{ borderColor: 'var(--ytai-border)' }}
+            className="ytai-control-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition disabled:opacity-35 cursor-pointer"
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          <input
+            type="range"
+            min={MIN_PLAYBACK_RATE}
+            max={MAX_PLAYBACK_RATE}
+            step={PLAYBACK_RATE_STEP}
+            value={currentPlaybackRate}
+            onChange={(e) =>
+              void onUpdateSettings({
+                playbackRate: quantizePlaybackRate(Number.parseFloat(e.target.value))
+              })
+            }
+            className="ytai-range min-w-0 flex-1 cursor-pointer"
+          />
+          <button
+            type="button"
+            title={t.speedStepUp}
+            disabled={currentPlaybackRate >= MAX_PLAYBACK_RATE}
+            onClick={() =>
+              void onUpdateSettings({
+                playbackRate: stepPlaybackRate(currentPlaybackRate, 1)
+              })
+            }
+            style={{ borderColor: 'var(--ytai-border)' }}
+            className="ytai-control-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition disabled:opacity-35 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div
+          className="grid grid-cols-6 gap-1 rounded-xl border p-1"
+          style={segmentedTrackStyle}
+        >
+          {speedPresets.map((preset) => {
+            const active = Math.abs(currentPlaybackRate - preset) < 0.001;
+            return (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => void onUpdateSettings({ playbackRate: preset })}
+                style={active ? activePillStyle : mutedTextStyle}
+                className={`rounded-lg py-1 font-mono text-[0.625rem] transition cursor-pointer ${
+                  active ? 'font-bold shadow-sm' : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
+                }`}
+              >
+                {preset.toFixed(2)}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Cue Slowdown */}
+        <div
+          className="space-y-2 border-t pt-2.5"
+          style={{ borderColor: 'var(--ytai-border)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[0.6875rem] font-medium" style={primaryTextStyle}>
+                {t.cueSlowdown}
+              </div>
+              <p className="text-[0.625rem] leading-tight" style={mutedTextStyle}>
+                {t.cueSlowdownDesc}
+              </p>
+            </div>
+            <ToggleSwitch
+              checked={Boolean(settings.cueSlowdownEnabled)}
+              onChange={(checked) => void onUpdateSettings({ cueSlowdownEnabled: checked })}
+            />
+          </div>
+
+          {settings.cueSlowdownEnabled && (
+            <div className="space-y-2 rounded-xl border px-3 py-2" style={innerCardStyle}>
+              {/* Base speed */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[0.6875rem]">
+                  <span style={mutedTextStyle}>{t.basePlaybackRate}</span>
+                  <span className="font-mono font-semibold" style={primaryTextStyle}>
+                    {formatPlaybackRate(currentBaseRate)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentBaseRate <= MIN_PLAYBACK_RATE}
+                    onClick={() =>
+                      void onUpdateSettings({
+                        basePlaybackRate: stepPlaybackRate(currentBaseRate, -1)
+                      })
+                    }
+                    style={{ borderColor: 'var(--ytai-border)' }}
+                    className="ytai-control-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
+                  >
+                    <Minus className="h-3 w-3" />
+                  </button>
+                  <input
+                    type="range"
+                    min={MIN_PLAYBACK_RATE}
+                    max={MAX_PLAYBACK_RATE}
+                    step={PLAYBACK_RATE_STEP}
+                    value={currentBaseRate}
+                    onChange={(e) =>
+                      void onUpdateSettings({
+                        basePlaybackRate: quantizePlaybackRate(Number.parseFloat(e.target.value))
+                      })
+                    }
+                    className="ytai-range min-w-0 flex-1 cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    disabled={currentBaseRate >= MAX_PLAYBACK_RATE}
+                    onClick={() =>
+                      void onUpdateSettings({
+                        basePlaybackRate: stepPlaybackRate(currentBaseRate, 1)
+                      })
+                    }
+                    style={{ borderColor: 'var(--ytai-border)' }}
+                    className="ytai-control-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Cue speed */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[0.6875rem]">
+                  <span style={mutedTextStyle}>{t.cuePlaybackRate}</span>
+                  <span
+                    className="font-mono font-semibold"
+                    style={{ color: 'var(--ytai-accent)' }}
+                  >
+                    {formatPlaybackRate(currentCueRate)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentCueRate <= MIN_PLAYBACK_RATE}
+                    onClick={() =>
+                      void onUpdateSettings({
+                        cuePlaybackRate: stepPlaybackRate(currentCueRate, -1)
+                      })
+                    }
+                    style={{ borderColor: 'var(--ytai-border)' }}
+                    className="ytai-control-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
+                  >
+                    <Minus className="h-3 w-3" />
+                  </button>
+                  <input
+                    type="range"
+                    min={MIN_PLAYBACK_RATE}
+                    max={MAX_PLAYBACK_RATE}
+                    step={PLAYBACK_RATE_STEP}
+                    value={currentCueRate}
+                    onChange={(e) =>
+                      void onUpdateSettings({
+                        cuePlaybackRate: quantizePlaybackRate(Number.parseFloat(e.target.value))
+                      })
+                    }
+                    className="ytai-range min-w-0 flex-1 cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    disabled={currentCueRate >= MAX_PLAYBACK_RATE}
+                    onClick={() =>
+                      void onUpdateSettings({
+                        cuePlaybackRate: stepPlaybackRate(currentCueRate, 1)
+                      })
+                    }
+                    style={{ borderColor: 'var(--ytai-border)' }}
+                    className="ytai-control-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Player Interface Mode */}
+      <section className="space-y-2 rounded-2xl border p-3" style={sectionCardStyle}>
+        <div>
+          <div className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={mutedTextStyle}>
+            {t.playerUiModeTitle}
+          </div>
+          <p className="mt-0.5 text-[0.625rem] leading-tight" style={mutedTextStyle}>
+            {t.playerUiModeDesc}
+          </p>
+        </div>
+        <div
+          className="grid grid-cols-3 gap-1 rounded-xl border p-1"
+          style={segmentedTrackStyle}
+        >
+          {(
+            [
+              { id: 'auto' as PlayerUiMode, label: t.playerUiModeAuto },
+              { id: 'integrated' as PlayerUiMode, label: t.playerUiModeIntegrated },
+              { id: 'overlay' as PlayerUiMode, label: t.playerUiModeOverlay }
+            ] as const
+          ).map((mode) => {
+            const active = (settings.playerUiMode ?? 'auto') === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => void onUpdateSettings({ playerUiMode: mode.id })}
+                style={active ? activePillStyle : mutedTextStyle}
+                className={`ytai-marquee-btn flex min-w-0 items-center justify-center rounded-lg px-1.5 py-1.5 text-[0.625rem] transition cursor-pointer ${
+                  active ? 'font-semibold shadow-sm' : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
+                }`}
+              >
+                <MarqueeText>{mode.label}</MarqueeText>
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {/* Player Behavior Switches */}
@@ -371,6 +755,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
 
         {(
           [
+            { key: 'highlightSavedWords' as const, label: t.toggleHighlightSavedWords },
             { key: 'autoHideControls' as const, label: t.toggleAutoHide },
             { key: 'pauseOnAltHold' as const, label: t.toggleAltHold },
             { key: 'autoPauseOnWordClick' as const, label: t.togglePauseOnWord }

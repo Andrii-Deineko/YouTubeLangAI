@@ -1,6 +1,26 @@
 // HUD Components & Hooks
 export { PlayerControls, type PlayerControlsProps } from './hud/PlayerControls';
 export {
+  PlayerErrorBoundary,
+  type PlayerErrorBoundaryProps
+} from './hud/player/PlayerErrorBoundary';
+export {
+  TimelineBar,
+  formatPlayerTime,
+  type TimelineBarProps
+} from './hud/player/TimelineBar';
+export {
+  PassthroughReturnPill,
+  UnifiedPlayerChrome,
+  type UnifiedPlayerChromeProps
+} from './hud/player/UnifiedPlayerChrome';
+export {
+  VideoSurface,
+  type PlayerOsdEvent,
+  type VideoSurfaceProps
+} from './hud/player/VideoSurface';
+export { VolumeControl, type VolumeControlProps } from './hud/player/VolumeControl';
+export {
   SubtitleOverlay,
   type SubtitleOverlayProps,
   type WordSelectionPayload
@@ -25,10 +45,12 @@ export { App, PopupApp, type AppTab, type PopupAppProps } from './popup/App';
 export { CardThumbnail, useCardMediaUrl, type CardThumbnailProps } from './popup/CardThumbnail';
 export { FlashcardTrainer, type FlashcardTrainerProps } from './popup/FlashcardTrainer';
 export { MarqueeText, type MarqueeTextProps } from './popup/MarqueeText';
+export { QuickWordCard, type QuickWordCardProps } from './popup/QuickWordCard';
 export { SettingsPanel, type SettingsPanelProps } from './popup/SettingsPanel';
 export { ThemeDropdown, type ThemeDropdownProps } from './popup/ThemeDropdown';
 export { ToggleSwitch, type ToggleSwitchProps } from './popup/ToggleSwitch';
 export { VocabularyList, type VocabularyListProps } from './popup/VocabularyList';
+export { CloudAccountTab, type CloudAccountTabProps } from './popup/settings/CloudAccountTab';
 export { GeneralTab, type GeneralTabProps } from './popup/settings/GeneralTab';
 export { HotkeysTab, type HotkeysTabProps } from './popup/settings/HotkeysTab';
 export { IntegrationsTab, type IntegrationsTabProps } from './popup/settings/IntegrationsTab';

@@ -93,5 +93,16 @@ export const html5PlayerPlugin: PlayerPlugin = {
     if (typeof document === 'undefined') return;
     const videos = document.querySelectorAll<HTMLVideoElement>('video');
     selectHtml5TextTrack(videos, trackIdOrUrl);
+  },
+
+  seekTo(video: HTMLVideoElement, timeSec: number): boolean {
+    if (!video || !Number.isFinite(timeSec) || timeSec < 0) return false;
+    if (video.readyState < 1) return false;
+    try {
+      video.currentTime = Math.max(0, timeSec);
+      return true;
+    } catch {
+      return false;
+    }
   }
 };

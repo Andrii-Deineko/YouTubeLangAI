@@ -15,16 +15,23 @@ import {
   type ActiveListeningMode,
   type FontFamily,
   type FontWeight,
+  type MasteryLevel,
   type SubtitleBoxSize,
   type SubtitleCue,
   type SubtitlePosition,
   type SubtitleTrackMode,
+  type SubtitleVocabIndexEntry,
   type TextOutline,
   type TranslationRuntimeStatus,
   type UiLanguage,
   type UserSettings,
   type WordToken
 } from '@langai/contracts';
+import {
+  matchSubtitleTokensWithVocab,
+  tokenizeText,
+  type MatchedVocabToken
+} from '@langai/subtitle-kit';
 import { getUiStrings } from '../i18n/translations';
 import { FONT_FAMILY_STACKS } from '../styles/themes';
 import { useDraggableSubtitleBox } from './hooks/useDraggableSubtitleBox';
@@ -58,11 +65,19 @@ export interface WordSelectionPayload {
   cue: SubtitleCue;
   anchorRect: { left: number; top: number; bottom: number; width: number };
   isPhrase: boolean;
+  trackLine?: 'primary' | 'translation';
+  wordLang?: string;
+  clickedSentence?: string;
+  counterpartSentence?: string;
 }
 
 export interface SubtitleOverlayProps {
   primaryCue: SubtitleCue | null;
   translatedCue: SubtitleCue | null;
+  vocabIndex?: readonly SubtitleVocabIndexEntry[];
+  primaryLang?: string;
+  translationLang?: string;
+  highlightSavedWords?: boolean;
   translationStatus?: TranslationRuntimeStatus;
   subtitleTrackMode?: SubtitleTrackMode;
   activeListeningMode: ActiveListeningMode;
@@ -92,13 +107,39 @@ export interface SubtitleOverlayProps {
 interface WordTokenItemProps {
   token: WordToken;
   isSelected: boolean;
+  masteryLevel?: MasteryLevel;
+  savedTooltip?: string;
   onSelect: (e: MouseEvent<HTMLSpanElement>, token: WordToken) => void;
   onEnter: (e: React.KeyboardEvent<HTMLSpanElement>, token: WordToken) => void;
+}
+
+function getMasteryTokenStyle(level?: MasteryLevel): React.CSSProperties | undefined {
+  if (level === 1) {
+    return {
+      borderBottom: '2px solid var(--ytai-vocab-lvl-1)',
+      backgroundColor: 'rgba(var(--ytai-vocab-lvl-1-rgb), 0.16)'
+    };
+  }
+  if (level === 2) {
+    return {
+      borderBottom: '2px solid var(--ytai-vocab-lvl-2)',
+      backgroundColor: 'rgba(var(--ytai-vocab-lvl-2-rgb), 0.13)'
+    };
+  }
+  if (level === 3) {
+    return {
+      borderBottom: '2px solid var(--ytai-vocab-lvl-3)',
+      backgroundColor: 'rgba(var(--ytai-vocab-lvl-3-rgb), 0.10)'
+    };
+  }
+  return undefined;
 }
 
 const WordTokenItem = memo(function WordTokenItem({
   token,
   isSelected,
+  masteryLevel,
+  savedTooltip,
   onSelect,
   onEnter
 }: WordTokenItemProps): ReactElement {
@@ -106,10 +147,14 @@ const WordTokenItem = memo(function WordTokenItem({
     return <span className="whitespace-pre-wrap">{token.text}</span>;
   }
 
+  const masteryStyle = !isSelected ? getMasteryTokenStyle(masteryLevel) : undefined;
+
   return (
     <span
       role="button"
       tabIndex={0}
+      title={savedTooltip}
+      data-vocab-level={masteryLevel && masteryLevel < 4 ? masteryLevel : undefined}
       onClick={(e) => onSelect(e, token)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -122,7 +167,7 @@ const WordTokenItem = memo(function WordTokenItem({
               backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.75)',
               color: '#ffffff'
             }
-          : undefined
+          : masteryStyle
       }
       className={`inline rounded px-0.5 transition-colors cursor-pointer ${
         isSelected ? '' : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.35)]'
@@ -136,6 +181,10 @@ const WordTokenItem = memo(function WordTokenItem({
 export function SubtitleOverlay({
   primaryCue,
   translatedCue,
+  vocabIndex,
+  primaryLang,
+  translationLang,
+  highlightSavedWords = true,
   translationStatus,
   subtitleTrackMode = 'dual',
   activeListeningMode,
@@ -251,6 +300,12 @@ export function SubtitleOverlay({
   const dynamicPadY = Math.round(Math.max(6, primaryFontSize * 0.4));
   const dynamicRadius = Math.round(Math.max(12, Math.min(26, primaryFontSize * 0.5)));
 
+  const candidateTranslation =
+    primaryCue?.translation || translatedCue?.translation || translatedCue?.text;
+  const validTranslation = isValidTranslationText(candidateTranslation)
+    ? candidateTranslation
+    : null;
+
   const handleTokenClick = useCallback(
     (e: MouseEvent<HTMLSpanElement>, token: WordToken): void => {
       e.stopPropagation();
@@ -275,10 +330,14 @@ export function SubtitleOverlay({
           bottom: rect.bottom,
           width: rect.width
         },
-        isPhrase: false
+        isPhrase: false,
+        trackLine: 'primary',
+        wordLang: primaryLang,
+        clickedSentence: primaryCue.text,
+        counterpartSentence: validTranslation ?? ''
       });
     },
-    [isDraggingRef, justFinishedDragRef, primaryCue, onSelectTarget]
+    [isDraggingRef, justFinishedDragRef, primaryCue, primaryLang, validTranslation, onSelectTarget]
   );
 
   const handleTokenEnter = useCallback(
@@ -296,10 +355,81 @@ export function SubtitleOverlay({
           bottom: rect.bottom,
           width: rect.width
         },
-        isPhrase: false
+        isPhrase: false,
+        trackLine: 'primary',
+        wordLang: primaryLang,
+        clickedSentence: primaryCue.text,
+        counterpartSentence: validTranslation ?? ''
       });
     },
-    [primaryCue, onSelectTarget]
+    [primaryCue, primaryLang, validTranslation, onSelectTarget]
+  );
+
+  const handleTranslatedTokenClick = useCallback(
+    (e: MouseEvent<HTMLSpanElement>, token: WordToken): void => {
+      e.stopPropagation();
+      if (isDraggingRef.current || justFinishedDragRef.current) {
+        return;
+      }
+      const selection = window.getSelection();
+      const selectedText = selection?.toString().trim() ?? '';
+      if (selectedText.length > 0 && selectedText.includes(' ')) {
+        return;
+      }
+      const anchorCue = primaryCue ?? translatedCue;
+      if (!anchorCue || !validTranslation) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      onSelectTarget({
+        target: token.text,
+        cue: anchorCue,
+        anchorRect: {
+          left: rect.left + rect.width / 2,
+          top: rect.top,
+          bottom: rect.bottom,
+          width: rect.width
+        },
+        isPhrase: false,
+        trackLine: 'translation',
+        wordLang: translationLang,
+        clickedSentence: validTranslation,
+        counterpartSentence: primaryCue?.text ?? ''
+      });
+    },
+    [
+      isDraggingRef,
+      justFinishedDragRef,
+      primaryCue,
+      translatedCue,
+      validTranslation,
+      translationLang,
+      onSelectTarget
+    ]
+  );
+
+  const handleTranslatedTokenEnter = useCallback(
+    (e: React.KeyboardEvent<HTMLSpanElement>, token: WordToken): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      const anchorCue = primaryCue ?? translatedCue;
+      if (!anchorCue || !validTranslation) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      onSelectTarget({
+        target: token.text,
+        cue: anchorCue,
+        anchorRect: {
+          left: rect.left + rect.width / 2,
+          top: rect.top,
+          bottom: rect.bottom,
+          width: rect.width
+        },
+        isPhrase: false,
+        trackLine: 'translation',
+        wordLang: translationLang,
+        clickedSentence: validTranslation,
+        counterpartSentence: primaryCue?.text ?? ''
+      });
+    },
+    [primaryCue, translatedCue, validTranslation, translationLang, onSelectTarget]
   );
 
   const handleMouseUp = (e: MouseEvent<HTMLDivElement>): void => {
@@ -341,24 +471,64 @@ export function SubtitleOverlay({
     });
   };
 
+  const matchedPrimaryTokens = useMemo<Map<string, MatchedVocabToken>>(() => {
+    if (!highlightSavedWords || !primaryCue || !vocabIndex || vocabIndex.length === 0) {
+      return new Map<string, MatchedVocabToken>();
+    }
+    return matchSubtitleTokensWithVocab(primaryCue.tokens, vocabIndex, primaryLang);
+  }, [highlightSavedWords, primaryCue, vocabIndex, primaryLang]);
+
   const renderedTokens = useMemo(() => {
     if (!primaryCue) return null;
     return primaryCue.tokens.map((token) => {
       const isSelected =
         Boolean(selectedTarget) &&
         selectedTarget?.toLowerCase() === token.text.toLowerCase();
+      const matched = matchedPrimaryTokens.get(token.id);
 
       return (
         <WordTokenItem
           key={token.id}
           token={token}
           isSelected={isSelected}
+          masteryLevel={matched?.entry.masteryLevel}
+          savedTooltip={matched ? `${matched.entry.word} — ${matched.entry.translation}` : undefined}
           onSelect={handleTokenClick}
           onEnter={handleTokenEnter}
         />
       );
     });
-  }, [primaryCue, selectedTarget, handleTokenClick, handleTokenEnter]);
+  }, [primaryCue, selectedTarget, matchedPrimaryTokens, handleTokenClick, handleTokenEnter]);
+
+  const translatedTokens = useMemo<WordToken[]>(() => {
+    if (!validTranslation) return [];
+    return tokenizeText(validTranslation, {
+      cueId: `${primaryCue?.id ?? translatedCue?.id ?? 'tr'}-tr`
+    });
+  }, [validTranslation, primaryCue?.id, translatedCue?.id]);
+
+  const renderedTranslatedTokens = useMemo(() => {
+    if (translatedTokens.length === 0) return null;
+    return translatedTokens.map((token) => {
+      const isSelected =
+        Boolean(selectedTarget) &&
+        selectedTarget?.toLowerCase() === token.text.toLowerCase();
+      return (
+        <WordTokenItem
+          key={token.id}
+          token={token}
+          isSelected={isSelected}
+          onSelect={handleTranslatedTokenClick}
+          onEnter={handleTranslatedTokenEnter}
+        />
+      );
+    });
+  }, [
+    translatedTokens,
+    selectedTarget,
+    handleTranslatedTokenClick,
+    handleTranslatedTokenEnter
+  ]);
 
   // Auto-scale font inside compact mode & detect overflow
   useEffect(() => {
@@ -500,11 +670,6 @@ export function SubtitleOverlay({
   const isDraggingOrResizing = isDragging || isResizing;
   const isResizeHovered = isResizing || hoveredHandle !== null;
   const showResizeFrame = isBoxHovered || isDragging || isResizeHovered;
-  const candidateTranslation =
-    primaryCue?.translation || translatedCue?.translation || translatedCue?.text;
-  const validTranslation = isValidTranslationText(candidateTranslation)
-    ? candidateTranslation
-    : null;
   const isTranslationCooldown =
     !isOriginalOnly &&
     Boolean(primaryCue) &&
@@ -753,7 +918,7 @@ export function SubtitleOverlay({
               <>
                 {validTranslation ? (
                   <div
-                    className={`ytai-blur-target select-none ${
+                    className={`ytai-blur-target select-text ${
                       isTranslationOnly ? 'font-medium' : ''
                     }`}
                     style={{
@@ -766,7 +931,7 @@ export function SubtitleOverlay({
                       ...textTypographyStyle
                     }}
                   >
-                    {validTranslation}
+                    {renderedTranslatedTokens ?? validTranslation}
                   </div>
                 ) : primaryCue && isTranslationOnly ? (
                   <div

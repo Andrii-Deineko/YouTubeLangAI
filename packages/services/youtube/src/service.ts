@@ -89,7 +89,8 @@ export const youtubeService: ServicePlugin = {
   capabilities: {
     cueSeeking: true,
     nativeTranslatedTrack: true,
-    dynamicModule: false
+    dynamicModule: false,
+    integratedPlayerChrome: true
   },
   needsMainWorldInterceptor: true,
   players: [youtubePlayerPlugin, html5PlayerPlugin],

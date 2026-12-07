@@ -1,7 +1,45 @@
+import type { AuthSession, AuthUser } from './auth';
+import type { LexiconEntry } from './lexicon';
 import type { LLMConfig } from './settings';
 import type { InterceptedSubtitlePayload, Json3Response } from './subtitles';
-import type { AIExplanation, QuickTranslationResult, VocabularyCard } from './vocabulary';
-import { POST_MESSAGE_SOURCE_ISOLATED, POST_MESSAGE_SOURCE_MAIN } from './plugins';
+import type { ProAiExampleItem, SyncPushResponse } from './sync';
+import type {
+  AIExplanation,
+  QuickTranslationResult,
+  SubtitleVocabIndexEntry,
+  VocabularyCard
+} from './vocabulary';
+import {
+  POST_MESSAGE_SOURCE_ISOLATED,
+  POST_MESSAGE_SOURCE_MAIN,
+  type PlayerChapterItem,
+  type PlayerQualityOption
+} from './plugins';
+
+export type PlayerCommandAction =
+  | 'play'
+  | 'pause'
+  | 'seek'
+  | 'setVolume'
+  | 'setMuted'
+  | 'setQuality'
+  | 'toggleTheater'
+  | 'requestMetadata';
+
+export interface PlayerCommandPayload {
+  command: PlayerCommandAction;
+  value?: number | boolean | string;
+}
+
+export interface PlayerMetadataPayload {
+  qualities?: readonly PlayerQualityOption[];
+  chapters?: readonly PlayerChapterItem[];
+  isLive?: boolean;
+  isTheaterMode?: boolean;
+  supportsTheaterMode?: boolean;
+  volume?: number;
+  muted?: boolean;
+}
 
 export interface TrackCapturedPayload {
   videoId: string;
@@ -43,6 +81,11 @@ export type MainToIsolatedMessage =
       source: typeof POST_MESSAGE_SOURCE_MAIN;
       type: 'MEDIA_INFO';
       payload: { title: string; url: string };
+    }
+  | {
+      source: typeof POST_MESSAGE_SOURCE_MAIN;
+      type: 'PLAYER_METADATA';
+      payload: PlayerMetadataPayload;
     };
 
 export type IsolatedToMainMessage =
@@ -60,6 +103,11 @@ export type IsolatedToMainMessage =
       source: typeof POST_MESSAGE_SOURCE_ISOLATED;
       type: 'LANGAI_SET_DISABLED';
       disabled: boolean;
+    }
+  | {
+      source: typeof POST_MESSAGE_SOURCE_ISOLATED;
+      type: 'PLAYER_COMMAND';
+      payload: PlayerCommandPayload;
     };
 
 export type RuntimeRequest =
@@ -148,6 +196,88 @@ export type RuntimeRequest =
     }
   | {
       type: 'SYNC_SERVICE_MODULES';
+    }
+  | {
+      type: 'VOCAB_SAVE_CARD';
+      payload: {
+        card: VocabularyCard;
+      };
+    }
+  | {
+      type: 'VOCAB_GET_ALL';
+    }
+  | {
+      type: 'VOCAB_GET_SUBTITLE_INDEX';
+      payload: {
+        lang: string;
+      };
+    }
+  | {
+      type: 'VOCAB_UPDATE_CARD';
+      payload: {
+        card: VocabularyCard;
+      };
+    }
+  | {
+      type: 'VOCAB_DELETE_CARD';
+      payload: {
+        cardId: string;
+      };
+    }
+  | {
+      type: 'CONSUME_DEEP_LINK_TIMESTAMP';
+    }
+  | {
+      type: 'AUTH_LOGIN';
+      payload: { email: string; password: string };
+    }
+  | {
+      type: 'AUTH_REGISTER';
+      payload: { email: string; password: string; displayName?: string };
+    }
+  | {
+      type: 'AUTH_GOOGLE';
+      payload: { idToken: string };
+    }
+  | {
+      type: 'AUTH_LOGOUT';
+    }
+  | {
+      type: 'AUTH_REFRESH';
+    }
+  | {
+      type: 'AUTH_ME';
+    }
+  | {
+      type: 'SYNC_NOW';
+      payload?: { forceFull?: boolean };
+    }
+  | {
+      type: 'FETCH_LEXICON_ENTRY';
+      payload: { lang: string; lemma: string; includeKorp?: boolean };
+    }
+  | {
+      type: 'REQUEST_PRO_AI_EXAMPLES';
+      payload: {
+        lang: string;
+        lemma: string;
+        nativeLang: string;
+        partOfSpeech?: string;
+        count?: number;
+      };
+    }
+  | {
+      type: 'RECORD_WATCH_ACTIVITY';
+      payload: {
+        videoId: string;
+        videoTitle: string;
+        source: string;
+        sourceLabel?: string;
+        sourceUrl?: string;
+        sourceLang?: string;
+        nativeLang?: string;
+        activity: 'translate' | 'save';
+      };
     };
 
 export interface ServiceModuleStatus {
@@ -188,3 +318,19 @@ export type FreeTranslateCuesResponse = RuntimeResponse<{
 
 export type ServiceModuleStatusResponse = RuntimeResponse<ServiceModuleStatus>;
 export type AllServiceStatusesResponse = RuntimeResponse<Record<string, ServiceModuleStatus>>;
+export type VocabSaveCardResponse = RuntimeResponse<VocabularyCard>;
+export type VocabGetAllResponse = RuntimeResponse<VocabularyCard[]>;
+export type VocabGetSubtitleIndexResponse = RuntimeResponse<SubtitleVocabIndexEntry[]>;
+export type VocabUpdateCardResponse = RuntimeResponse<VocabularyCard>;
+export type VocabDeleteCardResponse = RuntimeResponse<boolean>;
+export type ConsumeDeepLinkTimestampResponse = RuntimeResponse<{ timestampSec: number | null }>;
+export type AuthSessionResponse = RuntimeResponse<AuthSession>;
+export type AuthUserResponse = RuntimeResponse<AuthUser | null>;
+export type AuthLogoutResponse = RuntimeResponse<boolean>;
+export type SyncNowResponse = RuntimeResponse<SyncPushResponse & { pulledCards: number; pulledHistory: number }>;
+export type FetchLexiconEntryResponse = RuntimeResponse<LexiconEntry | null>;
+export type RequestProAiExamplesResponse = RuntimeResponse<{
+  examples: ProAiExampleItem[];
+  quotaRemaining: number;
+}>;
+export type RecordWatchActivityResponse = RuntimeResponse<boolean>;

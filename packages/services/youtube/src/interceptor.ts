@@ -4,7 +4,11 @@ import {
   type IsolatedToMainMessage,
   type Json3Response,
   type MainToIsolatedMessage,
+  type PlayerChapterItem,
+  type PlayerCommandPayload,
   type PlayerMainWorldContext,
+  type PlayerMetadataPayload,
+  type PlayerQualityOption,
   type TrackCapturedPayload
 } from '@langai/contracts';
 import { isJson3Response, parseTimedtextToJson3 } from '@langai/subtitle-kit';
@@ -18,6 +22,239 @@ const GLOBAL_GUARD = '__LANGAI_YT_INTERCEPTOR_INSTALLED__';
 
 interface XhrMeta {
   url: string;
+}
+
+interface YouTubeMoviePlayerElement extends HTMLElement {
+  playVideo?: () => void;
+  pauseVideo?: () => void;
+  seekTo?: (seconds: number, allowSeekAhead?: boolean) => void;
+  setVolume?: (volume0to100: number) => void;
+  getVolume?: () => number;
+  mute?: () => void;
+  unMute?: () => void;
+  isMuted?: () => boolean;
+  getAvailableQualityLevels?: () => string[];
+  getPlaybackQuality?: () => string;
+  setPlaybackQualityRange?: (min: string, max: string) => void;
+  setPlaybackQuality?: (quality: string) => void;
+  getPlayerResponse?: () => unknown;
+  getDuration?: () => number;
+}
+
+const YOUTUBE_QUALITY_LABELS: Record<string, { label: string; height?: number }> = {
+  highres: { label: '4K+', height: 4320 },
+  hd2160: { label: '2160p', height: 2160 },
+  hd1440: { label: '1440p', height: 1440 },
+  hd1080: { label: '1080p', height: 1080 },
+  hd720: { label: '720p', height: 720 },
+  large: { label: '480p', height: 480 },
+  medium: { label: '360p', height: 360 },
+  small: { label: '240p', height: 240 },
+  tiny: { label: '144p', height: 144 },
+  auto: { label: 'Auto' }
+};
+
+export function mapYouTubeQualityLevels(
+  levels: readonly string[],
+  currentQuality?: string
+): PlayerQualityOption[] {
+  const out: PlayerQualityOption[] = [];
+  const seen = new Set<string>();
+  for (const raw of levels) {
+    const id = String(raw || '').trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const spec = YOUTUBE_QUALITY_LABELS[id];
+    out.push({
+      id,
+      label: spec?.label ?? id,
+      ...(spec?.height ? { height: spec.height } : {}),
+      active: currentQuality === id
+    });
+  }
+  return out;
+}
+
+function asObj(val: unknown): Record<string, unknown> | null {
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : null;
+}
+
+function extractTextFromRuns(node: unknown): string {
+  const obj = asObj(node);
+  if (!obj) return '';
+  if (typeof obj.simpleText === 'string') return obj.simpleText.trim();
+  if (Array.isArray(obj.runs)) {
+    return obj.runs
+      .map((r) => {
+        const rec = asObj(r);
+        return typeof rec?.text === 'string' ? rec.text : '';
+      })
+      .join('')
+      .trim();
+  }
+  return '';
+}
+
+export function extractYouTubeChapters(
+  playerResponse: unknown,
+  durationSec = 0
+): PlayerChapterItem[] {
+  const root = asObj(playerResponse);
+  if (!root) return [];
+
+  const overlays = asObj(root.playerOverlays);
+  const overlayRenderer = asObj(overlays?.playerOverlayRenderer);
+  const decoratedBar = asObj(overlayRenderer?.decoratedPlayerBarRenderer);
+  const barRenderer = asObj(decoratedBar?.decoratedPlayerBarRenderer);
+  const playerBar = asObj(barRenderer?.playerBar);
+  const multiMarkers = asObj(playerBar?.multiMarkersPlayerBarRenderer);
+  const markersMap = Array.isArray(multiMarkers?.markersMap) ? multiMarkers.markersMap : [];
+
+  const rawChapters: Array<{ title: string; startTimeSec: number }> = [];
+  for (const entry of markersMap) {
+    const rec = asObj(entry);
+    const val = asObj(rec?.value);
+    const chapters = Array.isArray(val?.chapters) ? val.chapters : [];
+    for (const ch of chapters) {
+      const chRec = asObj(ch);
+      const renderer = asObj(chRec?.chapterRenderer);
+      if (!renderer) continue;
+      const startMs =
+        typeof renderer.timeRangeStartMillis === 'number'
+          ? renderer.timeRangeStartMillis
+          : Number.parseFloat(String(renderer.timeRangeStartMillis ?? ''));
+      if (!Number.isFinite(startMs) || startMs < 0) continue;
+      const title = extractTextFromRuns(renderer.title) || `Chapter ${rawChapters.length + 1}`;
+      rawChapters.push({ title, startTimeSec: startMs / 1000 });
+    }
+    if (rawChapters.length > 0) break;
+  }
+
+  if (rawChapters.length === 0) return [];
+  rawChapters.sort((a, b) => a.startTimeSec - b.startTimeSec);
+
+  const safeDuration = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 0;
+  return rawChapters.map((item, idx) => {
+    const next = rawChapters[idx + 1];
+    const endTimeSec = next
+      ? Math.max(item.startTimeSec, next.startTimeSec)
+      : Math.max(item.startTimeSec, safeDuration);
+    return {
+      title: item.title,
+      startTimeSec: item.startTimeSec,
+      endTimeSec
+    };
+  });
+}
+
+function getMoviePlayer(): YouTubeMoviePlayerElement | null {
+  if (typeof document === 'undefined') return null;
+  return document.getElementById('movie_player') as YouTubeMoviePlayerElement | null;
+}
+
+function readYouTubeMetadata(): PlayerMetadataPayload | null {
+  const player = getMoviePlayer();
+  if (!player) return null;
+
+  const winRec = window as unknown as Record<string, unknown>;
+  const playerResponse =
+    (typeof player.getPlayerResponse === 'function' ? player.getPlayerResponse() : null) ??
+    winRec.ytInitialPlayerResponse ??
+    null;
+
+  const duration =
+    typeof player.getDuration === 'function' ? player.getDuration() : 0;
+  const levels =
+    typeof player.getAvailableQualityLevels === 'function'
+      ? player.getAvailableQualityLevels()
+      : [];
+  const currentQuality =
+    typeof player.getPlaybackQuality === 'function'
+      ? player.getPlaybackQuality()
+      : undefined;
+
+  const responseObj = asObj(playerResponse);
+  const videoDetails = asObj(responseObj?.videoDetails);
+  const isLive = Boolean(videoDetails?.isLiveContent && videoDetails?.isLive);
+
+  const watchFlexy =
+    typeof document !== 'undefined' ? document.querySelector('ytd-watch-flexy') : null;
+  const sizeButton = player.querySelector<HTMLButtonElement>('.ytp-size-button');
+  const isTheaterMode = Boolean(watchFlexy?.hasAttribute('theater'));
+  const supportsTheaterMode = Boolean(sizeButton || watchFlexy);
+
+  const volume =
+    typeof player.getVolume === 'function'
+      ? Math.max(0, Math.min(1, player.getVolume() / 100))
+      : undefined;
+  const muted = typeof player.isMuted === 'function' ? Boolean(player.isMuted()) : undefined;
+
+  const chaptersFromResponse = extractYouTubeChapters(playerResponse, duration);
+  const chapters =
+    chaptersFromResponse.length > 0
+      ? chaptersFromResponse
+      : extractYouTubeChapters(winRec.ytInitialData, duration);
+
+  return {
+    qualities: mapYouTubeQualityLevels(Array.isArray(levels) ? levels : [], currentQuality),
+    chapters,
+    isLive,
+    isTheaterMode,
+    supportsTheaterMode,
+    ...(volume !== undefined ? { volume } : {}),
+    ...(muted !== undefined ? { muted } : {})
+  };
+}
+
+function executeYouTubePlayerCommand(payload: PlayerCommandPayload): boolean {
+  const player = getMoviePlayer();
+  if (!player) return false;
+
+  switch (payload.command) {
+    case 'play':
+      player.playVideo?.();
+      return true;
+    case 'pause':
+      player.pauseVideo?.();
+      return true;
+    case 'seek':
+      if (typeof payload.value === 'number' && Number.isFinite(payload.value)) {
+        player.seekTo?.(Math.max(0, payload.value), true);
+        return true;
+      }
+      return false;
+    case 'setVolume':
+      if (typeof payload.value === 'number' && Number.isFinite(payload.value)) {
+        player.setVolume?.(Math.round(Math.max(0, Math.min(1, payload.value)) * 100));
+        return true;
+      }
+      return false;
+    case 'setMuted':
+      if (payload.value === true) {
+        player.mute?.();
+      } else {
+        player.unMute?.();
+      }
+      return true;
+    case 'setQuality':
+      if (typeof payload.value === 'string' && payload.value) {
+        player.setPlaybackQualityRange?.(payload.value, payload.value);
+        player.setPlaybackQuality?.(payload.value);
+        return true;
+      }
+      return false;
+    case 'toggleTheater': {
+      const sizeBtn = player.querySelector<HTMLButtonElement>('.ytp-size-button');
+      sizeBtn?.click();
+      return Boolean(sizeBtn);
+    }
+    case 'requestMetadata':
+      return true;
+    default:
+      return false;
+  }
 }
 
 function extractVideoIdFromLocation(): string {
@@ -96,6 +333,17 @@ export function initYoutubeMainWorldInterceptor(ctx?: PlayerMainWorldContext): (
 
   const postToIsolated = (message: MainToIsolatedMessage): void => {
     window.postMessage(message, '*');
+  };
+
+  const emitPlayerMetadata = (): void => {
+    if (disposed) return;
+    const meta = readYouTubeMetadata();
+    if (!meta) return;
+    postToIsolated({
+      source: POST_MESSAGE_SOURCE_MAIN,
+      type: 'PLAYER_METADATA',
+      payload: meta
+    });
   };
 
   const isCircuitBreakerActive = (): boolean => getRateLimitBlockedUntil() > Date.now();
@@ -316,6 +564,19 @@ export function initYoutubeMainWorldInterceptor(ctx?: PlayerMainWorldContext): (
         lastCapturedVideoId = null;
       }
       scheduleFallbackActivation();
+      emitPlayerMetadata();
+      return;
+    }
+
+    if (data.type === 'PLAYER_COMMAND' && data.payload) {
+      executeYouTubePlayerCommand(data.payload);
+      if (
+        data.payload.command === 'requestMetadata' ||
+        data.payload.command === 'setQuality' ||
+        data.payload.command === 'toggleTheater'
+      ) {
+        window.setTimeout(() => emitPlayerMetadata(), 60);
+      }
       return;
     }
 
@@ -412,6 +673,7 @@ export function initYoutubeMainWorldInterceptor(ctx?: PlayerMainWorldContext): (
       lastCapturedVideoId = null;
     }
     scheduleFallbackActivation();
+    window.setTimeout(() => emitPlayerMetadata(), 150);
   };
 
   window.addEventListener('message', handleMessage);
@@ -420,6 +682,7 @@ export function initYoutubeMainWorldInterceptor(ctx?: PlayerMainWorldContext): (
 
   if (extractVideoIdFromLocation()) {
     scheduleFallbackActivation();
+    window.setTimeout(() => emitPlayerMetadata(), 150);
   }
 
   return () => {

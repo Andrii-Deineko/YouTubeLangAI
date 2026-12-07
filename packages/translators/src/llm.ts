@@ -112,6 +112,7 @@ function buildAIExplainMessages(params: AIExplainRequestParams): ChatCompletionM
     '  "literalTranslation": "literal word-for-word translation if slang/idiom/phrasal verb, otherwise null",',
     '  "grammarNote": "concise note on grammar form, tense, case, or collocation (1-2 short sentences, max 140 chars)",',
     '  "nuanceExplanation": "concise note on tone, register, or slang nuance in this line (1-2 short sentences, max 160 chars)",',
+    '  "synonyms": ["up to 4 synonyms in the SAME language as the target word and same part of speech"],',
     '  "examples": [',
     '    { "source": "Short natural conversational sentence 1 in target language", "translation": "Concise translation 1" },',
     '    { "source": "Short natural conversational sentence 2 in target language", "translation": "Concise translation 2" }',
@@ -162,6 +163,24 @@ function parseExamples(value: unknown): AIExample[] {
   return parsed.slice(0, 3);
 }
 
+function parseSynonyms(value: unknown, fallbackTarget: string): string[] {
+  if (!Array.isArray(value)) return [];
+  const lowerTarget = fallbackTarget.trim().toLowerCase();
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') continue;
+    const clean = item.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (key === lowerTarget || seen.has(key)) continue;
+    seen.add(key);
+    result.push(clean);
+    if (result.length >= 4) break;
+  }
+  return result;
+}
+
 function parseAIExplanation(rawContent: string, fallbackTarget: string): AIExplanation {
   const cleaned = stripMarkdownJsonFence(rawContent);
   const parsed: unknown = JSON.parse(cleaned);
@@ -181,6 +200,8 @@ function parseAIExplanation(rawContent: string, fallbackTarget: string): AIExpla
       ? literalRaw.trim()
       : null;
 
+  const synonyms = parseSynonyms(obj.synonyms, fallbackTarget);
+
   return {
     lemma: asString(obj.lemma, fallbackTarget),
     partOfSpeech: asString(obj.partOfSpeech, 'phrase'),
@@ -188,7 +209,8 @@ function parseAIExplanation(rawContent: string, fallbackTarget: string): AIExpla
     literalTranslation,
     grammarNote: asString(obj.grammarNote),
     nuanceExplanation: asString(obj.nuanceExplanation),
-    examples: parseExamples(obj.examples)
+    examples: parseExamples(obj.examples),
+    ...(synonyms.length > 0 ? { synonyms } : {})
   };
 }
 

@@ -1,0 +1,433 @@
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { ArrowRight, Loader2, Volume2, X } from 'lucide-react';
+import {
+  getMasteryLevel,
+  getMasteryStage,
+  type FetchLexiconEntryResponse,
+  type LexiconEntry,
+  type MasteryStage,
+  type RuntimeRequest,
+  type UiLanguage,
+  type VocabularyCard
+} from '@langai/contracts';
+import { formatShortLangCode } from '@langai/subtitle-kit';
+import { getUiStrings } from '../i18n/translations';
+import { speakText } from '../utils/tts';
+
+export interface QuickWordCardProps {
+  card: VocabularyCard;
+  uiLanguage: UiLanguage;
+  portalUrl?: string;
+  onClose: () => void;
+}
+
+function fetchLexiconEntry(lang: string, lemma: string): Promise<LexiconEntry | null> {
+  return new Promise((resolve) => {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+      resolve(null);
+      return;
+    }
+    const request: RuntimeRequest = {
+      type: 'FETCH_LEXICON_ENTRY',
+      payload: { lang, lemma }
+    };
+    chrome.runtime.sendMessage(request, (response: FetchLexiconEntryResponse | undefined) => {
+      if (chrome.runtime.lastError || !response || !response.ok) {
+        resolve(null);
+        return;
+      }
+      resolve(response.data);
+    });
+  });
+}
+
+function formatNextReview(dueIso: string, uiLanguage: UiLanguage): string {
+  const dueMs = new Date(dueIso).getTime();
+  if (!Number.isFinite(dueMs)) return '—';
+  const diffMs = dueMs - Date.now();
+  if (diffMs <= 0) {
+    return uiLanguage === 'uk' ? 'зараз' : 'now';
+  }
+  const diffHours = Math.round(diffMs / (1000 * 60 * 60));
+  if (diffHours < 24) {
+    return uiLanguage === 'uk' ? `${Math.max(1, diffHours)}год` : `${Math.max(1, diffHours)}h`;
+  }
+  const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+  return uiLanguage === 'uk' ? `${diffDays}д` : `${diffDays}d`;
+}
+
+function getLocalizedMasteryStage(stage: MasteryStage, uiLanguage: UiLanguage): string {
+  const t = getUiStrings(uiLanguage);
+  switch (stage) {
+    case 'new':
+      return t.masteryNew;
+    case 'learning':
+      return t.masteryLearning;
+    case 'familiar':
+      return t.masteryFamiliar;
+    case 'mastered':
+      return t.masteryMastered;
+  }
+}
+
+export function QuickWordCard({
+  card,
+  uiLanguage,
+  portalUrl = 'http://localhost:4173',
+  onClose
+}: QuickWordCardProps): ReactElement {
+  const t = getUiStrings(uiLanguage);
+  const [lexicon, setLexicon] = useState<LexiconEntry | null>(null);
+  const [loadingLexicon, setLoadingLexicon] = useState(true);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const displayLemma = card.lemma || card.word;
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingLexicon(true);
+    setLexicon(null);
+
+    void fetchLexiconEntry(card.sourceLang, displayLemma).then((entry) => {
+      if (!cancelled) {
+        setLexicon(entry);
+        setLoadingLexicon(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [card.sourceLang, displayLemma]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, [onClose]);
+
+  const handlePlayAudio = (): void => {
+    const audioUrl = lexicon?.audioUrl?.trim();
+    if (audioUrl) {
+      try {
+        if (audioRef.current) {
+          audioRef.current.pause();
+        }
+        const audio = new Audio(audioUrl);
+        audioRef.current = audio;
+        void audio.play().catch(() => {
+          speakText(displayLemma, card.sourceLang);
+        });
+        return;
+      } catch {
+        // Fallback to Web Speech API
+      }
+    }
+    speakText(displayLemma, card.sourceLang);
+  };
+
+  const masteryLevel = getMasteryLevel(card.fsrsState);
+  const masteryStage = getMasteryStage(card.fsrsState);
+  const masteryStageLabel = getLocalizedMasteryStage(masteryStage, uiLanguage);
+  const nextReviewLabel = formatNextReview(card.fsrsState.due, uiLanguage);
+
+  const partOfSpeech =
+    lexicon?.partOfSpeech || card.partOfSpeech || card.aiExplanation?.partOfSpeech || '';
+
+  const primaryTranslation = card.aiExplanation?.contextualTranslation || card.translation;
+
+  const extraTranslations = useMemo(() => {
+    const seen = new Set<string>([primaryTranslation.trim().toLowerCase()]);
+    const result: string[] = [];
+    for (const item of card.acceptedTranslations ?? []) {
+      const cleaned = item.trim();
+      const key = cleaned.toLowerCase();
+      if (cleaned && !seen.has(key)) {
+        seen.add(key);
+        result.push(cleaned);
+      }
+    }
+    return result;
+  }, [primaryTranslation, card.acceptedTranslations]);
+
+  const combinedSynonyms = useMemo(() => {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    const merged = [...(card.synonyms ?? []), ...(lexicon?.synonyms ?? [])];
+    for (const syn of merged) {
+      const cleaned = syn.trim();
+      const key = cleaned.toLowerCase();
+      if (cleaned && !seen.has(key)) {
+        seen.add(key);
+        result.push(cleaned);
+      }
+    }
+    return result.slice(0, 8);
+  }, [card.synonyms, lexicon?.synonyms]);
+
+  const formsLine = useMemo(() => {
+    if (!lexicon?.forms || lexicon.forms.length === 0) return '';
+    const uniqueForms: string[] = [];
+    const seen = new Set<string>();
+    for (const f of lexicon.forms) {
+      const text = f.form.trim();
+      const key = text.toLowerCase();
+      if (text && !seen.has(key)) {
+        seen.add(key);
+        uniqueForms.push(text);
+      }
+    }
+    const joined = uniqueForms.slice(0, 5).join(', ');
+    if (lexicon.gender && joined) {
+      return `${lexicon.gender} · ${joined}`;
+    }
+    return joined;
+  }, [lexicon?.forms, lexicon?.gender]);
+
+  const cleanPortalUrl = (portalUrl || 'http://localhost:4173').trim().replace(/\/+$/, '');
+  const fullLexiconHref = `${cleanPortalUrl}/words/${encodeURIComponent(card.id)}`;
+
+  const stabilityDisplay = Number.isFinite(card.fsrsState.stability)
+    ? `${card.fsrsState.stability.toFixed(1)}d`
+    : '0.0d';
+  const difficultyDisplay = Number.isFinite(card.fsrsState.difficulty)
+    ? card.fsrsState.difficulty.toFixed(1)
+    : '0.0';
+
+  return (
+    <div
+      role="dialog"
+      aria-label={t.quickCardTitle}
+      style={{
+        backgroundColor: 'var(--ytai-bg, rgb(var(--ytai-bg-rgb)))',
+        borderColor: 'var(--ytai-border)',
+        color: 'var(--ytai-text, var(--ytai-text-primary))',
+        borderRadius: '2px'
+      }}
+      className="flex flex-col border shadow-xl"
+    >
+      {/* Top Bar: LANG · POS | LVL 1..4 · STAGE · NEXT REVIEW + Close */}
+      <div
+        className="flex items-center justify-between gap-2 border-b px-3 py-1.5"
+        style={{
+          backgroundColor: 'var(--ytai-surface)',
+          borderColor: 'var(--ytai-border)'
+        }}
+      >
+        <div
+          className="flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider"
+          style={{ color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))' }}
+        >
+          <span style={{ color: 'var(--ytai-accent)' }}>
+            {formatShortLangCode(card.sourceLang)}
+          </span>
+          {partOfSpeech && (
+            <>
+              <span>·</span>
+              <span className="truncate">{partOfSpeech}</span>
+            </>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <div
+            className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wide"
+            style={{
+              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
+            }}
+          >
+            <span style={{ color: 'var(--ytai-accent)' }} className="font-bold">
+              {t.masteryLevel} {masteryLevel}
+            </span>
+            <span>·</span>
+            <span>{masteryStageLabel}</span>
+            <span>·</span>
+            <span title={t.nextReview}>{nextReviewLabel}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            title={t.closeEsc}
+            style={{
+              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))',
+              borderRadius: '2px'
+            }}
+            className="ytai-ghost-btn flex h-5 w-5 items-center justify-center transition cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="space-y-2.5 px-3 py-3">
+        {/* Lemma + Audio Button */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h3
+              className="break-words text-lg font-bold leading-tight tracking-tight"
+              style={{ color: 'var(--ytai-text, var(--ytai-text-primary))' }}
+            >
+              {displayLemma}
+            </h3>
+            {card.word && card.word.toLowerCase() !== displayLemma.toLowerCase() && (
+              <div
+                className="mt-0.5 text-[11px]"
+                style={{
+                  color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
+                }}
+              >
+                {card.word}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handlePlayAudio}
+            title={t.pronunciation}
+            style={{
+              backgroundColor: 'var(--ytai-surface)',
+              borderColor: 'var(--ytai-border)',
+              color: 'var(--ytai-accent)',
+              borderRadius: '2px'
+            }}
+            className="flex h-7 w-7 shrink-0 items-center justify-center border transition hover:opacity-85 cursor-pointer"
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {/* [IPA] + Compact Forms Line */}
+        {loadingLexicon ? (
+          <div
+            className="flex items-center gap-1.5 text-[11px]"
+            style={{
+              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
+            }}
+          >
+            <Loader2 className="h-3 w-3 animate-spin" />
+            <span>{t.loadingLexicon}</span>
+          </div>
+        ) : lexicon?.ipa || formsLine ? (
+          <div
+            className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-mono text-[11px]"
+            style={{
+              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
+            }}
+          >
+            {lexicon?.ipa && (
+              <span style={{ color: 'var(--ytai-text, var(--ytai-text-primary))' }}>
+                [{lexicon.ipa.replace(/^\[|\]$/g, '')}]
+              </span>
+            )}
+            {formsLine && (
+              <span>
+                <span className="sr-only">{t.wordForms}: </span>
+                {formsLine}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div
+            className="text-[10px]"
+            style={{
+              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
+            }}
+          >
+            {t.noAcademicEntry}
+          </div>
+        )}
+
+        {/* Primary Translation + Accepted Translations */}
+        <div
+          className="border-l-2 pl-2.5"
+          style={{ borderColor: 'var(--ytai-accent)' }}
+        >
+          <div
+            className="text-sm font-semibold leading-snug"
+            style={{ color: 'var(--ytai-accent)' }}
+          >
+            {primaryTranslation}
+          </div>
+          {extraTranslations.length > 0 && (
+            <div
+              className="mt-0.5 text-[11px] leading-snug"
+              style={{
+                color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
+              }}
+            >
+              {extraTranslations.join(' · ')}
+            </div>
+          )}
+        </div>
+
+        {/* Synonyms separated by · */}
+        {combinedSynonyms.length > 0 && (
+          <div className="text-[11px] leading-relaxed">
+            <span
+              className="mr-1.5 font-mono text-[10px] uppercase tracking-wider"
+              style={{
+                color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
+              }}
+            >
+              {t.synonymsLabel}:
+            </span>
+            <span style={{ color: 'var(--ytai-text, var(--ytai-text-primary))' }}>
+              {combinedSynonyms.join(' · ')}
+            </span>
+          </div>
+        )}
+
+        {/* Compact FSRS Metrics Line */}
+        <div
+          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t pt-2 font-mono text-[10px]"
+          style={{
+            borderColor: 'var(--ytai-border)',
+            color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
+          }}
+        >
+          <span className="font-semibold uppercase">{t.fsrsMetrics}</span>
+          <span>·</span>
+          <span>reps {card.fsrsState.reps}</span>
+          <span>·</span>
+          <span>stability {stabilityDisplay}</span>
+          <span>·</span>
+          <span>difficulty {difficultyDisplay}</span>
+        </div>
+      </div>
+
+      {/* Footer Link to Full Lexicon Entry */}
+      <div
+        className="border-t px-3 py-2"
+        style={{
+          backgroundColor: 'var(--ytai-surface)',
+          borderColor: 'var(--ytai-border)'
+        }}
+      >
+        <a
+          href={fullLexiconHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: 'var(--ytai-accent)' }}
+          className="inline-flex items-center gap-1.5 text-[11px] font-semibold transition hover:opacity-85"
+        >
+          <span>{t.openFullLexicon}</span>
+          <ArrowRight className="h-3 w-3" />
+        </a>
+      </div>
+    </div>
+  );
+}

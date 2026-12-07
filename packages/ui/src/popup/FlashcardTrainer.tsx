@@ -4,122 +4,155 @@ import {
   ExternalLink,
   Eye,
   RotateCcw,
-  Sparkles,
-  Volume2
+  Sparkles
 } from 'lucide-react';
-import type { UiLanguage, VocabularyCard } from '@langai/contracts';
+import type { UiLanguage, UserSettings, VocabularyCard } from '@langai/contracts';
 import {
   Rating,
   getCardStateLabel,
   getDueCards,
+  getMasteryLevel,
   previewCardGrades,
+  recommendTrainerGrade,
   reviewCard,
-  saveVocabularyCard,
-  type Grade,
-  type GradePreview
+  updateVocabularyCard,
+  type Grade
 } from '@langai/storage';
+import { formatShortLangCode, type McqOption } from '@langai/subtitle-kit';
 import { getUiStrings } from '../i18n/translations';
 import { resolveCardSourceUrl } from '../utils/export';
-import { speakText } from '../utils/tts';
 import { useCardMediaUrl } from './CardThumbnail';
 import { MarqueeText } from './MarqueeText';
+import {
+  AnswerRevealPanel,
+  type TrainerOutcomeBanner
+} from './trainer/AnswerRevealPanel';
+import { ClozeSentence } from './trainer/ClozeSentence';
+import { Level1McqStage } from './trainer/Level1McqStage';
+import {
+  Level2PartialStage,
+  type TypedStageCompletion
+} from './trainer/Level2PartialStage';
+import { Level3RecallStage } from './trainer/Level3RecallStage';
+import {
+  buildDynamicLanguageOptions,
+  filterCardsByLanguage
+} from './trainer/languageFilter';
+
+export type TrainerMode = 'auto' | 'level1' | 'level2' | 'level3' | 'classic';
+type ActiveStage = 1 | 2 | 3 | 'classic';
+
+interface RetryQueueItem {
+  cardId: string;
+  forcedStage: 1 | 2 | 3;
+}
 
 export interface FlashcardTrainerProps {
   cards: VocabularyCard[];
+  settings?: UserSettings;
   uiLanguage?: UiLanguage;
   onUpdateCard?: (updated: VocabularyCard) => Promise<void>;
+  onUpdateSettings?: (partial: Partial<UserSettings>) => Promise<void>;
 }
 
-function renderClozeSentence(
-  sentence: string,
-  targetWord: string,
-  revealed: boolean,
-  emptySentenceText: string
-): ReactElement {
-  if (!sentence) {
-    return (
-      <span
-        className="italic"
-        style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-      >
-        {emptySentenceText}
-      </span>
-    );
+function resolveStageForCard(card: VocabularyCard, mode: TrainerMode, forcedStage?: 1 | 2 | 3): ActiveStage {
+  if (forcedStage && mode === 'auto') {
+    return forcedStage;
   }
-
-  const cleanWord = targetWord.trim();
-  if (!cleanWord) {
-    return <span>{sentence}</span>;
+  switch (mode) {
+    case 'level1':
+      return 1;
+    case 'level2':
+      return 2;
+    case 'level3':
+      return 3;
+    case 'classic':
+      return 'classic';
+    case 'auto':
+    default: {
+      const mastery = getMasteryLevel(card.fsrsState);
+      if (mastery === 1) return 1;
+      if (mastery === 2) return 2;
+      return 3;
+    }
   }
-
-  const escaped = cleanWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`(${escaped})`, 'gi');
-  const parts = sentence.split(regex);
-
-  if (parts.length === 1) {
-    return (
-      <span>
-        {sentence}{' '}
-        <span
-          className="inline-block rounded-md px-2 py-0.5 font-semibold"
-          style={{
-            backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.2)',
-            color: 'var(--ytai-accent)'
-          }}
-        >
-          {revealed ? cleanWord : '[ ... ]'}
-        </span>
-      </span>
-    );
-  }
-
-  return (
-    <span>
-      {parts.map((part, idx) =>
-        part.toLowerCase() === cleanWord.toLowerCase() ? (
-          <span
-            key={idx}
-            className="mx-0.5 inline-block rounded-md border px-2 py-0.5 font-semibold transition"
-            style={
-              revealed
-                ? {
-                    backgroundColor: 'rgba(16, 185, 129, 0.2)',
-                    borderColor: 'rgba(16, 185, 129, 0.4)',
-                    color: '#6ee7b7'
-                  }
-                : {
-                    backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.22)',
-                    borderColor: 'rgba(var(--ytai-accent-rgb), 0.45)',
-                    color: 'var(--ytai-accent)'
-                  }
-            }
-          >
-            {revealed ? part : '[ ... ]'}
-          </span>
-        ) : (
-          <span key={idx}>{part}</span>
-        )
-      )}
-    </span>
-  );
 }
 
 export function FlashcardTrainer({
   cards,
+  settings,
   uiLanguage,
-  onUpdateCard
+  onUpdateCard,
+  onUpdateSettings
 }: FlashcardTrainerProps): ReactElement {
-  const t = getUiStrings(uiLanguage);
+  const effectiveUiLang = uiLanguage ?? settings?.uiLanguage ?? 'en';
+  const t = getUiStrings(effectiveUiLang);
+
+  const learningLangs = useMemo(
+    () => (settings?.learningLangs?.length ? settings.learningLangs : ['en', 'sv']),
+    [settings?.learningLangs]
+  );
+
+  const langOptions = useMemo(
+    () => buildDynamicLanguageOptions(cards, learningLangs, t.langFilterMix),
+    [cards, learningLangs, t.langFilterMix]
+  );
+
+  const [langFilter, setLangFilter] = useState<string>(
+    settings?.activeTrainerLang || 'mix'
+  );
   const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [trainerMode, setTrainerMode] = useState<TrainerMode>('auto');
   const [practiceAllMode, setPracticeAllMode] = useState(false);
   const [practiceQueueIds, setPracticeQueueIds] = useState<string[]>([]);
+  const [retryQueue, setRetryQueue] = useState<RetryQueueItem[]>([]);
+
   const [revealed, setRevealed] = useState(false);
+  const [recommendedGrade, setRecommendedGrade] = useState<Grade | null>(null);
+  const [outcome, setOutcome] = useState<TrainerOutcomeBanner | null>(null);
+  const [pendingExtraSynonym, setPendingExtraSynonym] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
+  const [roundNonce, setRoundNonce] = useState(0);
+
+  // Sync activeTrainerLang from settings when loaded
+  useEffect(() => {
+    if (settings?.activeTrainerLang) {
+      setLangFilter(settings.activeTrainerLang);
+    }
+  }, [settings?.activeTrainerLang]);
+
+  // If current langFilter has 0 cards but another option has cards, keep user choice;
+  // only fall back if the selected language isn't in langOptions at all.
+  const effectiveLangFilter = useMemo(() => {
+    if (langOptions.some((opt) => opt.code === langFilter)) {
+      return langFilter;
+    }
+    return 'mix';
+  }, [langOptions, langFilter]);
+
+  const handleLangChange = (nextLang: string): void => {
+    setLangFilter(nextLang);
+    setPracticeAllMode(false);
+    setPracticeQueueIds([]);
+    setRetryQueue([]);
+    setRevealed(false);
+    setRecommendedGrade(null);
+    setOutcome(null);
+    setPendingExtraSynonym(null);
+    if (onUpdateSettings) {
+      void onUpdateSettings({ activeTrainerLang: nextLang });
+    }
+  };
+
+  const langFilteredCards = useMemo(
+    () => filterCardsByLanguage(cards, effectiveLangFilter),
+    [cards, effectiveLangFilter]
+  );
 
   const sourceTabs = useMemo(() => {
     const map = new Map<string, string>();
-    for (const card of cards) {
+    for (const card of langFilteredCards) {
       const id = card.source || 'other';
       if (!map.has(id)) {
         map.set(id, card.sourceLabel || id);
@@ -129,22 +162,38 @@ export function FlashcardTrainer({
       { id: 'all', label: t.allSources },
       ...Array.from(map.entries()).map(([id, label]) => ({ id, label }))
     ];
-  }, [cards, t.allSources]);
+  }, [langFilteredCards, t.allSources]);
 
   const filteredCards = useMemo(() => {
-    if (sourceFilter === 'all') return cards;
-    return cards.filter((c) => (c.source || 'other') === sourceFilter);
-  }, [cards, sourceFilter]);
+    if (sourceFilter === 'all') return langFilteredCards;
+    return langFilteredCards.filter((c) => (c.source || 'other') === sourceFilter);
+  }, [langFilteredCards, sourceFilter]);
 
   const dueCards = useMemo(() => getDueCards(filteredCards), [filteredCards]);
 
-  const activeCard = useMemo(() => {
-    if (!practiceAllMode) {
-      return dueCards[0] ?? null;
+  const activeEntry = useMemo<{ card: VocabularyCard; forcedStage?: 1 | 2 | 3; isRetry: boolean } | null>(() => {
+    if (practiceAllMode) {
+      const nextId = practiceQueueIds[0];
+      const found = filteredCards.find((c) => c.id === nextId);
+      if (found) return { card: found, isRetry: false };
+    } else if (dueCards.length > 0) {
+      return { card: dueCards[0], isRetry: false };
     }
-    const nextId = practiceQueueIds[0];
-    return filteredCards.find((c) => c.id === nextId) ?? null;
-  }, [filteredCards, dueCards, practiceAllMode, practiceQueueIds]);
+
+    // Drain session retry queue (cards missed earlier in this session at 1 level easier)
+    for (const item of retryQueue) {
+      const found = filteredCards.find((c) => c.id === item.cardId);
+      if (found) {
+        return { card: found, forcedStage: item.forcedStage, isRetry: true };
+      }
+    }
+    return null;
+  }, [filteredCards, dueCards, practiceAllMode, practiceQueueIds, retryQueue]);
+
+  const activeCard = activeEntry?.card ?? null;
+  const activeStage: ActiveStage = activeCard
+    ? resolveStageForCard(activeCard, trainerMode, activeEntry?.forcedStage)
+    : 1;
 
   const activeCardMediaUrl = useCardMediaUrl(activeCard);
 
@@ -153,27 +202,124 @@ export function FlashcardTrainer({
     return previewCardGrades(activeCard);
   }, [activeCard]);
 
+  const roundSeed = `${activeCard?.id ?? 'none'}:${roundNonce}`;
+
+  const resetCardInteraction = useCallback(() => {
+    setRevealed(false);
+    setRecommendedGrade(null);
+    setOutcome(null);
+    setPendingExtraSynonym(null);
+    setRoundNonce((n) => n + 1);
+  }, []);
+
   const handleGrade = useCallback(
     async (grade: Grade): Promise<void> => {
       if (!activeCard || submitting) return;
       setSubmitting(true);
       try {
-        const updated = reviewCard(activeCard, grade);
+        let cardToReview = activeCard;
+        if (pendingExtraSynonym) {
+          const existingSyns = activeCard.synonyms ?? [];
+          const hasSyn = existingSyns.some(
+            (s) => s.toLowerCase() === pendingExtraSynonym.toLowerCase()
+          );
+          if (!hasSyn) {
+            cardToReview = {
+              ...activeCard,
+              synonyms: [...existingSyns, pendingExtraSynonym]
+            };
+          }
+        }
+
+        const updated = reviewCard(cardToReview, grade);
         if (onUpdateCard) {
           await onUpdateCard(updated);
         } else {
-          await saveVocabularyCard(updated);
+          await updateVocabularyCard(updated);
         }
-        setRevealed(false);
-        setReviewedCount((n) => n + 1);
-        if (practiceAllMode) {
+
+        if (activeEntry?.isRetry) {
+          setRetryQueue((prev) => prev.slice(1));
+        } else if (practiceAllMode) {
           setPracticeQueueIds((prev) => prev.slice(1));
         }
+
+        // If graded Again, re-queue at end of session 1 difficulty level easier
+        if (grade === Rating.Again) {
+          const currentNum: 1 | 2 | 3 =
+            activeStage === 'classic' ? 1 : activeStage;
+          const demotedStage: 1 | 2 | 3 =
+            currentNum === 3 ? 2 : 1;
+          setRetryQueue((prev) => [
+            ...prev.filter((item) => item.cardId !== activeCard.id),
+            { cardId: activeCard.id, forcedStage: demotedStage }
+          ]);
+        }
+
+        setReviewedCount((n) => n + 1);
+        resetCardInteraction();
       } finally {
         setSubmitting(false);
       }
     },
-    [activeCard, onUpdateCard, practiceAllMode, submitting]
+    [
+      activeCard,
+      activeEntry?.isRetry,
+      activeStage,
+      onUpdateCard,
+      pendingExtraSynonym,
+      practiceAllMode,
+      resetCardInteraction,
+      submitting
+    ]
+  );
+
+  const handleMcqSelect = useCallback((option: McqOption): void => {
+    if (option.isCorrect) {
+      setOutcome({ kind: 'exact', submittedText: option.text });
+      setRecommendedGrade(recommendTrainerGrade({ level: 1 }));
+    } else {
+      setOutcome({ kind: 'wrong', submittedText: option.text });
+      setRecommendedGrade(Rating.Again);
+    }
+    setRevealed(true);
+  }, []);
+
+  const handleTypedComplete = useCallback(
+    (level: 2 | 3, completion: TypedStageCompletion): void => {
+      if (completion.acceptedAlternative) {
+        setPendingExtraSynonym(completion.acceptedAlternative);
+      }
+      if (completion.result.verdict === 'exact') {
+        setOutcome({ kind: 'exact', submittedText: completion.submittedText });
+        setRecommendedGrade(
+          recommendTrainerGrade({
+            level,
+            usedHint: completion.usedHint,
+            responseTimeMs: completion.responseTimeMs
+          })
+        );
+      } else if (completion.result.verdict === 'typo') {
+        setOutcome({
+          kind: 'typo',
+          submittedText: completion.submittedText,
+          typoDiff: completion.result.typoDiff
+        });
+        setRecommendedGrade(
+          recommendTrainerGrade({
+            level,
+            hadTypo: true,
+            usedHint: completion.usedHint,
+            responseTimeMs: completion.responseTimeMs
+          })
+        );
+      } else {
+        setOutcome({ kind: 'wrong', submittedText: completion.submittedText });
+        setRecommendedGrade(Rating.Again);
+      }
+      setRevealed(true);
+    },
+    []
   );
 
   useEffect(() => {
@@ -184,18 +330,24 @@ export function FlashcardTrainer({
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
         return;
       }
 
-      if (e.code === 'Space' && !revealed) {
+      if (!revealed && activeStage === 'classic' && e.code === 'Space') {
         e.preventDefault();
         setRevealed(true);
         return;
       }
 
       if (revealed) {
+        if ((e.key === 'Enter' || e.code === 'Space') && recommendedGrade !== null) {
+          e.preventDefault();
+          void handleGrade(recommendedGrade);
+          return;
+        }
         if (e.key === '1') {
           e.preventDefault();
           void handleGrade(Rating.Again);
@@ -214,12 +366,13 @@ export function FlashcardTrainer({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeCard, handleGrade, revealed]);
+  }, [activeCard, activeStage, handleGrade, recommendedGrade, revealed]);
 
   const startPracticeAll = (): void => {
     setPracticeAllMode(true);
     setPracticeQueueIds(filteredCards.map((c) => c.id));
-    setRevealed(false);
+    setRetryQueue([]);
+    resetCardInteraction();
   };
 
   if (cards.length === 0) {
@@ -260,49 +413,95 @@ export function FlashcardTrainer({
     );
   }
 
-  const sourceSelector = sourceTabs.length > 2 && (
-    <div
-      className="flex items-center gap-1 overflow-x-auto rounded-xl border p-1 text-xs"
-      style={{
-        backgroundColor: 'var(--ytai-surface)',
-        borderColor: 'var(--ytai-border)'
-      }}
-    >
-      {sourceTabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          title={tab.label}
-          onClick={() => {
-            setSourceFilter(tab.id);
-            setPracticeAllMode(false);
-            setPracticeQueueIds([]);
-            setRevealed(false);
+  const topControls = (
+    <div className="space-y-2">
+      {/* Dynamic Language Dropdown + Trainer Mode Selector */}
+      <div className="flex items-center gap-2">
+        <select
+          value={effectiveLangFilter}
+          onChange={(e) => handleLangChange(e.target.value)}
+          style={{
+            backgroundColor: 'var(--ytai-surface)',
+            borderColor: 'var(--ytai-border)',
+            color: 'var(--ytai-text-primary)'
           }}
-          style={
-            sourceFilter === tab.id
-              ? {
-                  backgroundColor: 'var(--ytai-accent)',
-                  color: 'var(--ytai-accent-fg, #ffffff)'
-                }
-              : { color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }
-          }
-          className={`ytai-marquee-btn flex min-w-0 flex-1 items-center justify-center rounded-lg px-2 py-1 text-center font-medium transition ${
-            sourceFilter === tab.id
-              ? 'shadow'
-              : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
-          }`}
+          className="min-w-0 flex-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium focus:outline-none cursor-pointer"
         >
-          <MarqueeText>{tab.label}</MarqueeText>
-        </button>
-      ))}
+          {langOptions.map((opt) => (
+            <option key={opt.code} value={opt.code}>
+              {opt.label} ({opt.totalCount} · {opt.dueCount} {t.filterDue.toLowerCase()})
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={trainerMode}
+          onChange={(e) => {
+            setTrainerMode(e.target.value as TrainerMode);
+            resetCardInteraction();
+          }}
+          style={{
+            backgroundColor: 'var(--ytai-surface)',
+            borderColor: 'var(--ytai-border)',
+            color: 'var(--ytai-text-primary)'
+          }}
+          className="shrink-0 rounded-xl border px-2 py-1.5 text-xs font-medium focus:outline-none cursor-pointer"
+        >
+          <option value="auto">{t.trainerModeAuto}</option>
+          <option value="level1">{t.trainerModeLevel1}</option>
+          <option value="level2">{t.trainerModeLevel2}</option>
+          <option value="level3">{t.trainerModeLevel3}</option>
+          <option value="classic">{t.trainerModeClassic}</option>
+        </select>
+      </div>
+
+      {/* Platform Source Tabs */}
+      {sourceTabs.length > 2 && (
+        <div
+          className="flex items-center gap-1 overflow-x-auto rounded-xl border p-1 text-xs"
+          style={{
+            backgroundColor: 'var(--ytai-surface)',
+            borderColor: 'var(--ytai-border)'
+          }}
+        >
+          {sourceTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              title={tab.label}
+              onClick={() => {
+                setSourceFilter(tab.id);
+                setPracticeAllMode(false);
+                setPracticeQueueIds([]);
+                setRetryQueue([]);
+                resetCardInteraction();
+              }}
+              style={
+                sourceFilter === tab.id
+                  ? {
+                      backgroundColor: 'var(--ytai-accent)',
+                      color: 'var(--ytai-accent-fg, #ffffff)'
+                    }
+                  : { color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }
+              }
+              className={`ytai-marquee-btn flex min-w-0 flex-1 items-center justify-center rounded-lg px-2 py-1 text-center font-medium transition cursor-pointer ${
+                sourceFilter === tab.id
+                  ? 'shadow'
+                  : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
+              }`}
+            >
+              <MarqueeText>{tab.label}</MarqueeText>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 
   if (!activeCard) {
     return (
       <div className="space-y-3">
-        {sourceSelector}
+        {topControls}
         <div
           className="flex flex-col items-center justify-center rounded-2xl border p-8 text-center"
           style={{
@@ -329,7 +528,7 @@ export function FlashcardTrainer({
                 backgroundColor: 'var(--ytai-accent)',
                 color: 'var(--ytai-accent-fg, #ffffff)'
               }}
-              className="mt-4 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold shadow transition hover:opacity-90"
+              className="mt-4 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold shadow transition hover:opacity-90 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{t.practiceAllAnyway}</span>
@@ -340,34 +539,33 @@ export function FlashcardTrainer({
     );
   }
 
-  const remainingCount = practiceAllMode ? practiceQueueIds.length : dueCards.length;
+  const remainingCount =
+    (practiceAllMode ? practiceQueueIds.length : dueCards.length) + retryQueue.length;
   const sourceBadgeLabel = activeCard.sourceLabel || activeCard.source;
   const externalUrl = resolveCardSourceUrl(activeCard);
-
-  const ratingLabelMap: Record<'Again' | 'Hard' | 'Good' | 'Easy', string> = {
-    Again: t.ratingAgain,
-    Hard: t.ratingHard,
-    Good: t.ratingGood,
-    Easy: t.ratingEasy
-  };
-
-  const buttonStyleByLabel: Record<'Again' | 'Hard' | 'Good' | 'Easy', string> = {
-    Again: 'border-rose-500/30 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25',
-    Hard: 'border-amber-500/30 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25',
-    Good: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25',
-    Easy: 'border-sky-500/30 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
-  };
+  const stageBadgeLabel =
+    activeStage === 1
+      ? t.trainerLevel1Badge
+      : activeStage === 2
+        ? t.trainerLevel2Badge
+        : activeStage === 3
+          ? t.trainerLevel3Badge
+          : t.trainerClassicBadge;
+  const isMixMode = effectiveLangFilter === 'mix';
+  const cardLangBadge = formatShortLangCode(activeCard.sourceLang);
+  const promptTranslation =
+    activeCard.aiExplanation?.contextualTranslation || activeCard.translation;
 
   return (
     <div className="space-y-3">
-      {sourceSelector}
+      {topControls}
 
       {/* Progress Bar */}
       <div
         className="flex items-center justify-between text-xs"
         style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span
             className="rounded-full px-2 py-0.5 font-medium"
             style={{
@@ -378,11 +576,21 @@ export function FlashcardTrainer({
             {practiceAllMode ? t.freePractice : t.dueQueue}: {remainingCount}
           </span>
           <span
-            className="rounded-full border px-2 py-0.5"
+            className="rounded-full border px-2 py-0.5 text-[11px] font-semibold"
             style={{
               backgroundColor: 'var(--ytai-control-bg)',
               borderColor: 'var(--ytai-border)',
               color: 'var(--ytai-text-primary)'
+            }}
+          >
+            {stageBadgeLabel}
+          </span>
+          <span
+            className="rounded-full border px-2 py-0.5 text-[11px]"
+            style={{
+              backgroundColor: 'var(--ytai-control-bg)',
+              borderColor: 'var(--ytai-border)',
+              color: 'var(--ytai-text-secondary)'
             }}
           >
             {getCardStateLabel(activeCard.fsrsState.state)}
@@ -393,9 +601,10 @@ export function FlashcardTrainer({
             type="button"
             onClick={() => {
               setPracticeAllMode(false);
-              setRevealed(false);
+              setRetryQueue([]);
+              resetCardInteraction();
             }}
-            className="transition hover:opacity-80"
+            className="transition hover:opacity-80 cursor-pointer"
             style={{ color: 'var(--ytai-accent)' }}
           >
             {t.exitFreePractice}
@@ -412,12 +621,24 @@ export function FlashcardTrainer({
         }}
       >
         {activeCardMediaUrl && (
-          <div className="relative h-36 w-full overflow-hidden bg-black">
+          <div className="relative h-32 w-full overflow-hidden bg-black">
             <img
               src={activeCardMediaUrl}
               alt={activeCard.videoTitle}
               className="h-full w-full object-cover opacity-90"
             />
+            {isMixMode && (
+              <span
+                className="absolute left-2.5 top-2.5 rounded-lg border px-2 py-0.5 font-mono text-xs font-extrabold tracking-wider shadow"
+                style={{
+                  backgroundColor: 'var(--ytai-accent)',
+                  borderColor: 'rgba(255,255,255,0.25)',
+                  color: 'var(--ytai-accent-fg, #ffffff)'
+                }}
+              >
+                {cardLangBadge}
+              </span>
+            )}
             <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/90 via-black/50 to-transparent px-3 py-2 text-[11px] text-white/90">
               <div className="flex items-center gap-1.5 truncate pr-2">
                 <span
@@ -454,6 +675,17 @@ export function FlashcardTrainer({
               style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
             >
               <div className="flex items-center gap-1.5 truncate pr-2">
+                {isMixMode && (
+                  <span
+                    className="inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] font-extrabold tracking-wider"
+                    style={{
+                      backgroundColor: 'var(--ytai-accent)',
+                      color: 'var(--ytai-accent-fg, #ffffff)'
+                    }}
+                  >
+                    {cardLangBadge}
+                  </span>
+                )}
                 <span
                   className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider"
                   style={{
@@ -481,156 +713,97 @@ export function FlashcardTrainer({
             </div>
           )}
 
+          {/* Target Translation Prompt (shown before reveal on Levels 1-3) */}
+          {!revealed && activeStage !== 'classic' && promptTranslation && (
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <div
+                className="text-base font-bold"
+                style={{ color: 'var(--ytai-accent)' }}
+              >
+                {promptTranslation}
+              </div>
+              {!isMixMode && (
+                <span
+                  className="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold"
+                  style={{
+                    backgroundColor: 'var(--ytai-control-bg)',
+                    borderColor: 'var(--ytai-border)',
+                    color: 'var(--ytai-text-secondary)'
+                  }}
+                >
+                  {cardLangBadge}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Cloze Sentence */}
           <div
-            className="rounded-xl border p-3.5 text-sm leading-relaxed"
+            className="rounded-xl border p-3 text-sm leading-relaxed"
             style={{
               backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.65)',
               borderColor: 'var(--ytai-border)',
               color: 'var(--ytai-text-primary)'
             }}
           >
-            {renderClozeSentence(
-              activeCard.contextSentence,
-              activeCard.word,
-              revealed,
-              t.noContextSentence
-            )}
+            <ClozeSentence
+              sentence={activeCard.contextSentence}
+              targetWord={activeCard.word}
+              revealed={revealed}
+              emptySentenceText={t.noContextSentence}
+            />
           </div>
 
+          {/* Active Stage Controls */}
           {!revealed ? (
-            <button
-              type="button"
-              onClick={() => setRevealed(true)}
-              style={{
-                backgroundColor: 'var(--ytai-accent)',
-                color: 'var(--ytai-accent-fg, #ffffff)'
-              }}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold shadow transition hover:opacity-90"
-            >
-              <Eye className="h-4 w-4" />
-              <span>{t.showAnswerSpace}</span>
-            </button>
-          ) : (
-            <div className="mt-4 space-y-3">
-              <div
-                className="rounded-xl border p-3"
+            activeStage === 1 ? (
+              <Level1McqStage
+                card={activeCard}
+                allCards={cards}
+                roundSeed={roundSeed}
+                disabled={submitting}
+                onSelect={handleMcqSelect}
+              />
+            ) : activeStage === 2 ? (
+              <Level2PartialStage
+                card={activeCard}
+                sameLangCards={cards}
+                roundSeed={roundSeed}
+                uiLanguage={effectiveUiLang}
+                onComplete={(c) => handleTypedComplete(2, c)}
+              />
+            ) : activeStage === 3 ? (
+              <Level3RecallStage
+                card={activeCard}
+                sameLangCards={cards}
+                roundSeed={roundSeed}
+                uiLanguage={effectiveUiLang}
+                onComplete={(c) => handleTypedComplete(3, c)}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setRevealed(true)}
                 style={{
-                  backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.6)',
-                  borderColor: 'var(--ytai-border)'
+                  backgroundColor: 'var(--ytai-accent)',
+                  color: 'var(--ytai-accent-fg, #ffffff)'
                 }}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold shadow transition hover:opacity-90 cursor-pointer"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="text-lg font-bold"
-                        style={{ color: 'var(--ytai-text-primary)' }}
-                      >
-                        {activeCard.word}
-                      </span>
-                      <button
-                        type="button"
-                        title={t.pronounce}
-                        onClick={() => speakText(activeCard.word, activeCard.sourceLang)}
-                        style={{ color: 'var(--ytai-accent)' }}
-                        className="rounded-lg p-1 transition hover:bg-[rgba(var(--ytai-accent-rgb),0.18)]"
-                      >
-                        <Volume2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                    {activeCard.lemma &&
-                      activeCard.lemma.toLowerCase() !== activeCard.word.toLowerCase() && (
-                        <div
-                          className="text-xs"
-                          style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-                        >
-                          {t.lemmaLabel}{' '}
-                          <span style={{ color: 'var(--ytai-text-primary)' }}>
-                            {activeCard.lemma}
-                          </span>
-                        </div>
-                      )}
-                  </div>
-                  {activeCard.aiExplanation?.partOfSpeech && (
-                    <span
-                      className="rounded-md border px-2 py-0.5 text-[11px]"
-                      style={{
-                        backgroundColor: 'var(--ytai-control-bg)',
-                        borderColor: 'var(--ytai-border)',
-                        color: 'var(--ytai-text-secondary)'
-                      }}
-                    >
-                      {activeCard.aiExplanation.partOfSpeech}
-                    </span>
-                  )}
-                </div>
-
-                <div
-                  className="mt-2 text-base font-semibold"
-                  style={{ color: 'var(--ytai-accent)' }}
-                >
-                  {activeCard.aiExplanation?.contextualTranslation || activeCard.translation}
-                </div>
-
-                {activeCard.contextTranslation && (
-                  <div
-                    className="mt-1 text-xs italic"
-                    style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-                  >
-                    {activeCard.contextTranslation}
-                  </div>
-                )}
-              </div>
-
-              {activeCard.aiExplanation && (
-                <div
-                  className="space-y-1.5 rounded-xl border p-3 text-xs"
-                  style={{
-                    backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.1)',
-                    borderColor: 'rgba(var(--ytai-accent-rgb), 0.25)',
-                    color: 'var(--ytai-text-primary)'
-                  }}
-                >
-                  {activeCard.aiExplanation.grammarNote && (
-                    <div>
-                      <span className="font-semibold" style={{ color: 'var(--ytai-accent)' }}>
-                        {t.grammarLabel}{' '}
-                      </span>
-                      {activeCard.aiExplanation.grammarNote}
-                    </div>
-                  )}
-                  {activeCard.aiExplanation.nuanceExplanation && (
-                    <div>
-                      <span className="font-semibold" style={{ color: 'var(--ytai-accent)' }}>
-                        {t.nuanceLabel}{' '}
-                      </span>
-                      {activeCard.aiExplanation.nuanceExplanation}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* 4 FSRS Rating Buttons */}
-              <div className="grid grid-cols-4 gap-2 pt-1">
-                {gradePreviews.map((item: GradePreview, idx: number) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => void handleGrade(item.grade)}
-                    className={`flex flex-col items-center rounded-xl border px-2 py-2 transition disabled:opacity-50 ${
-                      buttonStyleByLabel[item.label]
-                    }`}
-                  >
-                    <span className="text-xs font-semibold">{ratingLabelMap[item.label]}</span>
-                    <span className="mt-0.5 text-[11px] opacity-80">
-                      {item.interval} · [{idx + 1}]
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
+                <Eye className="h-4 w-4" />
+                <span>{t.showAnswerSpace}</span>
+              </button>
+            )
+          ) : (
+            <AnswerRevealPanel
+              card={activeCard}
+              gradePreviews={gradePreviews}
+              recommendedGrade={recommendedGrade}
+              outcome={outcome}
+              submitting={submitting}
+              uiLanguage={effectiveUiLang}
+              onGrade={(grade) => void handleGrade(grade)}
+            />
           )}
         </div>
       </div>

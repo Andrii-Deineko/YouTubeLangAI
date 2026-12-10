@@ -706,7 +706,15 @@ export function PlayerControls({
               {(layout) => (
                 <div
                   className="relative flex flex-col gap-1.5 rounded-2xl border p-2 shadow-2xl"
-                  style={popoverSurfaceStyle}
+                  style={
+                    langDropdown !== 'none' && layout.maxHeight !== null
+                      ? {
+                          ...popoverSurfaceStyle,
+                          maxHeight: `${layout.maxHeight}px`,
+                          overflowY: 'auto'
+                        }
+                      : popoverSurfaceStyle
+                  }
                 >
                   <div className="flex items-center justify-center gap-1.5">
                     {trackModes.map((mode) => {
@@ -823,7 +831,7 @@ export function PlayerControls({
                         style={{
                           maxHeight:
                             layout.maxHeight !== null
-                              ? `${Math.max(120, Math.min(220, layout.maxHeight - 120))}px`
+                              ? `${Math.max(36, Math.min(220, layout.maxHeight - 104))}px`
                               : '200px',
                           scrollbarWidth: 'thin',
                           scrollbarColor: 'var(--ytai-border) transparent'

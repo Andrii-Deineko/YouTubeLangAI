@@ -153,23 +153,37 @@ export function TimelineBar({
       setTooltipLeftPx(null);
       return;
     }
-    const trackEl = trackRef.current;
-    const tooltipEl = tooltipRef.current;
-    if (!trackEl) return;
 
-    const trackRect = trackEl.getBoundingClientRect();
-    if (trackRect.width <= 0) {
-      setTooltipLeftPx(null);
+    const updateTooltipPosition = (): void => {
+      const trackEl = trackRef.current;
+      const tooltipEl = tooltipRef.current;
+      if (!trackEl) return;
+
+      const trackRect = trackEl.getBoundingClientRect();
+      if (trackRect.width <= 0) {
+        setTooltipLeftPx(null);
+        return;
+      }
+
+      const tooltipWidth = tooltipEl ? tooltipEl.getBoundingClientRect().width : 0;
+      const edgePadding = 4;
+      const halfWidth = tooltipWidth / 2;
+      const rawLeft = hoverRatio * trackRect.width;
+      const minLeft = Math.min(trackRect.width / 2, halfWidth + edgePadding);
+      const maxLeft = Math.max(minLeft, trackRect.width - halfWidth - edgePadding);
+      setTooltipLeftPx(Math.round(Math.max(minLeft, Math.min(maxLeft, rawLeft))));
+    };
+
+    updateTooltipPosition();
+
+    if (typeof ResizeObserver === 'undefined' || !trackRef.current) {
       return;
     }
-
-    const tooltipWidth = tooltipEl ? tooltipEl.getBoundingClientRect().width : 0;
-    const edgePadding = 4;
-    const halfWidth = tooltipWidth / 2;
-    const rawLeft = hoverRatio * trackRect.width;
-    const minLeft = Math.min(trackRect.width / 2, halfWidth + edgePadding);
-    const maxLeft = Math.max(minLeft, trackRect.width - halfWidth - edgePadding);
-    setTooltipLeftPx(Math.round(Math.max(minLeft, Math.min(maxLeft, rawLeft))));
+    const ro = new ResizeObserver(updateTooltipPosition);
+    ro.observe(trackRef.current);
+    return () => {
+      ro.disconnect();
+    };
   }, [hoverRatio, hoverTime, hoveredChapter?.title, isLive]);
 
   return (
@@ -193,7 +207,7 @@ export function TimelineBar({
       {hoverTime !== null && !isLive && (
         <div
           ref={tooltipRef}
-          className="pointer-events-none absolute bottom-full mb-2 -translate-x-1/2 rounded-lg border px-2 py-1 text-center shadow-lg"
+          className="pointer-events-none absolute bottom-full mb-2 w-max -translate-x-1/2 rounded-lg border px-2 py-1 text-center shadow-lg"
           style={{
             left: tooltipLeftPx !== null ? `${tooltipLeftPx}px` : `${(hoverRatio ?? 0) * 100}%`,
             backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.94)',

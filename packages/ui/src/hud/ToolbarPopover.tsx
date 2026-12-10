@@ -110,6 +110,7 @@ export function ToolbarPopover({
     if (!isOpen) return;
     updateLayout();
     window.addEventListener('resize', updateLayout);
+    window.addEventListener('scroll', updateLayout, true);
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
@@ -132,6 +133,7 @@ export function ToolbarPopover({
 
     return () => {
       window.removeEventListener('resize', updateLayout);
+      window.removeEventListener('scroll', updateLayout, true);
       ro?.disconnect();
     };
   }, [isOpen, playerContainer, toolbarRef, updateLayout, layoutKey]);

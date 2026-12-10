@@ -366,7 +366,10 @@ describe('@langai/server', () => {
     expect(proAi2.statusCode).toBe(429);
 
     // Pro user uploads and downloads media
-    const uploadPayload = Buffer.from('webp-image-binary-data');
+    const uploadPayload = Buffer.concat([
+      Buffer.from('RIFF\x0c\x00\x00\x00WEBP', 'binary'),
+      Buffer.from('VP8 -payload', 'binary')
+    ]);
     const uploadRes = await app.inject({
       method: 'POST',
       url: '/api/v1/media/upload',
@@ -400,6 +403,30 @@ describe('@langai/server', () => {
       }
     });
     expect(invalidTypeUpload.statusCode).toBe(400);
+
+    const spoofedBytesUpload = await app.inject({
+      method: 'POST',
+      url: '/api/v1/media/upload',
+      headers: { authorization: `Bearer ${proSession.accessToken}` },
+      payload: {
+        key: 'spoofed.webp',
+        base64: Buffer.from('<script>alert(1)</script>').toString('base64'),
+        contentType: 'image/webp'
+      }
+    });
+    expect(spoofedBytesUpload.statusCode).toBe(400);
+
+    const mismatchedExtUpload = await app.inject({
+      method: 'POST',
+      url: '/api/v1/media/upload',
+      headers: { authorization: `Bearer ${proSession.accessToken}` },
+      payload: {
+        key: 'xss.html',
+        base64: uploadPayload.toString('base64'),
+        contentType: 'image/webp'
+      }
+    });
+    expect(mismatchedExtUpload.statusCode).toBe(400);
 
     // Admin updates app version meta
     const patchMetaRes = await app.inject({

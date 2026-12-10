@@ -866,12 +866,13 @@ export const playerjsPlugin: PlayerPlugin = {
     let lastCdnSubtitle = '';
     let pollIntervalId: number | null = null;
     let mutationTimerId: number | null = null;
+    let metadataTimerId: number | null = null;
     const scannedScripts = new WeakSet<HTMLScriptElement>();
     const nativeFetch = getNativeFetch();
 
     const emitPlayerJsManifest = (playerJsString: string, resetPrevious: boolean): void => {
       if (disposed) return;
-      const tracks = parsePlayerJsSubtitleString(playerJsString);
+      const tracks = parsePlayerJsSubtitleString(playerJsString, window.location?.href);
       if (tracks.length === 0) {
         if (resetPrevious) {
           ctx.emitTracks({ resetPrimaryCues: true, availableTracks: [] });
@@ -1129,7 +1130,13 @@ export const playerjsPlugin: PlayerPlugin = {
           else if (command === 'setMuted') inst.api(value ? 'mute' : 'unmute');
           else if (command === 'setQuality' && typeof value === 'string') {
             inst.api('quality', value);
-            window.setTimeout(() => emitPlayerJsMetadata(), 80);
+            if (metadataTimerId !== null) {
+              window.clearTimeout(metadataTimerId);
+            }
+            metadataTimerId = window.setTimeout(() => {
+              metadataTimerId = null;
+              emitPlayerJsMetadata();
+            }, 80);
           }
         }
         if (command === 'requestMetadata') {
@@ -1159,6 +1166,10 @@ export const playerjsPlugin: PlayerPlugin = {
       if (mutationTimerId !== null) {
         window.clearTimeout(mutationTimerId);
         mutationTimerId = null;
+      }
+      if (metadataTimerId !== null) {
+        window.clearTimeout(metadataTimerId);
+        metadataTimerId = null;
       }
     };
   }

@@ -113,6 +113,7 @@ describe('@langai/server', () => {
     const mediaStorage =
       (options.mediaStorage as InMemoryMediaStorage | undefined) ?? new InMemoryMediaStorage();
     const app = await buildServer({
+      ...options,
       config: {
         jwtSecret: 'test-jwt-secret-12345',
         latestExtensionVersion: '2.1.0',
@@ -120,8 +121,7 @@ describe('@langai/server', () => {
         ...options.config
       },
       repository,
-      mediaStorage,
-      ...options
+      mediaStorage
     });
     appsToClose.push(app);
     return { app, repository, mediaStorage };
@@ -333,7 +333,7 @@ describe('@langai/server', () => {
       headers: { authorization: `Bearer ${adminSession.accessToken}` }
     });
     expect(usersRes.statusCode).toBe(200);
-    expect(usersRes.json<AuthUser[]>().length).toBe(4);
+    expect(usersRes.json<AuthUser[]>().length).toBe(3);
 
     const promoteRes = await app.inject({
       method: 'PATCH',
@@ -386,7 +386,20 @@ describe('@langai/server', () => {
     });
     expect(downloadRes.statusCode).toBe(200);
     expect(downloadRes.headers['content-type']).toBe('image/webp');
+    expect(downloadRes.headers['x-content-type-options']).toBe('nosniff');
     expect(downloadRes.rawPayload.equals(uploadPayload)).toBe(true);
+
+    const invalidTypeUpload = await app.inject({
+      method: 'POST',
+      url: '/api/v1/media/upload',
+      headers: { authorization: `Bearer ${proSession.accessToken}` },
+      payload: {
+        key: 'xss.html',
+        base64: Buffer.from('<script>alert(1)</script>').toString('base64'),
+        contentType: 'text/html'
+      }
+    });
+    expect(invalidTypeUpload.statusCode).toBe(400);
 
     // Admin updates app version meta
     const patchMetaRes = await app.inject({
@@ -561,8 +574,16 @@ describe('@langai/server', () => {
     expect(korpFetcher).toHaveBeenCalledTimes(1);
   });
 
-  it('seeds the default test admin account (admin/admin) with admin privileges', async () => {
-    const { app } = await createTestApp();
+  it('seeds the default test admin account only when explicitly enabled outside production', async () => {
+    const { app: defaultApp } = await createTestApp();
+    const defaultLoginRes = await defaultApp.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'admin', password: 'admin' }
+    });
+    expect(defaultLoginRes.statusCode).toBe(401);
+
+    const { app } = await createTestApp({ config: { seedTestAdmin: true } });
 
     const loginRes = await app.inject({
       method: 'POST',
@@ -582,5 +603,64 @@ describe('@langai/server', () => {
     });
     expect(adminUsersRes.statusCode).toBe(200);
     expect(adminUsersRes.json<AuthUser[]>().some((u) => u.email === 'admin')).toBe(true);
+  });
+
+  it('refuses to link an unverified Google email to an existing account', async () => {
+    const { app } = await createTestApp({
+      googleTokenVerifier: async () => ({
+        sub: 'google-unverified-sub',
+        email: 'victim@example.com',
+        emailVerified: false,
+        displayName: 'Attacker'
+      })
+    });
+
+    await registerUser(app, 'victim@example.com');
+
+    const googleRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/google',
+      payload: { idToken: 'unverified-token' }
+    });
+    expect(googleRes.statusCode).toBe(403);
+  });
+
+  it('enforces production JWT_SECRET, explicit CORS_ORIGIN, and disables test admin seeding in production', async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      await expect(
+        buildServer({
+          config: { corsOrigin: 'https://app.example.com' }
+        })
+      ).rejects.toThrow(/JWT_SECRET/i);
+
+      await expect(
+        buildServer({
+          config: {
+            jwtSecret: 'strong-production-secret-value-123',
+            corsOrigin: '*'
+          }
+        })
+      ).rejects.toThrow(/CORS_ORIGIN/i);
+
+      const prodApp = await buildServer({
+        config: {
+          jwtSecret: 'strong-production-secret-value-123',
+          corsOrigin: 'https://app.example.com',
+          seedTestAdmin: true
+        }
+      });
+      appsToClose.push(prodApp);
+
+      const adminLogin = await prodApp.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        payload: { email: 'admin', password: 'admin' }
+      });
+      expect(adminLogin.statusCode).toBe(401);
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+    }
   });
 });

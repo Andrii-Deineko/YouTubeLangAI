@@ -111,7 +111,7 @@ type CacheStoreName = 'subtitles' | 'translations' | 'ai_explanations';
 
 export function getDB(): Promise<IDBPDatabase<LangAIDBSchema>> {
   if (!dbPromise) {
-    dbPromise = openDB<LangAIDBSchema>(DB_NAME, DB_VERSION, {
+    const opening = openDB<LangAIDBSchema>(DB_NAME, DB_VERSION, {
       async upgrade(db, oldVersion, _newVersion, tx) {
         if (!db.objectStoreNames.contains('vocabulary_cards')) {
           const vocabStore = db.createObjectStore('vocabulary_cards', { keyPath: 'id' });
@@ -216,8 +216,52 @@ export function getDB(): Promise<IDBPDatabase<LangAIDBSchema>> {
             outboxStore.createIndex('entityType', 'entityType');
           }
         }
+      },
+      blocking(_currentVersion, _blockedVersion, event) {
+        const target = event.target as IDBDatabase | null;
+        try {
+          target?.close();
+        } catch {
+          // Ignore close errors
+        }
+        if (dbPromise === wrapped) {
+          dbPromise = null;
+        }
+      },
+      terminated() {
+        if (dbPromise === wrapped) {
+          dbPromise = null;
+        }
       }
     });
+
+    const wrapped: Promise<IDBPDatabase<LangAIDBSchema>> = opening
+      .then((db) => {
+        db.addEventListener('versionchange', () => {
+          try {
+            db.close();
+          } catch {
+            // Ignore close errors
+          }
+          if (dbPromise === wrapped) {
+            dbPromise = null;
+          }
+        });
+        db.addEventListener('close', () => {
+          if (dbPromise === wrapped) {
+            dbPromise = null;
+          }
+        });
+        return db;
+      })
+      .catch((err: unknown) => {
+        if (dbPromise === wrapped) {
+          dbPromise = null;
+        }
+        throw err;
+      });
+
+    dbPromise = wrapped;
   }
   return dbPromise;
 }
@@ -227,6 +271,28 @@ let inMemorySyncCursor: string | null = null;
 export function resetDBInstanceForTesting(): void {
   dbPromise = null;
   inMemorySyncCursor = null;
+}
+
+export async function seedLegacyV3DatabaseForTesting(): Promise<void> {
+  resetDBInstanceForTesting();
+  const v3Db = await openDB(DB_NAME, 3, {
+    upgrade(db) {
+      const vocab = db.createObjectStore('vocabulary_cards', { keyPath: 'id' });
+      vocab.createIndex('due', 'fsrsState.due');
+      vocab.createIndex('source', 'source');
+      vocab.createIndex('mediaId', 'videoId');
+      vocab.createIndex('sourceLang', 'sourceLang');
+      vocab.createIndex('langLemma', ['sourceLang', 'normalizedLemma']);
+      db.createObjectStore('card_media', { keyPath: 'key' });
+      db.createObjectStore('subtitles', { keyPath: 'key' }).createIndex('updatedAt', 'updatedAt');
+      db.createObjectStore('translations', { keyPath: 'key' }).createIndex('updatedAt', 'updatedAt');
+      db.createObjectStore('ai_explanations', { keyPath: 'key' }).createIndex(
+        'updatedAt',
+        'updatedAt'
+      );
+    }
+  });
+  v3Db.close();
 }
 
 // ---------------------------------------------------------------------------

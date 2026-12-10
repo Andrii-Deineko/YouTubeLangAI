@@ -183,8 +183,103 @@ export class ContentRunner {
   private osdEvent: PlayerOsdEvent | null = null;
   private nextOsdId = 1;
   private lastPlaybackRenderMs = 0;
-  private adapterTargetKey = '';
+  private adapterTargetVideo: HTMLVideoElement | null = null;
+  private adapterTargetContainer: HTMLElement | null = null;
+  private adapterTargetPlayer: PlayerPlugin | null = null;
+  private adapterTargetSrc = '';
   private isDestroyed = false;
+
+  private readonly handleWordPopupClose = (allowAutoResume = true): void => {
+    this.closePopupAndResume(allowAutoResume);
+  };
+
+  private readonly shadowCallbacks = {
+    onResumeAutoPause: (): void => {
+      this.videoController?.resumeAutoPause();
+    },
+    onUpdateSettings: (partial: Partial<UserSettings>): void => {
+      void this.handleUpdateSettings(partial);
+    },
+    onPreviousCue: (): void => {
+      this.handlePreviousCue();
+    },
+    onRepeatCue: (): void => {
+      this.handleRepeatCue();
+    },
+    onNextCue: (): void => {
+      this.handleNextCue();
+    },
+    onResetPosition: (): void => {
+      void this.handleUpdateSettings({ subtitlePosition: null });
+    },
+    onRetryTranslation: (): void => {
+      this.handleRetryTranslation();
+    },
+    onOpenSettings: (): void => {
+      this.handleOpenSettings();
+    },
+    onSelectAvailableTrack: (url: string): void => {
+      this.handleSelectAvailableTrack(url);
+    },
+    onClearSystemLogs: (): void => {
+      this.handleClearSystemLogs();
+    },
+    onSelectTarget: (sel: WordSelectionPayload): void => {
+      this.handleSelectTarget(sel);
+    },
+    onTogglePlay: (): void => {
+      void this.videoController?.togglePlay();
+    },
+    onSeek: (timeSec: number): void => {
+      this.videoController?.seekTo(timeSec);
+    },
+    onVolumeChange: (vol: number): void => {
+      this.videoController?.setVolume(vol);
+    },
+    onToggleMute: (): void => {
+      this.videoController?.toggleMute();
+    },
+    onSelectQuality: (qualityId: string): void => {
+      this.videoController?.setQuality(qualityId);
+    },
+    onToggleTheater: (): void => {
+      this.videoController?.toggleTheaterMode();
+    },
+    onTogglePiP: (): void => {
+      void this.videoController?.togglePictureInPicture();
+    },
+    onToggleFullscreen: (): void => {
+      void this.videoController?.toggleFullscreen(this.currentPlayerEl);
+    },
+    onToggleNativePassthrough: (): void => {
+      this.chromeModeController.togglePassthrough();
+    },
+    onChromeRenderError: (err: Error): void => {
+      this.chromeModeController.reportRenderError(err);
+    },
+    onIntegratedControlsHiddenChange: (hidden: boolean): void => {
+      if (this.integratedControlsHidden !== hidden) {
+        this.integratedControlsHidden = hidden;
+        if (this.syncPlayerOverlayMetrics()) {
+          this.renderUI();
+        }
+      }
+    },
+    onIntegratedBarHeightChange: (heightPx: number): void => {
+      if (heightPx > 0 && Math.abs(this.integratedBarHeight - heightPx) >= 2) {
+        this.integratedBarHeight = heightPx;
+        if (this.syncPlayerOverlayMetrics()) {
+          this.renderUI();
+        }
+      }
+    },
+    onPlayerHoverChange: (hovered: boolean): void => {
+      this.isPlayerHovered = hovered;
+    },
+    onDismissPopup: (): void => {
+      this.closePopupAndResume(true);
+    }
+  };
 
   constructor(serviceOrServices: ServicePlugin | readonly ServicePlugin[]) {
     this.serviceOrList = serviceOrServices;
@@ -1169,15 +1264,33 @@ export class ContentRunner {
     const container = this.currentPlayerEl;
     const player = this.activePlayer;
     if (!video || !container || !player?.createControlAdapter) {
-      if (this.adapterTargetKey) {
-        this.adapterTargetKey = '';
+      if (
+        this.adapterTargetVideo !== null ||
+        this.adapterTargetContainer !== null ||
+        this.adapterTargetPlayer !== null ||
+        this.adapterTargetSrc !== ''
+      ) {
+        this.adapterTargetVideo = null;
+        this.adapterTargetContainer = null;
+        this.adapterTargetPlayer = null;
+        this.adapterTargetSrc = '';
         this.videoController.setControlAdapter(null);
       }
       return;
     }
-    const nextKey = `${player.id}:${container.id || 'c'}:${video.src || 'v'}`;
-    if (nextKey === this.adapterTargetKey) return;
-    this.adapterTargetKey = nextKey;
+    const nextSrc = video.currentSrc || video.src || '';
+    if (
+      this.adapterTargetVideo === video &&
+      this.adapterTargetContainer === container &&
+      this.adapterTargetPlayer === player &&
+      this.adapterTargetSrc === nextSrc
+    ) {
+      return;
+    }
+    this.adapterTargetVideo = video;
+    this.adapterTargetContainer = container;
+    this.adapterTargetPlayer = player;
+    this.adapterTargetSrc = nextSrc;
     try {
       const adapter = player.createControlAdapter(video, container);
       this.videoController.setControlAdapter(adapter);
@@ -1344,74 +1457,7 @@ export class ContentRunner {
           altPressed: this.altPressed,
           selectedTarget: this.selectedSelection?.target ?? null,
           autoPauseCountdown: this.autoPauseCountdown,
-          onResumeAutoPause: () => this.videoController?.resumeAutoPause(),
-          onUpdateSettings: (partial) => {
-            void this.handleUpdateSettings(partial);
-          },
-          onPreviousCue: () => {
-            this.handlePreviousCue();
-          },
-          onRepeatCue: () => this.handleRepeatCue(),
-          onNextCue: () => {
-            this.handleNextCue();
-          },
-          onResetPosition: () => {
-            void this.handleUpdateSettings({ subtitlePosition: null });
-          },
-          onRetryTranslation: () => this.handleRetryTranslation(),
-          onOpenSettings: () => this.handleOpenSettings(),
-          onSelectAvailableTrack: (url) => this.handleSelectAvailableTrack(url),
-          onClearSystemLogs: () => this.handleClearSystemLogs(),
-          onSelectTarget: (sel) => this.handleSelectTarget(sel),
-          onTogglePlay: () => {
-            void this.videoController?.togglePlay();
-          },
-          onSeek: (timeSec) => {
-            this.videoController?.seekTo(timeSec);
-          },
-          onVolumeChange: (vol) => {
-            this.videoController?.setVolume(vol);
-          },
-          onToggleMute: () => {
-            this.videoController?.toggleMute();
-          },
-          onSelectQuality: (qualityId) => {
-            this.videoController?.setQuality(qualityId);
-          },
-          onToggleTheater: () => {
-            this.videoController?.toggleTheaterMode();
-          },
-          onTogglePiP: () => {
-            void this.videoController?.togglePictureInPicture();
-          },
-          onToggleFullscreen: () => {
-            void this.videoController?.toggleFullscreen(this.currentPlayerEl);
-          },
-          onToggleNativePassthrough: () => {
-            this.chromeModeController.togglePassthrough();
-          },
-          onChromeRenderError: (err) => {
-            this.chromeModeController.reportRenderError(err);
-          },
-          onIntegratedControlsHiddenChange: (hidden) => {
-            if (this.integratedControlsHidden !== hidden) {
-              this.integratedControlsHidden = hidden;
-              if (this.syncPlayerOverlayMetrics()) {
-                this.renderUI();
-              }
-            }
-          },
-          onIntegratedBarHeightChange: (heightPx) => {
-            if (heightPx > 0 && Math.abs(this.integratedBarHeight - heightPx) >= 2) {
-              this.integratedBarHeight = heightPx;
-              if (this.syncPlayerOverlayMetrics()) {
-                this.renderUI();
-              }
-            }
-          },
-          onPlayerHoverChange: (hovered) => {
-            this.isPlayerHovered = hovered;
-          }
+          ...this.shadowCallbacks
         },
         SHADOW_HOST_ID
       );
@@ -1696,6 +1742,11 @@ export class ContentRunner {
       this.videoController?.clearPauseTimer();
     }
 
+    if (!next.enabled && this.selectedSelection) {
+      this.selectedSelection = null;
+      this.videoController?.resumeFromInspection(true);
+    }
+
     const playbackRateChanged =
       next.playbackRate !== prev.playbackRate ||
       next.cueSlowdownEnabled !== prev.cueSlowdownEnabled ||
@@ -1756,7 +1807,7 @@ export class ContentRunner {
       this.triggerSubtitleTranslation();
     }
 
-      if (langChanged) {
+    if (langChanged) {
       void this.refreshVocabIndex(true);
     }
 
@@ -1960,7 +2011,7 @@ export class ContentRunner {
             originDirection: saveParams.originDirection
           });
         },
-        onClose: (allowAutoResume = true) => this.closePopupAndResume(allowAutoResume)
+        onClose: this.handleWordPopupClose
       });
     }
 
@@ -1999,74 +2050,7 @@ export class ContentRunner {
       selectedTarget: this.selectedSelection?.target ?? null,
       popupElement,
       autoPauseCountdown: this.autoPauseCountdown,
-      onResumeAutoPause: () => this.videoController?.resumeAutoPause(),
-      onUpdateSettings: (partial) => {
-        void this.handleUpdateSettings(partial);
-      },
-      onPreviousCue: () => {
-        this.handlePreviousCue();
-      },
-      onRepeatCue: () => this.handleRepeatCue(),
-      onNextCue: () => {
-        this.handleNextCue();
-      },
-      onResetPosition: () => {
-        void this.handleUpdateSettings({ subtitlePosition: null });
-      },
-      onRetryTranslation: () => this.handleRetryTranslation(),
-      onOpenSettings: () => this.handleOpenSettings(),
-      onSelectAvailableTrack: (url) => this.handleSelectAvailableTrack(url),
-      onClearSystemLogs: () => this.handleClearSystemLogs(),
-      onSelectTarget: (sel) => this.handleSelectTarget(sel),
-      onTogglePlay: () => {
-        void this.videoController?.togglePlay();
-      },
-      onSeek: (timeSec) => {
-        this.videoController?.seekTo(timeSec);
-      },
-      onVolumeChange: (vol) => {
-        this.videoController?.setVolume(vol);
-      },
-      onToggleMute: () => {
-        this.videoController?.toggleMute();
-      },
-      onSelectQuality: (qualityId) => {
-        this.videoController?.setQuality(qualityId);
-      },
-      onToggleTheater: () => {
-        this.videoController?.toggleTheaterMode();
-      },
-      onTogglePiP: () => {
-        void this.videoController?.togglePictureInPicture();
-      },
-      onToggleFullscreen: () => {
-        void this.videoController?.toggleFullscreen(this.currentPlayerEl);
-      },
-      onToggleNativePassthrough: () => {
-        this.chromeModeController.togglePassthrough();
-      },
-      onChromeRenderError: (err) => {
-        this.chromeModeController.reportRenderError(err);
-      },
-      onIntegratedControlsHiddenChange: (hidden) => {
-        if (this.integratedControlsHidden !== hidden) {
-          this.integratedControlsHidden = hidden;
-          if (this.syncPlayerOverlayMetrics()) {
-            this.renderUI();
-          }
-        }
-      },
-      onIntegratedBarHeightChange: (heightPx) => {
-        if (heightPx > 0 && Math.abs(this.integratedBarHeight - heightPx) >= 2) {
-          this.integratedBarHeight = heightPx;
-          if (this.syncPlayerOverlayMetrics()) {
-            this.renderUI();
-          }
-        }
-      },
-      onPlayerHoverChange: (hovered) => {
-        this.isPlayerHovered = hovered;
-      }
+      ...this.shadowCallbacks
     });
   }
 

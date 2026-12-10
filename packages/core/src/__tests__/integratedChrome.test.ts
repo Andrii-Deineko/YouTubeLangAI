@@ -310,6 +310,56 @@ describe('ChromeModeController', () => {
     controller.destroy();
   });
 
+  it('keeps ResizeObserver alive on 0x0 collapse and recovers to integrated when container dimensions return', () => {
+    vi.useFakeTimers();
+    stubNodeWindowAndDocument();
+    const resizeCallbacks: Array<() => void> = [];
+    const disconnectSpy = vi.fn();
+
+    class FakeResizeObserver {
+      constructor(cb: () => void) {
+        resizeCallbacks.push(cb);
+      }
+      observe(): void {}
+      disconnect(): void {
+        disconnectSpy();
+      }
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+
+    const controller = new ChromeModeController({ onModeChange: () => {} });
+    const { el: container, setRect } = createMockContainer(800, 450);
+    const video = {
+      isConnected: true,
+      getBoundingClientRect: () => ({ width: 640, height: 360 })
+    } as unknown as HTMLVideoElement;
+
+    controller.evaluate({
+      settings: { ...DEFAULT_SETTINGS, enabled: true, playerUiMode: 'auto' },
+      service: createMockService(true),
+      player: createMockPlayer(),
+      container,
+      video,
+      hostElement: { isConnected: true } as unknown as HTMLElement,
+      isAdShowing: false,
+      currentUrl: new URL('https://example.com/watch')
+    });
+    expect(controller.getMode()).toBe('integrated');
+
+    setRect(0, 0);
+    resizeCallbacks[resizeCallbacks.length - 1]?.();
+    expect(controller.getMode()).toBe('fallback_overlay');
+    expect(controller.getFallbackReason()).toBe('container-too-small');
+    expect(disconnectSpy).not.toHaveBeenCalled();
+
+    setRect(800, 450);
+    resizeCallbacks[resizeCallbacks.length - 1]?.();
+    expect(controller.getMode()).toBe('integrated');
+
+    controller.destroy();
+    expect(disconnectSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('triggers emergency fallback after 2 consecutive command failures on ready video', () => {
     vi.useFakeTimers();
     stubNodeWindowAndDocument();
@@ -582,6 +632,30 @@ describe('VideoController integrated playback & hotkeys', () => {
     const inputSpace = createKeyEvent('Space', inputEl);
     winTarget.dispatch('keydown', inputSpace);
     expect(inputSpace.defaultPrevented).toBe(false);
+    docMock.activeElement = null;
+
+    // Interactive button / slider (including inside Shadow DOM) must NOT have Space intercepted
+    const buttonEl = {
+      tagName: 'BUTTON',
+      getAttribute: () => null,
+      closest: () => null
+    };
+    const btnSpace = createKeyEvent('Space', buttonEl);
+    winTarget.dispatch('keydown', btnSpace);
+    expect(btnSpace.defaultPrevented).toBe(false);
+
+    const shadowSlider = {
+      tagName: 'DIV',
+      getAttribute: (name: string) => (name === 'role' ? 'slider' : null),
+      closest: () => null
+    };
+    docMock.activeElement = {
+      tagName: 'DIV',
+      shadowRoot: { activeElement: shadowSlider }
+    };
+    const sliderSpace = createKeyEvent('Space');
+    winTarget.dispatch('keydown', sliderSpace);
+    expect(sliderSpace.defaultPrevented).toBe(false);
     docMock.activeElement = null;
 
     // Classic overlay mode must NOT intercept Space

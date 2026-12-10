@@ -303,13 +303,19 @@ function buildCapturedPayload(urlObj: URL, data: Json3Response): TrackCapturedPa
   };
 }
 
+const YOUTUBE_HOSTNAME_RE = /(?:^|\.)youtube\.com$/i;
+
 /**
  * Installs the YouTube main-world network interceptor for `/api/timedtext` (fetch & XHR),
  * circuit breaker rate-limit handling, fallback subtitle button activation, and
  * `REQUEST_TRANSLATED_TRACK` / `NAVIGATED` bridge messages.
  */
 export function initYoutubeMainWorldInterceptor(ctx?: PlayerMainWorldContext): () => void {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    !YOUTUBE_HOSTNAME_RE.test(window.location?.hostname ?? '')
+  ) {
     return () => {};
   }
 
@@ -330,6 +336,18 @@ export function initYoutubeMainWorldInterceptor(ctx?: PlayerMainWorldContext): (
   let lastBaseTimedtextUrl: string | null = null;
   let lastCapturedVideoId: string | null = null;
   let fallbackTimerId: number | null = null;
+  const pendingTimers = new Set<number>();
+
+  const scheduleTimeout = (fn: () => void, delayMs: number): number => {
+    const id = window.setTimeout(() => {
+      pendingTimers.delete(id);
+      if (!disposed) {
+        fn();
+      }
+    }, delayMs);
+    pendingTimers.add(id);
+    return id;
+  };
 
   const postToIsolated = (message: MainToIsolatedMessage): void => {
     window.postMessage(message, '*');
@@ -575,7 +593,7 @@ export function initYoutubeMainWorldInterceptor(ctx?: PlayerMainWorldContext): (
         data.payload.command === 'setQuality' ||
         data.payload.command === 'toggleTheater'
       ) {
-        window.setTimeout(() => emitPlayerMetadata(), 60);
+        scheduleTimeout(() => emitPlayerMetadata(), 60);
       }
       return;
     }
@@ -673,7 +691,7 @@ export function initYoutubeMainWorldInterceptor(ctx?: PlayerMainWorldContext): (
       lastCapturedVideoId = null;
     }
     scheduleFallbackActivation();
-    window.setTimeout(() => emitPlayerMetadata(), 150);
+    scheduleTimeout(() => emitPlayerMetadata(), 150);
   };
 
   window.addEventListener('message', handleMessage);
@@ -682,13 +700,17 @@ export function initYoutubeMainWorldInterceptor(ctx?: PlayerMainWorldContext): (
 
   if (extractVideoIdFromLocation()) {
     scheduleFallbackActivation();
-    window.setTimeout(() => emitPlayerMetadata(), 150);
+    scheduleTimeout(() => emitPlayerMetadata(), 150);
   }
 
   return () => {
     if (disposed) return;
     disposed = true;
     cancelFallbackTimer();
+    for (const timerId of pendingTimers) {
+      window.clearTimeout(timerId);
+    }
+    pendingTimers.clear();
     window.removeEventListener('message', handleMessage);
     window.removeEventListener('yt-navigate-start', handleNavigateStart);
     window.removeEventListener('yt-navigate-finish', handleNavigateFinish);

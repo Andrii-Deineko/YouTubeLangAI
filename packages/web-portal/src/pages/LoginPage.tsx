@@ -150,7 +150,7 @@ export function LoginPage() {
         context: mode === 'register' ? 'signup' : 'signin'
       });
 
-      googleButtonRef.current.innerHTML = '';
+      googleButtonRef.current.replaceChildren();
       gsi.renderButton(googleButtonRef.current, {
         theme: theme === 'dark' ? 'filled_black' : 'outline',
         size: 'large',

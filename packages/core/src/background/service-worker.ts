@@ -289,28 +289,26 @@ export function initServiceWorker(
     });
   }
 
-  function enqueueCardSyncIfAuthenticated(
+  async function enqueueCardSyncIfAuthenticated(
     action: { type: 'upsert'; card: VocabularyCard } | { type: 'delete'; cardId: string }
-  ): void {
-    void (async () => {
-      try {
-        const settings = await getSettings();
-        if (!settings.authSession) return;
-        const authClient = createAuthClient(settings.serverUrl);
-        const syncEngine = new SyncEngine({
-          serverUrl: settings.serverUrl,
-          authClient,
-          storage: syncStorageAdapter
-        });
-        if (action.type === 'upsert') {
-          await syncEngine.queueCardUpsert(action.card);
-        } else {
-          await syncEngine.queueCardDelete(action.cardId);
-        }
-      } catch {
-        // Fire-and-forget: never block or fail local vocabulary operations
+  ): Promise<void> {
+    try {
+      const settings = await getSettings();
+      if (!settings.authSession) return;
+      const authClient = createAuthClient(settings.serverUrl);
+      const syncEngine = new SyncEngine({
+        serverUrl: settings.serverUrl,
+        authClient,
+        storage: syncStorageAdapter
+      });
+      if (action.type === 'upsert') {
+        await syncEngine.queueCardUpsert(action.card);
+      } else {
+        await syncEngine.queueCardDelete(action.cardId);
       }
-    })();
+    } catch {
+      // Never fail local vocabulary operations if outbox enqueue throws
+    }
   }
 
   let watchTrackerPromise: Promise<WatchSessionTracker> | null = null;
@@ -699,7 +697,7 @@ export function initServiceWorker(
         case 'VOCAB_SAVE_CARD': {
           const enriched = enrichSubframeCard(message.payload.card, sender);
           const { card: savedCard } = await saveVocabularyCardAndGetCard(enriched);
-          enqueueCardSyncIfAuthenticated({ type: 'upsert', card: savedCard });
+          await enqueueCardSyncIfAuthenticated({ type: 'upsert', card: savedCard });
           return { ok: true, data: savedCard };
         }
         case 'VOCAB_GET_ALL': {
@@ -712,12 +710,12 @@ export function initServiceWorker(
         }
         case 'VOCAB_UPDATE_CARD': {
           await updateVocabularyCard(message.payload.card);
-          enqueueCardSyncIfAuthenticated({ type: 'upsert', card: message.payload.card });
+          await enqueueCardSyncIfAuthenticated({ type: 'upsert', card: message.payload.card });
           return { ok: true, data: message.payload.card };
         }
         case 'VOCAB_DELETE_CARD': {
           await deleteVocabularyCard(message.payload.cardId);
-          enqueueCardSyncIfAuthenticated({ type: 'delete', cardId: message.payload.cardId });
+          await enqueueCardSyncIfAuthenticated({ type: 'delete', cardId: message.payload.cardId });
           return { ok: true, data: true };
         }
         case 'CONSUME_DEEP_LINK_TIMESTAMP': {

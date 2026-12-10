@@ -78,7 +78,11 @@ function stubMinimalDom() {
   };
 
   const winMock = {
-    location: { href: 'https://www.youtube.com/watch?v=abc123', origin: 'https://www.youtube.com' },
+    location: {
+      href: 'https://www.youtube.com/watch?v=abc123',
+      origin: 'https://www.youtube.com',
+      hostname: 'www.youtube.com'
+    },
     fetch: vi.fn(),
     localStorage: { getItem: () => null, setItem: () => {} },
     setTimeout: globalThis.setTimeout.bind(globalThis),

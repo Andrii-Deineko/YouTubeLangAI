@@ -1,4 +1,11 @@
-import { useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react';
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactElement
+} from 'react';
 import type { BufferedRange, PlayerChapterItem, UiLanguage } from '@langai/contracts';
 import { getUiStrings } from '../../i18n/translations';
 
@@ -40,9 +47,11 @@ export function TimelineBar({
 }: TimelineBarProps): ReactElement {
   const t = getUiStrings(uiLanguage);
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragTime, setDragTime] = useState<number | null>(null);
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
+  const [tooltipLeftPx, setTooltipLeftPx] = useState<number | null>(null);
 
   const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
   const effectiveTime = isDragging && dragTime !== null ? dragTime : currentTime;
@@ -139,7 +148,29 @@ export function TimelineBar({
     }
   };
 
-  const tooltipLeftPct = hoverRatio !== null ? Math.max(6, Math.min(94, hoverRatio * 100)) : 0;
+  useLayoutEffect(() => {
+    if (hoverRatio === null || hoverTime === null || isLive) {
+      setTooltipLeftPx(null);
+      return;
+    }
+    const trackEl = trackRef.current;
+    const tooltipEl = tooltipRef.current;
+    if (!trackEl) return;
+
+    const trackRect = trackEl.getBoundingClientRect();
+    if (trackRect.width <= 0) {
+      setTooltipLeftPx(null);
+      return;
+    }
+
+    const tooltipWidth = tooltipEl ? tooltipEl.getBoundingClientRect().width : 0;
+    const edgePadding = 4;
+    const halfWidth = tooltipWidth / 2;
+    const rawLeft = hoverRatio * trackRect.width;
+    const minLeft = Math.min(trackRect.width / 2, halfWidth + edgePadding);
+    const maxLeft = Math.max(minLeft, trackRect.width - halfWidth - edgePadding);
+    setTooltipLeftPx(Math.round(Math.max(minLeft, Math.min(maxLeft, rawLeft))));
+  }, [hoverRatio, hoverTime, hoveredChapter?.title, isLive]);
 
   return (
     <div
@@ -161,14 +192,15 @@ export function TimelineBar({
       {/* Hover timestamp + chapter tooltip */}
       {hoverTime !== null && !isLive && (
         <div
+          ref={tooltipRef}
           className="pointer-events-none absolute bottom-full mb-2 -translate-x-1/2 rounded-lg border px-2 py-1 text-center shadow-lg"
           style={{
-            left: `${tooltipLeftPct}%`,
+            left: tooltipLeftPx !== null ? `${tooltipLeftPx}px` : `${(hoverRatio ?? 0) * 100}%`,
             backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.94)',
             borderColor: 'var(--ytai-border)',
             color: 'var(--ytai-text-primary)',
             backdropFilter: 'blur(var(--ytai-backdrop-blur, 12px))',
-            maxWidth: '240px'
+            maxWidth: 'min(240px, calc(100% - 8px))'
           }}
         >
           {hoveredChapter && (

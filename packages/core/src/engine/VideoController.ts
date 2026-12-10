@@ -150,7 +150,6 @@ export class VideoController {
   private resumingProgrammatically = false;
   private pausedByAlt = false;
   private isHoldingKey = false;
-  private pauseTimerTimeoutId: number | null = null;
   private pauseTimerIntervalId: number | null = null;
   private lastReportedCountdown: number | null = null;
   private callbacks: VideoControllerCallbacks;
@@ -872,10 +871,6 @@ export class VideoController {
   }
 
   public clearPauseTimer(): void {
-    if (this.pauseTimerTimeoutId !== null) {
-      window.clearTimeout(this.pauseTimerTimeoutId);
-      this.pauseTimerTimeoutId = null;
-    }
     if (this.pauseTimerIntervalId !== null) {
       window.clearInterval(this.pauseTimerIntervalId);
       this.pauseTimerIntervalId = null;
@@ -963,6 +958,57 @@ export class VideoController {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+  }
+
+  private getDeepActiveElement(): Element | null {
+    if (typeof document === 'undefined') return null;
+    let active: Element | null = document.activeElement;
+    const seen = new Set<Element>();
+    while (active && !seen.has(active)) {
+      seen.add(active);
+      const next = active.shadowRoot?.activeElement ?? null;
+      if (!next) break;
+      active = next;
+    }
+    return active;
+  }
+
+  private isInteractiveElement(node: unknown): boolean {
+    if (!node || typeof node !== 'object') return false;
+    const el = node as {
+      tagName?: unknown;
+      getAttribute?: (name: string) => string | null;
+      closest?: (selector: string) => Element | null;
+    };
+    const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+    if (tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY') {
+      return true;
+    }
+    if (typeof el.getAttribute === 'function') {
+      const role = el.getAttribute('role')?.toLowerCase();
+      if (role === 'button' || role === 'slider') {
+        return true;
+      }
+    }
+    if (typeof el.closest === 'function') {
+      if (el.closest('button, a, summary, [role="button"], [role="slider"]')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private isInteractiveControlEvent(e: KeyboardEvent): boolean {
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    const target = path[0] ?? e.target;
+    if (this.isInteractiveElement(target)) {
+      return true;
+    }
+    const active = this.getDeepActiveElement();
+    if (active && this.isInteractiveElement(active)) {
+      return true;
+    }
+    return false;
   }
 
   private isEditableEvent(e: KeyboardEvent): boolean {
@@ -1151,6 +1197,9 @@ export class VideoController {
     }
 
     if (e.code === 'Space' || e.code === 'KeyK') {
+      if (e.code === 'Space' && this.isInteractiveControlEvent(e)) {
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.repeat) {

@@ -13,3 +13,5 @@ export {
   type ResolvedPlayer
 } from './resolve';
 export { isVideoVisible } from './shared/dom';
+export { getNativeFetch, isValidCueBody } from './probes/networkInterceptor';
+export { subscribeSpaNavigation } from './probes/spaNavigation';

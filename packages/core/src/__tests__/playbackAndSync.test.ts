@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto';
-import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SubtitleCue, SyncOutboxItem, WatchHistoryItem } from '@langai/contracts';
 import {
@@ -15,6 +14,7 @@ import {
   putWatchHistoryInDB,
   removeSyncOutboxItemsInDB,
   resetDBInstanceForTesting,
+  seedLegacyV3DatabaseForTesting,
   setSyncCursor
 } from '@langai/storage';
 import { VideoController, type VideoControllerCallbacks } from '../engine/VideoController';
@@ -386,21 +386,7 @@ describe('@langai/storage IndexedDB v4 watch_history, sync_outbox, and sync curs
   });
 
   it('upgrades seamlessly from v3 to v4 preserving existing stores and creating v4 stores', async () => {
-    const v3Db = await openDB(DB_NAME, 3, {
-      upgrade(db) {
-        const vocab = db.createObjectStore('vocabulary_cards', { keyPath: 'id' });
-        vocab.createIndex('due', 'fsrsState.due');
-        vocab.createIndex('source', 'source');
-        vocab.createIndex('mediaId', 'videoId');
-        vocab.createIndex('sourceLang', 'sourceLang');
-        vocab.createIndex('langLemma', ['sourceLang', 'normalizedLemma']);
-        db.createObjectStore('card_media', { keyPath: 'key' });
-        db.createObjectStore('subtitles', { keyPath: 'key' }).createIndex('updatedAt', 'updatedAt');
-        db.createObjectStore('translations', { keyPath: 'key' }).createIndex('updatedAt', 'updatedAt');
-        db.createObjectStore('ai_explanations', { keyPath: 'key' }).createIndex('updatedAt', 'updatedAt');
-      }
-    });
-    v3Db.close();
+    await seedLegacyV3DatabaseForTesting();
 
     const v4Db = await getDB();
     expect(v4Db.version).toBe(DB_VERSION);

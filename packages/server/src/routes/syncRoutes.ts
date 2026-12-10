@@ -122,6 +122,8 @@ const syncPullQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).optional()
 });
 
+const ALLOWED_MEDIA_CONTENT_TYPES = ['image/webp', 'image/png', 'image/jpeg'] as const;
+
 const mediaUploadSchema = z.object({
   key: z
     .string()
@@ -129,7 +131,7 @@ const mediaUploadSchema = z.object({
     .max(200)
     .regex(/^[a-zA-Z0-9._-]+$/, 'Media key must contain only safe filename characters'),
   base64: z.string().min(1),
-  contentType: z.string().min(1).max(120)
+  contentType: z.enum(ALLOWED_MEDIA_CONTENT_TYPES)
 });
 
 const mediaKeyParamsSchema = z.object({
@@ -327,6 +329,7 @@ export async function registerSyncRoutes(
     return reply
       .code(200)
       .header('Content-Type', object.contentType)
+      .header('X-Content-Type-Options', 'nosniff')
       .send(Buffer.from(object.body));
   });
 }

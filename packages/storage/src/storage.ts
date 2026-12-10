@@ -1066,8 +1066,12 @@ export async function saveVocabularyCardAndGetCard(
     let savedMediaKey: string | undefined = incoming.mediaBlobKey;
     if (incoming.screenshotBase64 && incoming.screenshotBase64.startsWith('data:image/')) {
       const targetId = existing ? existing.id : incoming.id;
+      const randomPart =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().slice(0, 8)
+          : Math.random().toString(36).slice(2, 10);
       const encounterSuffix = existing
-        ? `${Date.now().toString(36)}`
+        ? `${Date.now().toString(36)}-${randomPart}`
         : '';
       const mediaKey = existing
         ? `media:${targetId}:${encounterSuffix}`
@@ -1256,29 +1260,35 @@ export async function getSubtitleVocabIndex(lang: string): Promise<SubtitleVocab
  * without rewriting the entire vocabulary collection.
  */
 export async function updateVocabularyCard(card: VocabularyCard): Promise<VocabularyCard[]> {
-  const toStore: VocabularyCard = ensureCardV3Fields(card);
-  if (toStore.screenshotBase64 && toStore.screenshotBase64.startsWith('data:image/')) {
-    const mediaKey = toStore.mediaBlobKey || `media:${toStore.id}`;
-    try {
-      await saveCardMedia(mediaKey, toStore.screenshotBase64);
-      toStore.mediaBlobKey = mediaKey;
-      toStore.screenshotBase64 = null;
-    } catch {
-      // ignore
+  await migrateLegacyStorageIfNeeded();
+  return withStorageLock(STORAGE_LOCK_NAME, async () => {
+    const toStore: VocabularyCard = ensureCardV3Fields(card);
+    if (toStore.screenshotBase64 && toStore.screenshotBase64.startsWith('data:image/')) {
+      const mediaKey = toStore.mediaBlobKey || `media:${toStore.id}`;
+      try {
+        await saveCardMedia(mediaKey, toStore.screenshotBase64);
+        toStore.mediaBlobKey = mediaKey;
+        toStore.screenshotBase64 = null;
+      } catch {
+        // ignore
+      }
     }
-  }
 
-  await putVocabularyCardInDB(toStore);
-  const updated = await getAllVocabularyCardsFromDB();
-  await notifyVocabularyChanged(updated);
-  return updated;
+    await putVocabularyCardInDB(toStore);
+    const updated = await getAllVocabularyCardsFromDB();
+    await notifyVocabularyChanged(updated);
+    return updated;
+  });
 }
 
 export async function deleteVocabularyCard(cardId: string): Promise<VocabularyCard[]> {
-  await deleteVocabularyCardFromDB(cardId);
-  const updated = await getAllVocabularyCardsFromDB();
-  await notifyVocabularyChanged(updated);
-  return updated;
+  await migrateLegacyStorageIfNeeded();
+  return withStorageLock(STORAGE_LOCK_NAME, async () => {
+    await deleteVocabularyCardFromDB(cardId);
+    const updated = await getAllVocabularyCardsFromDB();
+    await notifyVocabularyChanged(updated);
+    return updated;
+  });
 }
 
 export function onVocabularyChanged(callback: (cards: VocabularyCard[]) => void): () => void {

@@ -36,15 +36,18 @@ function optionalEnv(raw: string | undefined): string | undefined {
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
 }
 
+export const DEFAULT_DEV_JWT_SECRET = 'langai-dev-jwt-secret-change-me';
+
 export function loadConfig(
   overrides: Partial<ServerConfig> = {},
   env: Record<string, string | undefined> = process.env
 ): ServerConfig {
+  const isProduction = env.NODE_ENV === 'production';
   const base: ServerConfig = {
     port: parsePositiveInt(env.PORT, 4000),
     host: optionalEnv(env.HOST) ?? '0.0.0.0',
     databaseUrl: optionalEnv(env.DATABASE_URL),
-    jwtSecret: optionalEnv(env.JWT_SECRET) ?? 'langai-dev-jwt-secret-change-me',
+    jwtSecret: optionalEnv(env.JWT_SECRET) ?? DEFAULT_DEV_JWT_SECRET,
     accessTokenTtlSec: parsePositiveInt(env.ACCESS_TOKEN_TTL_SEC, 3600),
     refreshTokenTtlDays: parsePositiveInt(env.REFRESH_TOKEN_TTL_DAYS, 30),
     googleClientId: optionalEnv(env.GOOGLE_CLIENT_ID),
@@ -60,7 +63,7 @@ export function loadConfig(
     extensionReleaseUrl: optionalEnv(env.EXTENSION_RELEASE_URL),
     serverVersion: optionalEnv(env.SERVER_VERSION) ?? '2.0.0',
     corsOrigin: optionalEnv(env.CORS_ORIGIN) ?? '*',
-    seedTestAdmin: env.SEED_TEST_ADMIN !== 'false',
+    seedTestAdmin: !isProduction && env.SEED_TEST_ADMIN === 'true',
     testAdminEmail: (optionalEnv(env.TEST_ADMIN_LOGIN) ?? 'admin').toLowerCase(),
     testAdminPassword: optionalEnv(env.TEST_ADMIN_PASSWORD) ?? 'admin'
   };

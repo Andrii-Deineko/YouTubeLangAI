@@ -44,6 +44,9 @@ function createFakeWindowEnv(initialHref = 'https://www.youtube.com/watch?v=dQw4
       get origin() {
         return currentUrl.origin;
       },
+      get hostname() {
+        return currentUrl.hostname;
+      },
       get pathname() {
         return currentUrl.pathname;
       },
@@ -395,6 +398,15 @@ describe('@langai/service-youtube', () => {
     expect(rateLimited?.source).toBe(POST_MESSAGE_SOURCE_MAIN);
     expect(rateLimited?.payload.blockedUntil).toBeGreaterThan(Date.now());
 
+    teardown();
+  });
+
+  it('returns no-op teardown immediately on non-YouTube host without patching fetch', () => {
+    const { fakeWindow } = createFakeWindowEnv('https://example.com/watch?v=123');
+    const originalFetch = fakeWindow.fetch;
+
+    const teardown = initYoutubeMainWorldInterceptor();
+    expect(fakeWindow.fetch).toBe(originalFetch);
     teardown();
   });
 });

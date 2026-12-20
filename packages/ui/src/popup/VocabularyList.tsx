@@ -12,13 +12,12 @@ import {
   Upload
 } from 'lucide-react';
 import type {
-  AnkiExportResponse,
-  RuntimeRequest,
   UserSettings,
   VocabularyCard
 } from '@langai/contracts';
 import { State, getCardStateLabel } from '@langai/storage';
 import { formatShortLangCode } from '@langai/subtitle-kit';
+import { usePlatformServices } from '../context/PlatformServicesContext';
 import { getUiStrings } from '../i18n/translations';
 import {
   buildTelegramShareUrl,
@@ -43,35 +42,12 @@ export interface VocabularyListProps {
   onDeleteCard: (cardId: string) => Promise<void>;
 }
 
-function sendAnkiExport(
-  url: string,
-  deckName: string,
-  cards: VocabularyCard[]
-): Promise<AnkiExportResponse> {
-  return new Promise((resolve, reject) => {
-    const request: RuntimeRequest = {
-      type: 'ANKI_EXPORT_CARDS',
-      payload: { url, deckName, cards }
-    };
-    chrome.runtime.sendMessage(request, (response: AnkiExportResponse | undefined) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-        return;
-      }
-      if (!response) {
-        reject(new Error('No response from service worker'));
-        return;
-      }
-      resolve(response);
-    });
-  });
-}
-
 export function VocabularyList({
   cards,
   settings,
   onDeleteCard
 }: VocabularyListProps): ReactElement {
+  const platformServices = usePlatformServices();
   const t = getUiStrings(settings.uiLanguage);
 
   const [query, setQuery] = useState('');
@@ -175,11 +151,16 @@ export function VocabularyList({
         return;
       }
 
-      const res = await sendAnkiExport(
-        settings.ankiConnectUrl,
-        settings.ankiDeckName,
-        filteredCards
-      );
+      if (!platformServices.exportAnki) {
+        setExportStatus({ type: 'error', text: t.ankiExportFailed });
+        return;
+      }
+
+      const res = await platformServices.exportAnki({
+        url: settings.ankiConnectUrl,
+        deckName: settings.ankiDeckName,
+        cards: filteredCards
+      });
       if (!res.ok) {
         setExportStatus({ type: 'error', text: res.error });
         return;
@@ -218,7 +199,7 @@ export function VocabularyList({
   const handleShareTelegram = (): void => {
     if (filteredCards.length === 0) return;
     const shareUrl = buildTelegramShareUrl(filteredCards);
-    window.open(shareUrl, '_blank', 'noopener,noreferrer');
+    void platformServices.openExternalUrl(shareUrl);
   };
 
   const filterLabels: Record<VocabFilter, string> = {

@@ -15,7 +15,7 @@ import {
   buildEmailSuggestions,
   evaluatePasswordStrength,
   generateStrongPassword
-} from '../utils/passwordStrength';
+} from '@langai/ui/auth-utils';
 
 describe('portalTranslations', () => {
   it('has 100% key parity between en and uk', () => {

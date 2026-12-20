@@ -12,6 +12,16 @@ import {
   normalizeLemmaKey,
   resolveCardSourceLang
 } from './cardFactory';
+import {
+  clearWebKvMemoryFallbackForTesting,
+  getKeyValueStorageAdapter
+} from './kvAdapter';
+
+export interface KvMetaEntry {
+  key: string;
+  value: unknown;
+  updatedAt: number;
+}
 
 export interface CardMediaEntry {
   key: string;
@@ -90,10 +100,14 @@ interface LangAIDBSchema extends DBSchema {
       entityType: SyncOutboxItem['entityType'];
     };
   };
+  kv_meta: {
+    key: string;
+    value: KvMetaEntry;
+  };
 }
 
 export const DB_NAME = 'yt-lang-ai-cache';
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 export const SYNC_CURSOR_KEY = 'langai_sync_cursor';
 
 export const TRANSLATION_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -216,6 +230,10 @@ export function getDB(): Promise<IDBPDatabase<LangAIDBSchema>> {
             outboxStore.createIndex('entityType', 'entityType');
           }
         }
+
+        if (!db.objectStoreNames.contains('kv_meta')) {
+          db.createObjectStore('kv_meta', { keyPath: 'key' });
+        }
       },
       blocking(_currentVersion, _blockedVersion, event) {
         const target = event.target as IDBDatabase | null;
@@ -271,6 +289,7 @@ let inMemorySyncCursor: string | null = null;
 export function resetDBInstanceForTesting(): void {
   dbPromise = null;
   inMemorySyncCursor = null;
+  clearWebKvMemoryFallbackForTesting();
 }
 
 export async function seedLegacyV3DatabaseForTesting(): Promise<void> {
@@ -732,43 +751,26 @@ export async function markSyncOutboxAttemptInDB(id: string, error: string): Prom
   await tx.done;
 }
 
-function isChromeLocalStorageAvailableForSync(): boolean {
-  try {
-    return (
-      typeof chrome !== 'undefined' &&
-      Boolean(chrome?.storage?.local) &&
-      Boolean(chrome?.runtime?.id)
-    );
-  } catch {
-    return false;
-  }
-}
-
 export async function getSyncCursor(): Promise<string | null> {
-  if (isChromeLocalStorageAvailableForSync()) {
-    try {
-      const result = await chrome.storage.local.get(SYNC_CURSOR_KEY);
-      const val = result[SYNC_CURSOR_KEY];
-      return typeof val === 'string' && val.length > 0 ? val : null;
-    } catch {
-      return inMemorySyncCursor;
-    }
+  try {
+    const val = await getKeyValueStorageAdapter().get<unknown>(SYNC_CURSOR_KEY);
+    return typeof val === 'string' && val.length > 0 ? val : null;
+  } catch {
+    return inMemorySyncCursor;
   }
-  return inMemorySyncCursor;
 }
 
 export async function setSyncCursor(cursor: string | null): Promise<void> {
   const normalized = cursor && cursor.length > 0 ? cursor : null;
   inMemorySyncCursor = normalized;
-  if (isChromeLocalStorageAvailableForSync()) {
-    try {
-      if (normalized === null) {
-        await chrome.storage.local.remove(SYNC_CURSOR_KEY);
-      } else {
-        await chrome.storage.local.set({ [SYNC_CURSOR_KEY]: normalized });
-      }
-    } catch {
-      // Fallback already updated in memory
+  try {
+    const adapter = getKeyValueStorageAdapter();
+    if (normalized === null) {
+      await adapter.remove(SYNC_CURSOR_KEY);
+    } else {
+      await adapter.set(SYNC_CURSOR_KEY, normalized);
     }
+  } catch {
+    // Fallback already updated in memory
   }
 }

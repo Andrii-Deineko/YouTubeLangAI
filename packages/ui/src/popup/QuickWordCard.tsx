@@ -3,14 +3,13 @@ import { ArrowRight, Loader2, Volume2, X } from 'lucide-react';
 import {
   getMasteryLevel,
   getMasteryStage,
-  type FetchLexiconEntryResponse,
   type LexiconEntry,
   type MasteryStage,
-  type RuntimeRequest,
   type UiLanguage,
   type VocabularyCard
 } from '@langai/contracts';
 import { formatShortLangCode } from '@langai/subtitle-kit';
+import { usePlatformServices } from '../context/PlatformServicesContext';
 import { getUiStrings } from '../i18n/translations';
 import { speakText } from '../utils/tts';
 
@@ -19,26 +18,6 @@ export interface QuickWordCardProps {
   uiLanguage: UiLanguage;
   portalUrl?: string;
   onClose: () => void;
-}
-
-function fetchLexiconEntry(lang: string, lemma: string): Promise<LexiconEntry | null> {
-  return new Promise((resolve) => {
-    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
-      resolve(null);
-      return;
-    }
-    const request: RuntimeRequest = {
-      type: 'FETCH_LEXICON_ENTRY',
-      payload: { lang, lemma }
-    };
-    chrome.runtime.sendMessage(request, (response: FetchLexiconEntryResponse | undefined) => {
-      if (chrome.runtime.lastError || !response || !response.ok) {
-        resolve(null);
-        return;
-      }
-      resolve(response.data);
-    });
-  });
 }
 
 function formatNextReview(dueIso: string, uiLanguage: UiLanguage): string {
@@ -76,6 +55,7 @@ export function QuickWordCard({
   portalUrl = 'http://localhost:4173',
   onClose
 }: QuickWordCardProps): ReactElement {
+  const platformServices = usePlatformServices();
   const t = getUiStrings(uiLanguage);
   const [lexicon, setLexicon] = useState<LexiconEntry | null>(null);
   const [loadingLexicon, setLoadingLexicon] = useState(true);
@@ -88,17 +68,25 @@ export function QuickWordCard({
     setLoadingLexicon(true);
     setLexicon(null);
 
-    void fetchLexiconEntry(card.sourceLang, displayLemma).then((entry) => {
-      if (!cancelled) {
-        setLexicon(entry);
-        setLoadingLexicon(false);
-      }
-    });
+    void platformServices
+      .fetchLexiconEntry({ lang: card.sourceLang, lemma: displayLemma })
+      .then((entry) => {
+        if (!cancelled) {
+          setLexicon(entry);
+          setLoadingLexicon(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLexicon(null);
+          setLoadingLexicon(false);
+        }
+      });
 
     return () => {
       cancelled = true;
     };
-  }, [card.sourceLang, displayLemma]);
+  }, [card.sourceLang, displayLemma, platformServices]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -421,6 +409,18 @@ export function QuickWordCard({
           href={fullLexiconHref}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={(e) => {
+            if (
+              e.button === 0 &&
+              !e.metaKey &&
+              !e.ctrlKey &&
+              !e.shiftKey &&
+              !e.altKey
+            ) {
+              e.preventDefault();
+              void platformServices.openExternalUrl(fullLexiconHref);
+            }
+          }}
           style={{ color: 'var(--ytai-accent)' }}
           className="inline-flex items-center gap-1.5 text-[11px] font-semibold transition hover:opacity-85"
         >

@@ -1,4 +1,8 @@
 import type { Json3Response, TrackCapturedPayload } from '@langai/contracts';
+import {
+  getChromeStorageGlobal,
+  type ChromeStorageLocalLike
+} from './chromeGlobal';
 import { STORAGE_LOCK_NAME, withStorageLock } from './lock';
 
 export const CAPTION_CACHE_INDEX_KEY = 'langai_caption_cache_index';
@@ -36,22 +40,19 @@ export function buildCaptionCacheKey(videoId: string, lang: string, tlang?: stri
   return `${videoId}:${lang}:${tlang || 'none'}`;
 }
 
-function isStorageAvailable(): boolean {
-  try {
-    return (
-      typeof chrome !== 'undefined' &&
-      Boolean(chrome?.runtime?.id) &&
-      Boolean(chrome?.storage?.local)
-    );
-  } catch {
-    return false;
+function getAvailableChromeLocal(): ChromeStorageLocalLike | null {
+  const chromeApi = getChromeStorageGlobal();
+  if (chromeApi?.runtime?.id && chromeApi.storage?.local) {
+    return chromeApi.storage.local;
   }
+  return null;
 }
 
 export async function getCaptionCacheIndex(): Promise<CaptionCacheIndexItem[]> {
-  if (!isStorageAvailable()) return [];
+  const chromeLocal = getAvailableChromeLocal();
+  if (!chromeLocal) return [];
   try {
-    const result = await chrome.storage.local.get(CAPTION_CACHE_INDEX_KEY);
+    const result = await chromeLocal.get(CAPTION_CACHE_INDEX_KEY);
     const raw = result[CAPTION_CACHE_INDEX_KEY];
     if (Array.isArray(raw)) {
       return raw as CaptionCacheIndexItem[];
@@ -63,20 +64,22 @@ export async function getCaptionCacheIndex(): Promise<CaptionCacheIndexItem[]> {
 }
 
 async function evictCacheEntriesUnlocked(storageKeys: string[]): Promise<void> {
-  if (!isStorageAvailable() || storageKeys.length === 0) return;
+  const chromeLocal = getAvailableChromeLocal();
+  if (!chromeLocal || storageKeys.length === 0) return;
   try {
     const index = await getCaptionCacheIndex();
     const keySet = new Set(storageKeys);
     const updatedIndex = index.filter((item) => !keySet.has(item.storageKey));
-    await chrome.storage.local.set({ [CAPTION_CACHE_INDEX_KEY]: updatedIndex });
-    await chrome.storage.local.remove(storageKeys);
+    await chromeLocal.set({ [CAPTION_CACHE_INDEX_KEY]: updatedIndex });
+    await chromeLocal.remove(storageKeys);
   } catch (err) {
     console.warn('[LangAI] Error evicting cache entries:', err);
   }
 }
 
 export async function evictExpiredCaptionCache(): Promise<void> {
-  if (!isStorageAvailable()) return;
+  const chromeLocal = getAvailableChromeLocal();
+  if (!chromeLocal) return;
   return withStorageLock(STORAGE_LOCK_NAME, async () => {
     try {
       const now = Date.now();
@@ -91,8 +94,8 @@ export async function evictExpiredCaptionCache(): Promise<void> {
       });
 
       if (expiredKeys.length > 0) {
-        await chrome.storage.local.set({ [CAPTION_CACHE_INDEX_KEY]: valid });
-        await chrome.storage.local.remove(expiredKeys);
+        await chromeLocal.set({ [CAPTION_CACHE_INDEX_KEY]: valid });
+        await chromeLocal.remove(expiredKeys);
       }
     } catch (err) {
       console.warn('[LangAI] Error evicting expired caption cache:', err);
@@ -105,7 +108,8 @@ export async function getCachedCaptionTrack(
   lang?: string,
   tlang?: string
 ): Promise<TrackCapturedPayload | null> {
-  if (!isStorageAvailable() || !videoId || videoId === 'unknown') return null;
+  const chromeLocal = getAvailableChromeLocal();
+  if (!chromeLocal || !videoId || videoId === 'unknown') return null;
 
   return withStorageLock(STORAGE_LOCK_NAME, async () => {
     try {
@@ -142,7 +146,7 @@ export async function getCachedCaptionTrack(
         return null;
       }
 
-      const res = await chrome.storage.local.get(match.storageKey);
+      const res = await chromeLocal.get(match.storageKey);
       const entry = res[match.storageKey] as CachedCaptionEntry | undefined;
       if (
         !entry ||
@@ -155,7 +159,7 @@ export async function getCachedCaptionTrack(
       }
 
       match.lastAccessedAt = now;
-      await chrome.storage.local.set({ [CAPTION_CACHE_INDEX_KEY]: index });
+      await chromeLocal.set({ [CAPTION_CACHE_INDEX_KEY]: index });
 
       return {
         videoId: entry.videoId,
@@ -173,7 +177,8 @@ export async function getCachedCaptionTrack(
 }
 
 export async function saveCachedCaptionTrack(track: TrackCapturedPayload): Promise<void> {
-  if (!isStorageAvailable()) return;
+  const chromeLocal = getAvailableChromeLocal();
+  if (!chromeLocal) return;
   if (!track.videoId || track.videoId === 'unknown') return;
   if (!track.data?.events || track.data.events.length === 0) return;
 
@@ -255,10 +260,10 @@ export async function saveCachedCaptionTrack(track: TrackCapturedPayload): Promi
         [CAPTION_CACHE_INDEX_KEY]: index
       };
 
-      await chrome.storage.local.set(writes);
+      await chromeLocal.set(writes);
 
       if (expiredKeys.length > 0) {
-        await chrome.storage.local.remove(expiredKeys);
+        await chromeLocal.remove(expiredKeys);
       }
     } catch (err) {
       console.warn('[LangAI] Error saving caption track to cache:', err);

@@ -385,15 +385,16 @@ describe('@langai/storage IndexedDB v4 watch_history, sync_outbox, and sync curs
     await deleteTestDatabase();
   });
 
-  it('upgrades seamlessly from v3 to v4 preserving existing stores and creating v4 stores', async () => {
+  it('upgrades seamlessly from v3 to latest schema preserving existing stores and creating v4/v5 stores', async () => {
     await seedLegacyV3DatabaseForTesting();
 
-    const v4Db = await getDB();
-    expect(v4Db.version).toBe(DB_VERSION);
-    expect(v4Db.version).toBe(4);
-    expect(v4Db.objectStoreNames.contains('vocabulary_cards')).toBe(true);
-    expect(v4Db.objectStoreNames.contains('watch_history')).toBe(true);
-    expect(v4Db.objectStoreNames.contains('sync_outbox')).toBe(true);
+    const upgradedDb = await getDB();
+    expect(upgradedDb.version).toBe(DB_VERSION);
+    expect(upgradedDb.version).toBe(5);
+    expect(upgradedDb.objectStoreNames.contains('vocabulary_cards')).toBe(true);
+    expect(upgradedDb.objectStoreNames.contains('watch_history')).toBe(true);
+    expect(upgradedDb.objectStoreNames.contains('sync_outbox')).toBe(true);
+    expect(upgradedDb.objectStoreNames.contains('kv_meta')).toBe(true);
   });
 
   it('performs full watch_history CRUD and videoId index lookup', async () => {

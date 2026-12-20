@@ -10,6 +10,22 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./trainer": {
+      "types": "./src/entries/trainer.ts",
+      "default": "./src/entries/trainer.ts"
+    },
+    "./word-popup": {
+      "types": "./src/entries/word-popup.ts",
+      "default": "./src/entries/word-popup.ts"
+    },
+    "./themes": {
+      "types": "./src/styles/themes.ts",
+      "default": "./src/styles/themes.ts"
+    },
+    "./auth-utils": {
+      "types": "./src/utils/passwordStrength.ts",
+      "default": "./src/utils/passwordStrength.ts"
+    },
     "./styles/themes.css": "./src/styles/themes.css",
     "./styles/hud.css": "./src/styles/hud.css",
     "./styles/popup.css": "./src/styles/popup.css"

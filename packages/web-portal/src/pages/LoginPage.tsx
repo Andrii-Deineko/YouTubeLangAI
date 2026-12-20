@@ -7,7 +7,7 @@ import {
   buildEmailSuggestions,
   evaluatePasswordStrength,
   generateStrongPassword
-} from '../utils/passwordStrength';
+} from '@langai/ui/auth-utils';
 
 interface GoogleCredentialResponse {
   credential?: string;

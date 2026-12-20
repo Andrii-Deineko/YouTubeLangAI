@@ -1,3 +1,5 @@
+import { getChromeUiGlobal } from './chromeGlobal';
+
 /**
  * Converts an arbitrary http(s) URL into a Chrome MV3 host permission origin pattern (without port).
  */
@@ -27,17 +29,18 @@ export async function ensureHostPermissionForUrl(
   if (!originPattern) {
     return { granted: false, originPattern: null };
   }
-  if (typeof chrome === 'undefined' || !chrome.permissions?.request) {
+  const permissions = getChromeUiGlobal()?.permissions;
+  if (!permissions?.request) {
     return { granted: true, originPattern };
   }
   try {
-    if (chrome.permissions.contains) {
-      const already = await chrome.permissions.contains({ origins: [originPattern] });
+    if (permissions.contains) {
+      const already = await permissions.contains({ origins: [originPattern] });
       if (already) {
         return { granted: true, originPattern };
       }
     }
-    const granted = await chrome.permissions.request({ origins: [originPattern] });
+    const granted = await permissions.request({ origins: [originPattern] });
     return { granted, originPattern };
   } catch {
     return { granted: false, originPattern };
@@ -50,9 +53,10 @@ export async function ensureHostPermissionForUrl(
 export async function hasHostPermissionForUrl(rawUrl: string): Promise<boolean> {
   const originPattern = toOriginPermissionPattern(rawUrl);
   if (!originPattern) return false;
-  if (typeof chrome === 'undefined' || !chrome.permissions?.contains) return true;
+  const contains = getChromeUiGlobal()?.permissions?.contains;
+  if (!contains) return true;
   try {
-    return await chrome.permissions.contains({ origins: [originPattern] });
+    return await contains({ origins: [originPattern] });
   } catch {
     return false;
   }

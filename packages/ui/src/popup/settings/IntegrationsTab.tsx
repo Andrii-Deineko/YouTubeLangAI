@@ -21,6 +21,7 @@ import type {
 } from '@langai/contracts';
 import { clearAllCaches, getCachedModels, saveCachedModels } from '@langai/storage';
 import { getUiStrings } from '../../i18n/translations';
+import { getChromeUiGlobal } from '../../utils/chromeGlobal';
 import { isLocalBaseUrl, resolveChatCompletionsUrl } from '../../utils/llm';
 import { ensureHostPermissionForUrl, hasHostPermissionForUrl } from '../../utils/permissions';
 import {
@@ -62,15 +63,17 @@ const LLM_PRESETS = [
   }
 ];
 
-function sendAnkiTest(url: string): Promise<AnkiTestResponse> {
+function sendIntegrationsMessage<TRes>(request: RuntimeRequest): Promise<TRes> {
   return new Promise((resolve, reject) => {
-    const request: RuntimeRequest = {
-      type: 'ANKI_TEST',
-      payload: { url }
-    };
-    chrome.runtime.sendMessage(request, (response: AnkiTestResponse | undefined) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
+    const sendMessage = getChromeUiGlobal()?.runtime?.sendMessage;
+    if (typeof sendMessage !== 'function') {
+      reject(new Error('Extension runtime unavailable'));
+      return;
+    }
+    sendMessage<TRes>(request, (response: TRes | undefined) => {
+      const lastError = getChromeUiGlobal()?.runtime?.lastError;
+      if (lastError) {
+        reject(new Error(lastError.message ?? 'Extension runtime error'));
         return;
       }
       if (!response) {
@@ -82,23 +85,17 @@ function sendAnkiTest(url: string): Promise<AnkiTestResponse> {
   });
 }
 
+function sendAnkiTest(url: string): Promise<AnkiTestResponse> {
+  return sendIntegrationsMessage<AnkiTestResponse>({
+    type: 'ANKI_TEST',
+    payload: { url }
+  });
+}
+
 function sendLLMTest(llmConfig: LLMConfig): Promise<LLMTestResponse> {
-  return new Promise((resolve, reject) => {
-    const request: RuntimeRequest = {
-      type: 'LLM_TEST',
-      payload: { llmConfig }
-    };
-    chrome.runtime.sendMessage(request, (response: LLMTestResponse | undefined) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-        return;
-      }
-      if (!response) {
-        reject(new Error('No response from service worker'));
-        return;
-      }
-      resolve(response);
-    });
+  return sendIntegrationsMessage<LLMTestResponse>({
+    type: 'LLM_TEST',
+    payload: { llmConfig }
   });
 }
 
@@ -106,22 +103,9 @@ function sendFetchAvailableModels(
   baseUrl: string,
   apiKey: string
 ): Promise<FetchModelsResponse> {
-  return new Promise((resolve, reject) => {
-    const request: RuntimeRequest = {
-      type: 'FETCH_AVAILABLE_MODELS',
-      payload: { baseUrl, apiKey }
-    };
-    chrome.runtime.sendMessage(request, (response: FetchModelsResponse | undefined) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-        return;
-      }
-      if (!response) {
-        reject(new Error('No response from service worker'));
-        return;
-      }
-      resolve(response);
-    });
+  return sendIntegrationsMessage<FetchModelsResponse>({
+    type: 'FETCH_AVAILABLE_MODELS',
+    payload: { baseUrl, apiKey }
   });
 }
 

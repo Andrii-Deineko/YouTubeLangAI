@@ -10,6 +10,7 @@ import {
   type UserSettings
 } from '@langai/contracts';
 import { getUiStrings } from '../../i18n/translations';
+import { getChromeUiGlobal } from '../../utils/chromeGlobal';
 import { ToggleSwitch } from '../ToggleSwitch';
 import {
   accentBtnStyle,
@@ -86,18 +87,20 @@ function formatServiceHosts(svc: ServiceDescriptor): string {
 }
 
 function hasChromeRuntime(): boolean {
-  return typeof chrome !== 'undefined' && typeof chrome.runtime?.sendMessage === 'function';
+  return typeof getChromeUiGlobal()?.runtime?.sendMessage === 'function';
 }
 
 function sendRuntime<TRes>(request: RuntimeRequest): Promise<TRes> {
   return new Promise((resolve, reject) => {
-    if (!hasChromeRuntime()) {
+    const sendMessage = getChromeUiGlobal()?.runtime?.sendMessage;
+    if (typeof sendMessage !== 'function') {
       reject(new Error('Extension runtime unavailable'));
       return;
     }
-    chrome.runtime.sendMessage(request, (res: TRes | undefined) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
+    sendMessage<TRes>(request, (res: TRes | undefined) => {
+      const lastError = getChromeUiGlobal()?.runtime?.lastError;
+      if (lastError) {
+        reject(new Error(lastError.message ?? 'Extension runtime error'));
         return;
       }
       if (!res) {
@@ -138,23 +141,25 @@ export function GeneralTab({
         .catch(() => undefined);
     }
 
-    if (typeof chrome !== 'undefined' && typeof chrome.tabs?.query === 'function') {
-      chrome.tabs.query({ active: true, currentWindow: true }, async (tabs) => {
+    const queryTabs = getChromeUiGlobal()?.tabs?.query;
+    if (typeof queryTabs === 'function') {
+      queryTabs({ active: true, currentWindow: true }, async (tabs) => {
         if (!active || !tabs[0]?.url) return;
         try {
           const urlObj = new URL(tabs[0].url);
           if (urlObj.protocol === 'http:' || urlObj.protocol === 'https:') {
             const host = urlObj.hostname;
             setCurrentSiteHostname(host);
-            if (typeof chrome.permissions?.contains === 'function') {
+            const containsPerm = getChromeUiGlobal()?.permissions?.contains;
+            if (typeof containsPerm === 'function') {
               const cleanHost = normalizeHostname(host);
-              const hasBroad = await chrome.permissions.contains({ origins: ['https://*/*'] });
+              const hasBroad = await containsPerm({ origins: ['https://*/*'] });
               const hasOrigin =
                 hasBroad ||
-                (await chrome.permissions.contains({ origins: [`${urlObj.origin}/*`] }));
+                (await containsPerm({ origins: [`${urlObj.origin}/*`] }));
               const hasSpecific =
                 hasOrigin ||
-                (await chrome.permissions.contains({ origins: [`*://${cleanHost}/*`] }));
+                (await containsPerm({ origins: [`*://${cleanHost}/*`] }));
               if (active) setHasCurrentSitePermission(hasSpecific);
             }
           }
@@ -188,10 +193,9 @@ export function GeneralTab({
         ];
         const origins =
           serviceOrigins.length > 0 ? Array.from(new Set(serviceOrigins)) : ['*://*/*'];
+        const requestPerm = getChromeUiGlobal()?.permissions?.request;
         const granted =
-          typeof chrome !== 'undefined' && typeof chrome.permissions?.request === 'function'
-            ? await chrome.permissions.request({ origins })
-            : true;
+          typeof requestPerm === 'function' ? await requestPerm({ origins }) : true;
 
         if (!granted) {
           setServiceErrors((prev) => ({
@@ -303,9 +307,10 @@ export function GeneralTab({
         ? [`*://${cleanHost}/*`]
         : [`*://*.${cleanHost}/*`, `*://${cleanHost}/*`];
 
+      const requestPerm = getChromeUiGlobal()?.permissions?.request;
       const granted =
-        typeof chrome !== 'undefined' && typeof chrome.permissions?.request === 'function'
-          ? await chrome.permissions.request({ origins: requestOrigins })
+        typeof requestPerm === 'function'
+          ? await requestPerm({ origins: requestOrigins })
           : true;
 
       if (!granted) {

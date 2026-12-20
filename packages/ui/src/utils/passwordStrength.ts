@@ -35,7 +35,10 @@ const SYMBOLS = '!@#$%^&*()-_=+';
 const ALL_CHARS = UPPER + LOWER + DIGITS + SYMBOLS;
 
 function randomIndex(max: number): number {
-  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    typeof globalThis.crypto.getRandomValues === 'function'
+  ) {
     const buf = new Uint32Array(1);
     globalThis.crypto.getRandomValues(buf);
     return (buf[0] ?? 0) % max;
@@ -107,7 +110,8 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
   const label: PasswordStrengthLabel =
     score <= 1 ? 'weak' : score === 2 ? 'fair' : score === 3 ? 'good' : 'strong';
 
-  const meetsRequirements = minLength && (classCount >= 3 || (password.length >= 12 && classCount >= 2));
+  const meetsRequirements =
+    minLength && (classCount >= 3 || (password.length >= 12 && classCount >= 2));
   const autoApproved = password.length >= 12 && classCount === 4;
 
   return {
@@ -123,4 +127,8 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
       hasSymbol
     }
   };
+}
+
+export function isStrongPasswordAutoApproved(password: string): boolean {
+  return evaluatePasswordStrength(password).autoApproved;
 }

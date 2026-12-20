@@ -24,6 +24,7 @@ import {
   updateVocabularyCard
 } from '@langai/storage';
 import { getUiStrings } from '../i18n/translations';
+import { getChromeUiGlobal } from '../utils/chromeGlobal';
 import { FlashcardTrainer } from './FlashcardTrainer';
 import { MarqueeText } from './MarqueeText';
 import { SettingsPanel } from './SettingsPanel';
@@ -171,16 +172,17 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
       }
     );
 
-    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-      void chrome.storage.local
+    const chromeLocal = getChromeUiGlobal()?.storage?.local;
+    if (chromeLocal) {
+      void chromeLocal
         .get('cinelingua_pending_popup_tab')
-        .then((res) => {
+        .then((res: Record<string, unknown>) => {
           if (!mounted) return;
           const pending = res?.cinelingua_pending_popup_tab as
             | { tab?: AppTab; ts?: number }
             | undefined;
           if (pending?.tab) {
-            void chrome.storage.local.remove('cinelingua_pending_popup_tab');
+            void chromeLocal.remove('cinelingua_pending_popup_tab');
             const isFresh = typeof pending.ts === 'number' && Date.now() - pending.ts < 15000;
             if (
               isFresh &&
@@ -235,19 +237,18 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
     const winHeight = Math.min(960, Math.max(740, Math.round(availH * 0.86)));
     const winWidth = Math.min(640, Math.max(460, targetWidth + 24));
 
-    if (typeof chrome !== 'undefined' && chrome.windows?.create) {
-      void chrome.windows
-        .create({
-          url: targetUrl,
-          type: 'popup',
-          width: winWidth,
-          height: winHeight
-        })
-        .then(() => {
-          if (viewMode === 'popup') {
-            window.close();
-          }
-        });
+    const createWindow = getChromeUiGlobal()?.windows?.create;
+    if (createWindow) {
+      void createWindow({
+        url: targetUrl,
+        type: 'popup',
+        width: winWidth,
+        height: winHeight
+      }).then(() => {
+        if (viewMode === 'popup') {
+          window.close();
+        }
+      });
     } else {
       window.open(
         targetUrl,
@@ -267,8 +268,9 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
     }
     if (!targetUrl) return;
 
-    if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
-      void chrome.tabs.create({ url: targetUrl });
+    const createTab = getChromeUiGlobal()?.tabs?.create;
+    if (createTab) {
+      void createTab({ url: targetUrl });
     } else {
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }

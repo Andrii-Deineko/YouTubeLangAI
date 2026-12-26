@@ -1,6 +1,7 @@
 export interface ChromeTabLike {
   id?: number;
   url?: string;
+  pendingUrl?: string;
 }
 
 export interface ChromeUiGlobalLike {
@@ -23,7 +24,12 @@ export interface ChromeUiGlobalLike {
   tabs?: {
     create?: (createProperties: { url?: string }) => Promise<unknown>;
     query?: (
-      queryInfo: { active?: boolean; currentWindow?: boolean },
+      queryInfo: {
+        active?: boolean;
+        currentWindow?: boolean;
+        lastFocusedWindow?: boolean;
+        windowType?: 'normal' | 'popup' | 'panel' | 'app' | 'devtools';
+      },
       callback: (tabs: ChromeTabLike[]) => void | Promise<void>
     ) => void;
   };

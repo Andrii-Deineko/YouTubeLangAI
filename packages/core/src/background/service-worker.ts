@@ -855,7 +855,8 @@ export function initServiceWorker(
               ? {
                   builtInServiceId: matchedBuiltIn.id,
                   builtInServiceName: matchedBuiltIn.name,
-                  builtInEnabled
+                  builtInEnabled,
+                  builtInIsStatic: !matchedBuiltIn.capabilities.dynamicModule
                 }
               : {}),
             customDomainEnabled: Boolean(customEntry && hasPermission),

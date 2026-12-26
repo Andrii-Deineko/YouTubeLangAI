@@ -65,12 +65,12 @@ const LLM_PRESETS = [
 
 function sendIntegrationsMessage<TRes>(request: RuntimeRequest): Promise<TRes> {
   return new Promise((resolve, reject) => {
-    const sendMessage = getChromeUiGlobal()?.runtime?.sendMessage;
-    if (typeof sendMessage !== 'function') {
+    const runtime = getChromeUiGlobal()?.runtime;
+    if (!runtime || typeof runtime.sendMessage !== 'function') {
       reject(new Error('Extension runtime unavailable'));
       return;
     }
-    sendMessage<TRes>(request, (response: TRes | undefined) => {
+    runtime.sendMessage<TRes>(request, (response: TRes | undefined) => {
       const lastError = getChromeUiGlobal()?.runtime?.lastError;
       if (lastError) {
         reject(new Error(lastError.message ?? 'Extension runtime error'));

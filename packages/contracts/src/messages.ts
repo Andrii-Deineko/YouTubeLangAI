@@ -338,6 +338,7 @@ export interface ActiveTabPlayerStatus {
   builtInServiceId?: string;
   builtInServiceName?: string;
   builtInEnabled?: boolean;
+  builtInIsStatic?: boolean;
   customDomainEnabled: boolean;
   hasPermission: boolean;
   detectedPlayerId: string | null;

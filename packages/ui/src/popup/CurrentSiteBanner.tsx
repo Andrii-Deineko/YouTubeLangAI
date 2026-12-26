@@ -5,24 +5,85 @@ import type {
   ActiveTabPlayerStatusResponse,
   CustomDomainActionResponse,
   RuntimeRequest,
+  ServiceDescriptor,
   UiLanguage
 } from '@langai/contracts';
 import { getUiStrings } from '../i18n/translations';
-import { getChromeUiGlobal } from '../utils/chromeGlobal';
+import { getChromeUiGlobal, type ChromeTabLike } from '../utils/chromeGlobal';
 import { ToggleSwitch } from './ToggleSwitch';
 
 export interface CurrentSiteBannerProps {
   uiLanguage: UiLanguage;
+  services?: readonly ServiceDescriptor[];
+}
+
+const EMPTY_SERVICES: readonly ServiceDescriptor[] = [];
+
+function normalizeHostname(raw: string): string {
+  return raw.trim().toLowerCase().replace(/^www\./, '');
+}
+
+function matchesStaticServiceHost(
+  hostname: string,
+  services: readonly ServiceDescriptor[]
+): boolean {
+  const cleanHost = normalizeHostname(hostname);
+  if (!cleanHost) return false;
+
+  for (const svc of services) {
+    if (svc.capabilities.dynamicModule) continue;
+    for (const pattern of svc.hostMatches) {
+      const hostMatch = pattern
+        .replace(/^(?:\*|https?):\/\//i, '')
+        .split('/')[0]
+        ?.toLowerCase();
+      if (!hostMatch || hostMatch === '*') continue;
+      if (hostMatch.startsWith('*.')) {
+        const base = hostMatch.slice(2);
+        if (cleanHost === base || cleanHost.endsWith(`.${base}`)) {
+          return true;
+        }
+      } else {
+        const normalizedPattern = normalizeHostname(hostMatch);
+        if (cleanHost === normalizedPattern || cleanHost.endsWith(`.${normalizedPattern}`)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function parseSupportedTabUrl(
+  rawUrl: string | undefined,
+  services: readonly ServiceDescriptor[]
+): { hostname: string; originPattern: string; isStaticBuiltIn: boolean } | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    const hostname = parsed.hostname.toLowerCase();
+    if (!hostname) return null;
+    return {
+      hostname,
+      originPattern: `${parsed.protocol}//${hostname}/*`,
+      isStaticBuiltIn: matchesStaticServiceHost(hostname, services)
+    };
+  } catch {
+    return null;
+  }
 }
 
 function sendRuntime<TRes>(request: RuntimeRequest): Promise<TRes> {
   return new Promise((resolve, reject) => {
-    const sendMessage = getChromeUiGlobal()?.runtime?.sendMessage;
-    if (typeof sendMessage !== 'function') {
+    const runtime = getChromeUiGlobal()?.runtime;
+    if (!runtime || typeof runtime.sendMessage !== 'function') {
       reject(new Error('Extension runtime unavailable'));
       return;
     }
-    sendMessage<TRes>(request, (res: TRes | undefined) => {
+    runtime.sendMessage<TRes>(request, (res: TRes | undefined) => {
       const lastError = getChromeUiGlobal()?.runtime?.lastError;
       if (lastError) {
         reject(new Error(lastError.message ?? 'Extension runtime error'));
@@ -37,7 +98,44 @@ function sendRuntime<TRes>(request: RuntimeRequest): Promise<TRes> {
   });
 }
 
-export function CurrentSiteBanner({ uiLanguage }: CurrentSiteBannerProps): ReactElement | null {
+function queryActiveBrowserTab(
+  callback: (tab: { id?: number; url: string } | null) => void
+): void {
+  const tabsApi = getChromeUiGlobal()?.tabs;
+  if (!tabsApi || typeof tabsApi.query !== 'function') {
+    callback(null);
+    return;
+  }
+
+  const pickTab = (tabs: ChromeTabLike[]): { id?: number; url: string } | null => {
+    const first = tabs[0];
+    const url = first?.url || first?.pendingUrl || '';
+    if (!url) return null;
+    return { id: first?.id, url };
+  };
+
+  tabsApi.query({ active: true, currentWindow: true }, (tabs) => {
+    const current = pickTab(tabs);
+    if (current && /^https?:\/\//i.test(current.url)) {
+      callback(current);
+      return;
+    }
+    // Detached tall-window popup has chrome-extension:// in currentWindow; fall back to normal browser window
+    const tabsApiAgain = getChromeUiGlobal()?.tabs;
+    if (!tabsApiAgain || typeof tabsApiAgain.query !== 'function') {
+      callback(current);
+      return;
+    }
+    tabsApiAgain.query({ active: true, lastFocusedWindow: true, windowType: 'normal' }, (normalTabs) => {
+      callback(pickTab(normalTabs) ?? current);
+    });
+  });
+}
+
+export function CurrentSiteBanner({
+  uiLanguage,
+  services = EMPTY_SERVICES
+}: CurrentSiteBannerProps): ReactElement | null {
   const t = getUiStrings(uiLanguage);
   const [tabInfo, setTabInfo] = useState<{ id?: number; url: string } | null>(null);
   const [status, setStatus] = useState<ActiveTabPlayerStatus | null>(null);
@@ -55,68 +153,49 @@ export function CurrentSiteBanner({ uiLanguage }: CurrentSiteBannerProps): React
         setStatus(res.data);
       }
     } catch {
-      // Ignore if background worker is unavailable
+      // Keep optimistic initial status if background worker is transiently unavailable
     }
   }, []);
 
   useEffect(() => {
     let active = true;
-    const queryTabs = getChromeUiGlobal()?.tabs?.query;
-    if (typeof queryTabs !== 'function') return;
 
-    queryTabs({ active: true, currentWindow: true }, (tabs) => {
-      if (!active) return;
-      const first = tabs[0];
-      if (!first?.url) return;
-      const info = { id: first.id, url: first.url };
-      setTabInfo(info);
-      void refreshStatus(info);
+    queryActiveBrowserTab((tab) => {
+      if (!active || !tab) return;
+      const parsed = parseSupportedTabUrl(tab.url, services);
+      if (!parsed || parsed.isStaticBuiltIn) {
+        setStatus(null);
+        return;
+      }
+
+      setTabInfo(tab);
+      // Show banner immediately on any supported http(s) site while Service Worker status hydrates
+      setStatus((prev) =>
+        prev && prev.hostname === parsed.hostname
+          ? prev
+          : {
+              hostname: parsed.hostname,
+              originPattern: parsed.originPattern,
+              supported: true,
+              builtInIsStatic: false,
+              customDomainEnabled: false,
+              hasPermission: false,
+              detectedPlayerId: null,
+              detectedPlayerName: null,
+              detectedServiceId: null,
+              crossOriginIframeHosts: []
+            }
+      );
+      void refreshStatus(tab);
     });
 
     return () => {
       active = false;
     };
-  }, [refreshStatus]);
+  }, [refreshStatus, services]);
 
-  if (!status || !status.supported || !status.hostname) {
+  if (!status || !status.supported || !status.hostname || status.builtInIsStatic) {
     return null;
-  }
-
-  // If a built-in proprietary service is already enabled for this site, show a minimal status pill
-  if (status.builtInServiceId && status.builtInEnabled) {
-    const activeLabel = status.detectedPlayerName
-      ? t.playerDetectedLabel(status.detectedPlayerName)
-      : t.builtInPlatformActive(status.builtInServiceName ?? status.builtInServiceId);
-
-    return (
-      <div
-        className="mb-2.5 flex shrink-0 items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5"
-        style={{
-          backgroundColor: 'var(--ytai-surface)',
-          borderColor: 'var(--ytai-border)'
-        }}
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
-          <span
-            className="truncate font-mono text-[0.6875rem] font-semibold"
-            style={{ color: 'var(--ytai-text-primary)' }}
-          >
-            {status.hostname}
-          </span>
-        </div>
-        <span
-          className="shrink-0 rounded-md border px-1.5 py-0.5 text-[0.625rem] font-medium"
-          style={{
-            backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.14)',
-            borderColor: 'rgba(var(--ytai-accent-rgb), 0.3)',
-            color: 'var(--ytai-accent)'
-          }}
-        >
-          {activeLabel}
-        </span>
-      </div>
-    );
   }
 
   const handleEnableDomain = async (): Promise<void> => {
@@ -124,10 +203,9 @@ export function CurrentSiteBanner({ uiLanguage }: CurrentSiteBannerProps): React
     setBusy(true);
     setErrorMsg(null);
     try {
-      // Request explicit host permission inside user gesture
-      const requestPerm = getChromeUiGlobal()?.permissions?.request;
-      if (typeof requestPerm === 'function') {
-        const granted = await requestPerm({ origins: [status.originPattern] });
+      const permissionsApi = getChromeUiGlobal()?.permissions;
+      if (permissionsApi && typeof permissionsApi.request === 'function') {
+        const granted = await permissionsApi.request({ origins: [status.originPattern] });
         if (!granted) {
           setErrorMsg(t.sitePermissionDenied(status.hostname));
           return;
@@ -146,6 +224,10 @@ export function CurrentSiteBanner({ uiLanguage }: CurrentSiteBannerProps): React
         setErrorMsg(res.error);
         return;
       }
+
+      setStatus((prev) =>
+        prev ? { ...prev, customDomainEnabled: true, hasPermission: true } : prev
+      );
 
       if (tabInfo) {
         await refreshStatus(tabInfo);
@@ -173,6 +255,20 @@ export function CurrentSiteBanner({ uiLanguage }: CurrentSiteBannerProps): React
         setErrorMsg(res.error);
         return;
       }
+
+      setStatus((prev) =>
+        prev
+          ? {
+              ...prev,
+              customDomainEnabled: false,
+              hasPermission: false,
+              detectedPlayerId: null,
+              detectedPlayerName: null,
+              crossOriginIframeHosts: []
+            }
+          : prev
+      );
+
       if (tabInfo) {
         await refreshStatus(tabInfo);
       }
@@ -189,9 +285,9 @@ export function CurrentSiteBanner({ uiLanguage }: CurrentSiteBannerProps): React
     setErrorMsg(null);
     const iframeOriginPattern = `https://${iframeHost}/*`;
     try {
-      const requestPerm = getChromeUiGlobal()?.permissions?.request;
-      if (typeof requestPerm === 'function') {
-        const granted = await requestPerm({ origins: [iframeOriginPattern] });
+      const permissionsApi = getChromeUiGlobal()?.permissions;
+      if (permissionsApi && typeof permissionsApi.request === 'function') {
+        const granted = await permissionsApi.request({ origins: [iframeOriginPattern] });
         if (!granted) {
           setErrorMsg(t.sitePermissionDenied(iframeHost));
           return;
@@ -225,14 +321,18 @@ export function CurrentSiteBanner({ uiLanguage }: CurrentSiteBannerProps): React
     }
   };
 
+  const isLegacyModuleActive =
+    Boolean(status.builtInServiceId) && Boolean(status.builtInEnabled) && !status.customDomainEnabled;
+
   return (
     <section
       className="mb-2.5 shrink-0 space-y-1.5 rounded-xl border px-2.5 py-2"
       style={{
         backgroundColor: 'var(--ytai-surface)',
-        borderColor: status.customDomainEnabled
-          ? 'rgba(var(--ytai-accent-rgb), 0.35)'
-          : 'var(--ytai-border)'
+        borderColor:
+          status.customDomainEnabled || isLegacyModuleActive
+            ? 'rgba(var(--ytai-accent-rgb), 0.35)'
+            : 'var(--ytai-border)'
       }}
     >
       {status.customDomainEnabled ? (
@@ -271,6 +371,30 @@ export function CurrentSiteBanner({ uiLanguage }: CurrentSiteBannerProps): React
               }
             }}
           />
+        </div>
+      ) : isLegacyModuleActive ? (
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+            <span
+              className="truncate font-mono text-[0.6875rem] font-semibold"
+              style={{ color: 'var(--ytai-text-primary)' }}
+            >
+              {status.hostname}
+            </span>
+          </div>
+          <span
+            className="shrink-0 rounded-md border px-1.5 py-0.5 text-[0.625rem] font-medium"
+            style={{
+              backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.14)',
+              borderColor: 'rgba(var(--ytai-accent-rgb), 0.3)',
+              color: 'var(--ytai-accent)'
+            }}
+          >
+            {status.detectedPlayerName
+              ? t.playerDetectedLabel(status.detectedPlayerName)
+              : t.builtInPlatformActive(status.builtInServiceName ?? status.builtInServiceId ?? '')}
+          </span>
         </div>
       ) : (
         <div className="flex items-center justify-between gap-2">

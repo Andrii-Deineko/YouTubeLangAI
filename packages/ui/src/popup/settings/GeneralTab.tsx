@@ -92,12 +92,12 @@ function hasChromeRuntime(): boolean {
 
 function sendRuntime<TRes>(request: RuntimeRequest): Promise<TRes> {
   return new Promise((resolve, reject) => {
-    const sendMessage = getChromeUiGlobal()?.runtime?.sendMessage;
-    if (typeof sendMessage !== 'function') {
+    const runtime = getChromeUiGlobal()?.runtime;
+    if (!runtime || typeof runtime.sendMessage !== 'function') {
       reject(new Error('Extension runtime unavailable'));
       return;
     }
-    sendMessage<TRes>(request, (res: TRes | undefined) => {
+    runtime.sendMessage<TRes>(request, (res: TRes | undefined) => {
       const lastError = getChromeUiGlobal()?.runtime?.lastError;
       if (lastError) {
         reject(new Error(lastError.message ?? 'Extension runtime error'));
@@ -141,25 +141,25 @@ export function GeneralTab({
         .catch(() => undefined);
     }
 
-    const queryTabs = getChromeUiGlobal()?.tabs?.query;
-    if (typeof queryTabs === 'function') {
-      queryTabs({ active: true, currentWindow: true }, async (tabs) => {
+    const tabsApi = getChromeUiGlobal()?.tabs;
+    if (tabsApi && typeof tabsApi.query === 'function') {
+      tabsApi.query({ active: true, currentWindow: true }, async (tabs) => {
         if (!active || !tabs[0]?.url) return;
         try {
           const urlObj = new URL(tabs[0].url);
           if (urlObj.protocol === 'http:' || urlObj.protocol === 'https:') {
             const host = urlObj.hostname;
             setCurrentSiteHostname(host);
-            const containsPerm = getChromeUiGlobal()?.permissions?.contains;
-            if (typeof containsPerm === 'function') {
+            const permissionsApi = getChromeUiGlobal()?.permissions;
+            if (permissionsApi && typeof permissionsApi.contains === 'function') {
               const cleanHost = normalizeHostname(host);
-              const hasBroad = await containsPerm({ origins: ['https://*/*'] });
+              const hasBroad = await permissionsApi.contains({ origins: ['https://*/*'] });
               const hasOrigin =
                 hasBroad ||
-                (await containsPerm({ origins: [`${urlObj.origin}/*`] }));
+                (await permissionsApi.contains({ origins: [`${urlObj.origin}/*`] }));
               const hasSpecific =
                 hasOrigin ||
-                (await containsPerm({ origins: [`*://${cleanHost}/*`] }));
+                (await permissionsApi.contains({ origins: [`*://${cleanHost}/*`] }));
               if (active) setHasCurrentSitePermission(hasSpecific);
             }
           }
@@ -193,9 +193,11 @@ export function GeneralTab({
         ];
         const origins =
           serviceOrigins.length > 0 ? Array.from(new Set(serviceOrigins)) : ['*://*/*'];
-        const requestPerm = getChromeUiGlobal()?.permissions?.request;
+        const permissionsApi = getChromeUiGlobal()?.permissions;
         const granted =
-          typeof requestPerm === 'function' ? await requestPerm({ origins }) : true;
+          permissionsApi && typeof permissionsApi.request === 'function'
+            ? await permissionsApi.request({ origins })
+            : true;
 
         if (!granted) {
           setServiceErrors((prev) => ({
@@ -307,10 +309,10 @@ export function GeneralTab({
         ? [`*://${cleanHost}/*`]
         : [`*://*.${cleanHost}/*`, `*://${cleanHost}/*`];
 
-      const requestPerm = getChromeUiGlobal()?.permissions?.request;
+      const permissionsApi = getChromeUiGlobal()?.permissions;
       const granted =
-        typeof requestPerm === 'function'
-          ? await requestPerm({ origins: requestOrigins })
+        permissionsApi && typeof permissionsApi.request === 'function'
+          ? await permissionsApi.request({ origins: requestOrigins })
           : true;
 
       if (!granted) {

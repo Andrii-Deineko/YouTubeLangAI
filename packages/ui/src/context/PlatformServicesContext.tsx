@@ -73,9 +73,8 @@ export interface PlatformServices {
 function sendChromeRuntimeMessage<TRes>(message: RuntimeRequest): Promise<TRes> {
   return new Promise((resolve, reject) => {
     try {
-      const chromeApi = getChromeUiGlobal();
-      const sendMessage = chromeApi?.runtime?.sendMessage;
-      if (!chromeApi?.runtime?.id || typeof sendMessage !== 'function') {
+      const runtime = getChromeUiGlobal()?.runtime;
+      if (!runtime?.id || typeof runtime.sendMessage !== 'function') {
         reject(
           new PlatformRuntimeError(
             'RUNTIME_UNAVAILABLE',
@@ -85,7 +84,7 @@ function sendChromeRuntimeMessage<TRes>(message: RuntimeRequest): Promise<TRes> 
         return;
       }
 
-      sendMessage<TRes>(message, (response: TRes | undefined) => {
+      runtime.sendMessage<TRes>(message, (response: TRes | undefined) => {
         const lastError = getChromeUiGlobal()?.runtime?.lastError;
         if (lastError) {
           reject(new Error(lastError.message ?? 'Extension runtime error'));
@@ -147,8 +146,8 @@ export const defaultChromePlatformServices: PlatformServices = {
   fetchLexiconEntry({ lang, lemma, includeKorp }: FetchLexiconEntryParams): Promise<LexiconEntry | null> {
     return new Promise((resolve) => {
       try {
-        const sendMessage = getChromeUiGlobal()?.runtime?.sendMessage;
-        if (typeof sendMessage !== 'function') {
+        const runtime = getChromeUiGlobal()?.runtime;
+        if (!runtime || typeof runtime.sendMessage !== 'function') {
           resolve(null);
           return;
         }
@@ -160,7 +159,7 @@ export const defaultChromePlatformServices: PlatformServices = {
             ...(includeKorp !== undefined ? { includeKorp } : {})
           }
         };
-        sendMessage<FetchLexiconEntryResponse>(
+        runtime.sendMessage<FetchLexiconEntryResponse>(
           request,
           (response: FetchLexiconEntryResponse | undefined) => {
             const lastError = getChromeUiGlobal()?.runtime?.lastError;
@@ -180,9 +179,9 @@ export const defaultChromePlatformServices: PlatformServices = {
   async openExternalUrl(url: string): Promise<void> {
     if (!url) return;
     try {
-      const createTab = getChromeUiGlobal()?.tabs?.create;
-      if (typeof createTab === 'function') {
-        await createTab({ url });
+      const tabsApi = getChromeUiGlobal()?.tabs;
+      if (tabsApi && typeof tabsApi.create === 'function') {
+        await tabsApi.create({ url });
         return;
       }
     } catch {

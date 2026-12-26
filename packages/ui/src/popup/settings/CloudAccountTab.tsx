@@ -40,12 +40,12 @@ export interface CloudAccountTabProps {
 
 function sendRuntimeMessage<T>(request: RuntimeRequest): Promise<T> {
   return new Promise((resolve, reject) => {
-    const sendMessage = getChromeUiGlobal()?.runtime?.sendMessage;
-    if (typeof sendMessage !== 'function') {
+    const runtime = getChromeUiGlobal()?.runtime;
+    if (!runtime || typeof runtime.sendMessage !== 'function') {
       reject(new Error('Extension runtime unavailable'));
       return;
     }
-    sendMessage<T>(request, (response: T | undefined) => {
+    runtime.sendMessage<T>(request, (response: T | undefined) => {
       const lastError = getChromeUiGlobal()?.runtime?.lastError;
       if (lastError) {
         reject(new Error(lastError.message ?? 'Extension runtime error'));

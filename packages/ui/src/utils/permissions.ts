@@ -53,10 +53,10 @@ export async function ensureHostPermissionForUrl(
 export async function hasHostPermissionForUrl(rawUrl: string): Promise<boolean> {
   const originPattern = toOriginPermissionPattern(rawUrl);
   if (!originPattern) return false;
-  const contains = getChromeUiGlobal()?.permissions?.contains;
-  if (!contains) return true;
+  const permissionsApi = getChromeUiGlobal()?.permissions;
+  if (!permissionsApi || typeof permissionsApi.contains !== 'function') return true;
   try {
-    return await contains({ origins: [originPattern] });
+    return await permissionsApi.contains({ origins: [originPattern] });
   } catch {
     return false;
   }

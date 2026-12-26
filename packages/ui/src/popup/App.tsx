@@ -238,18 +238,20 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
     const winHeight = Math.min(960, Math.max(740, Math.round(availH * 0.86)));
     const winWidth = Math.min(640, Math.max(460, targetWidth + 24));
 
-    const createWindow = getChromeUiGlobal()?.windows?.create;
-    if (createWindow) {
-      void createWindow({
-        url: targetUrl,
-        type: 'popup',
-        width: winWidth,
-        height: winHeight
-      }).then(() => {
-        if (viewMode === 'popup') {
-          window.close();
-        }
-      });
+    const windowsApi = getChromeUiGlobal()?.windows;
+    if (windowsApi && typeof windowsApi.create === 'function') {
+      void windowsApi
+        .create({
+          url: targetUrl,
+          type: 'popup',
+          width: winWidth,
+          height: winHeight
+        })
+        .then(() => {
+          if (viewMode === 'popup') {
+            window.close();
+          }
+        });
     } else {
       window.open(
         targetUrl,
@@ -269,9 +271,9 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
     }
     if (!targetUrl) return;
 
-    const createTab = getChromeUiGlobal()?.tabs?.create;
-    if (createTab) {
-      void createTab({ url: targetUrl });
+    const tabsApi = getChromeUiGlobal()?.tabs;
+    if (tabsApi && typeof tabsApi.create === 'function') {
+      void tabsApi.create({ url: targetUrl });
     } else {
       window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }
@@ -373,7 +375,9 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
         </header>
 
         {/* Active Tab 1-Click Player Activation */}
-        {!isFullscreen && <CurrentSiteBanner uiLanguage={settings.uiLanguage} />}
+        {!isFullscreen && (
+          <CurrentSiteBanner uiLanguage={settings.uiLanguage} services={services} />
+        )}
 
         {/* Navigation Tabs */}
         <nav

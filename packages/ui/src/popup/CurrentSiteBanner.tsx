@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
-import { Globe, Loader2, Play, ShieldAlert } from 'lucide-react';
+import { Globe, Loader2, ShieldAlert } from 'lucide-react';
 import type {
   ActiveTabPlayerStatus,
   ActiveTabPlayerStatusResponse,
@@ -326,39 +326,38 @@ export function CurrentSiteBanner({
 
   return (
     <section
-      className="mb-2.5 shrink-0 space-y-1.5 rounded-xl border px-2.5 py-2"
+      className="mb-2 shrink-0 space-y-1 rounded-xl border px-2.5 py-1.5"
       style={{
-        backgroundColor: 'var(--ytai-surface)',
+        backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.35)',
         borderColor:
           status.customDomainEnabled || isLegacyModuleActive
-            ? 'rgba(var(--ytai-accent-rgb), 0.35)'
+            ? 'rgba(var(--ytai-accent-rgb), 0.3)'
             : 'var(--ytai-border)'
       }}
     >
       {status.customDomainEnabled ? (
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
-              <span
-                className="truncate font-mono text-[0.6875rem] font-semibold"
-                style={{ color: 'var(--ytai-text-primary)' }}
-              >
-                {status.hostname}
-              </span>
-            </div>
-            <div
-              className="mt-0.5 truncate text-[0.625rem]"
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+            <span
+              className="truncate font-mono text-[0.6875rem] font-medium"
+              style={{ color: 'var(--ytai-text-primary)' }}
+            >
+              {status.hostname}
+            </span>
+            <span
+              className="truncate text-[0.625rem]"
               style={{
                 color: status.detectedPlayerName
                   ? 'var(--ytai-accent)'
                   : 'var(--ytai-text-muted, var(--ytai-text-secondary))'
               }}
             >
+              ·{' '}
               {status.detectedPlayerName
                 ? t.playerDetectedLabel(status.detectedPlayerName)
                 : t.playerWaitingLabel}
-            </div>
+            </span>
           </div>
 
           <ToggleSwitch
@@ -374,22 +373,18 @@ export function CurrentSiteBanner({
         </div>
       ) : isLegacyModuleActive ? (
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
             <span
-              className="truncate font-mono text-[0.6875rem] font-semibold"
+              className="truncate font-mono text-[0.6875rem] font-medium"
               style={{ color: 'var(--ytai-text-primary)' }}
             >
               {status.hostname}
             </span>
           </div>
           <span
-            className="shrink-0 rounded-md border px-1.5 py-0.5 text-[0.625rem] font-medium"
-            style={{
-              backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.14)',
-              borderColor: 'rgba(var(--ytai-accent-rgb), 0.3)',
-              color: 'var(--ytai-accent)'
-            }}
+            className="shrink-0 text-[0.625rem] font-medium"
+            style={{ color: 'var(--ytai-accent)' }}
           >
             {status.detectedPlayerName
               ? t.playerDetectedLabel(status.detectedPlayerName)
@@ -414,19 +409,18 @@ export function CurrentSiteBanner({
           <button
             type="button"
             disabled={busy}
+            title={t.enablePlayerOnSite(status.hostname)}
+            aria-label={t.enablePlayerOnSite(status.hostname)}
             onClick={() => void handleEnableDomain()}
             style={{
-              backgroundColor: 'var(--ytai-accent)',
-              color: 'var(--ytai-accent-fg, #ffffff)'
+              backgroundColor: 'var(--ytai-control-bg)',
+              borderColor: 'var(--ytai-border)',
+              color: 'var(--ytai-text-primary)'
             }}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[0.6875rem] font-semibold shadow-sm transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            className="flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[0.6875rem] font-medium transition hover:border-[rgba(var(--ytai-accent-rgb),0.45)] hover:text-[var(--ytai-accent)] disabled:opacity-50 cursor-pointer"
           >
-            {busy ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <Play className="h-3 w-3 fill-current" />
-            )}
-            <span className="max-w-[13rem] truncate">{t.enablePlayerOnSite(status.hostname)}</span>
+            {busy && <Loader2 className="h-3 w-3 animate-spin" />}
+            <span>{t.enableSiteBtn}</span>
           </button>
         </div>
       )}

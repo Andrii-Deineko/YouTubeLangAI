@@ -169,12 +169,13 @@ describe('CurrentSiteBanner', () => {
     await flushAsyncEffects();
 
     expect(hostEl.textContent).toContain('videos.example.org');
-    expect(hostEl.textContent).toContain('Enable on videos.example.org');
+    expect(hostEl.textContent).not.toContain('Enable on videos.example.org');
 
-    const enableBtn = Array.from(hostEl.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Enable on videos.example.org')
+    const enableBtn = Array.from(hostEl.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Enable'
     );
     expect(enableBtn).toBeTruthy();
+    expect(enableBtn?.getAttribute('aria-label')).toBe('Enable on videos.example.org');
 
     await act(async () => {
       enableBtn?.click();
@@ -210,7 +211,7 @@ describe('CurrentSiteBanner', () => {
         payload: { hostname: 'videos.example.org' }
       })
     );
-    expect(hostEl.textContent).toContain('Enable on videos.example.org');
+    expect(hostEl.querySelector('button')?.textContent?.trim()).toBe('Enable');
   });
 
   it('shows Enable button on a site whose optional legacy module is disabled', async () => {
@@ -243,7 +244,8 @@ describe('CurrentSiteBanner', () => {
     });
     await flushAsyncEffects();
 
-    expect(hostEl.textContent).toContain('Enable on watch.optional-stream.example');
+    expect(hostEl.textContent).toContain('watch.optional-stream.example');
+    expect(hostEl.querySelector('button')?.textContent?.trim()).toBe('Enable');
   });
 
   it('hides banner on chrome:// pages and on static built-in services', async () => {
@@ -319,6 +321,7 @@ describe('CurrentSiteBanner', () => {
     });
     await flushAsyncEffects();
 
-    expect(hostEl.textContent).toContain('Enable on movies.example.net');
+    expect(hostEl.textContent).toContain('movies.example.net');
+    expect(hostEl.querySelector('button')?.textContent?.trim()).toBe('Enable');
   });
 });

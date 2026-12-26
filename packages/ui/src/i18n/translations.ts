@@ -415,6 +415,7 @@ export interface UiTranslationStrings {
   playerTimeline: string;
 
   // Player-First Universal Active Tab Banner
+  enableSiteBtn: string;
   enablePlayerOnSite: (hostname: string) => string;
   playerDetectedLabel: (playerName: string) => string;
   playerWaitingLabel: string;
@@ -460,7 +461,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     ratingHard: 'Hard',
     ratingGood: 'Good',
     ratingEasy: 'Easy',
-    searchPlaceholder: 'Search word, translation, sentence, video...',
+    searchPlaceholder: 'Search...',
     filterAll: 'All',
     filterDue: 'Due',
     filterNew: 'New',
@@ -732,7 +733,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     learningLangsHint: 'Shown as quick pills when saving native words and in the Trainer selector.',
     toggleHighlightSavedWords: 'Highlight saved words in subtitles by mastery level',
     langFilterMix: 'Mix (all languages)',
-    langFilterAll: 'All languages',
+    langFilterAll: 'All langs',
     masteryNew: 'New',
     masteryLearning: 'Learning',
     masteryFamiliar: 'Familiar',
@@ -853,6 +854,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerTimeline: 'Timeline',
 
     // Player-First Universal Active Tab Banner
+    enableSiteBtn: 'Enable',
     enablePlayerOnSite: (hostname: string) => `Enable on ${hostname}`,
     playerDetectedLabel: (playerName: string) => `Player: ${playerName}`,
     playerWaitingLabel: 'Active · waiting for video player',
@@ -896,7 +898,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     ratingHard: 'Важко',
     ratingGood: 'Добре',
     ratingEasy: 'Легко',
-    searchPlaceholder: 'Пошук слова, перекладу, речення, відео...',
+    searchPlaceholder: 'Пошук...',
     filterAll: 'Усі',
     filterDue: 'До повтору',
     filterNew: 'Нові',
@@ -1292,6 +1294,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerTimeline: 'Шкала часу',
 
     // Player-First Universal Active Tab Banner
+    enableSiteBtn: 'Увімкнути',
     enablePlayerOnSite: (hostname: string) => `Увімкнути плеєр на ${hostname}`,
     playerDetectedLabel: (playerName: string) => `Плеєр: ${playerName}`,
     playerWaitingLabel: 'Активно · очікування відеоплеєра',

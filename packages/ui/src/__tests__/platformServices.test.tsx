@@ -340,12 +340,20 @@ describe('@langai/ui PlatformServicesProvider, WordPopup, QuickWordCard, and cle
     });
     await flushAsyncEffects();
 
-    const searchInput = hostEl.querySelector('input[type="text"]');
-    const langSelect = hostEl.querySelector('select');
+    const searchInput = hostEl.querySelector<HTMLInputElement>('input[type="text"]');
+    const selects = Array.from(hostEl.querySelectorAll('select'));
     const statusTabs = Array.from(hostEl.querySelectorAll('button[role="tab"]'));
 
-    expect(searchInput).toBeTruthy();
-    expect(langSelect).toBeTruthy();
+    expect(searchInput?.placeholder).toBe('Search...');
+    expect(selects).toHaveLength(2);
+    expect(selects[0]?.textContent).toContain('All langs');
+    expect(Array.from(selects[1]?.options ?? []).map((o) => o.text)).toEqual([
+      'All',
+      'Due',
+      'New',
+      'Learning',
+      'Review'
+    ]);
     expect(statusTabs.map((b) => b.textContent)).toEqual([
       'All',
       'Due',

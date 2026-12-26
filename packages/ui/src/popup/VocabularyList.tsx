@@ -154,7 +154,7 @@ export function VocabularyList({
               borderColor: 'var(--ytai-border)',
               color: 'var(--ytai-text-primary)'
             }}
-            className="max-w-[6.75rem] shrink-0 truncate rounded-lg border px-1.5 py-1.5 text-[11px] font-medium focus:outline-none sm:max-w-[8.5rem] cursor-pointer"
+            className="shrink-0 rounded-lg border px-2 py-1.5 text-[11px] font-medium focus:outline-none cursor-pointer"
           >
             {langOptions.map((opt) => (
               <option key={opt.code} value={opt.code}>
@@ -163,6 +163,26 @@ export function VocabularyList({
             ))}
           </select>
 
+          {/* Compact status select for narrow popup (< 640px) */}
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as VocabFilter)}
+            aria-label={t.tabVocabulary}
+            style={{
+              backgroundColor: 'var(--ytai-surface)',
+              borderColor: 'var(--ytai-border)',
+              color: 'var(--ytai-text-primary)'
+            }}
+            className="shrink-0 rounded-lg border px-2 py-1.5 text-[11px] font-medium focus:outline-none sm:hidden cursor-pointer"
+          >
+            {(['all', 'due', 'new', 'learning', 'review'] as const).map((tab) => (
+              <option key={tab} value={tab}>
+                {filterLabels[tab]}
+              </option>
+            ))}
+          </select>
+
+          {/* Inline status buttons for wide / Fullscreen view (>= 640px) */}
           <div
             role="tablist"
             aria-label={t.tabVocabulary}
@@ -170,7 +190,7 @@ export function VocabularyList({
               backgroundColor: 'var(--ytai-surface)',
               borderColor: 'var(--ytai-border)'
             }}
-            className="ytai-no-scrollbar flex min-w-0 shrink items-center gap-0.5 overflow-x-auto rounded-lg border p-0.5"
+            className="hidden shrink-0 items-center gap-0.5 rounded-lg border p-0.5 sm:flex"
           >
             {(['all', 'due', 'new', 'learning', 'review'] as const).map((tab) => (
               <button
@@ -189,7 +209,7 @@ export function VocabularyList({
                         color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
                       }
                 }
-                className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
                   filter === tab
                     ? 'shadow-sm'
                     : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'

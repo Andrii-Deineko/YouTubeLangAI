@@ -19,6 +19,7 @@ import {
 import { FlashcardTrainer } from '../entries/trainer';
 import { THEMES } from '../styles/themes';
 import {
+  VocabularyList,
   buildEmailSuggestions,
   evaluatePasswordStrength,
   generateStrongPassword,
@@ -311,5 +312,54 @@ describe('@langai/ui PlatformServicesProvider, WordPopup, QuickWordCard, and cle
     expect(pwd).toHaveLength(20);
     expect(evaluatePasswordStrength(pwd).autoApproved).toBe(true);
     expect(isStrongPasswordAutoApproved(pwd)).toBe(true);
+  });
+
+  it('renders VocabularyList with compact single-row search/language/status toolbar and without export buttons', async () => {
+    const card = createVocabularyCard({
+      word: 'fönstret',
+      lemma: 'fönster',
+      translation: 'вікно',
+      contextSentence: 'Jag tittar ut genom fönstret.',
+      contextTranslation: 'Я дивлюся у вікно.',
+      videoId: 'vid-1',
+      videoTitle: 'Demo Video',
+      timestampSec: 12,
+      sourceLang: 'sv',
+      nativeLang: 'uk',
+      source: 'universal'
+    });
+
+    await act(async () => {
+      root?.render(
+        <VocabularyList
+          cards={[card]}
+          settings={{ ...DEFAULT_SETTINGS, uiLanguage: 'en' }}
+          onDeleteCard={async () => undefined}
+        />
+      );
+    });
+    await flushAsyncEffects();
+
+    const searchInput = hostEl.querySelector('input[type="text"]');
+    const langSelect = hostEl.querySelector('select');
+    const statusTabs = Array.from(hostEl.querySelectorAll('button[role="tab"]'));
+
+    expect(searchInput).toBeTruthy();
+    expect(langSelect).toBeTruthy();
+    expect(statusTabs.map((b) => b.textContent)).toEqual([
+      'All',
+      'Due',
+      'New',
+      'Learning',
+      'Review'
+    ]);
+
+    // Export buttons must not appear in Vocabulary toolbar
+    expect(hostEl.textContent).not.toContain('Anki Connect');
+    expect(hostEl.textContent).not.toContain('Telegram');
+    expect(hostEl.textContent).not.toContain('TG Copy');
+    expect(
+      Array.from(hostEl.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'CSV')
+    ).toBe(false);
   });
 });

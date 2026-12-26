@@ -1,15 +1,9 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import {
   BookOpen,
-  Check,
-  Copy,
-  Download,
   ExternalLink,
-  Loader2,
   Search,
-  Send,
-  Trash2,
-  Upload
+  Trash2
 } from 'lucide-react';
 import type {
   UserSettings,
@@ -17,15 +11,8 @@ import type {
 } from '@langai/contracts';
 import { State, getCardStateLabel } from '@langai/storage';
 import { formatShortLangCode } from '@langai/subtitle-kit';
-import { usePlatformServices } from '../context/PlatformServicesContext';
 import { getUiStrings } from '../i18n/translations';
-import {
-  buildTelegramShareUrl,
-  downloadVocabularyCsv,
-  formatCardsForTelegram,
-  resolveCardSourceUrl
-} from '../utils/export';
-import { ensureHostPermissionForUrl } from '../utils/permissions';
+import { resolveCardSourceUrl } from '../utils/export';
 import { CardThumbnail } from './CardThumbnail';
 import { MarqueeText } from './MarqueeText';
 import { QuickWordCard } from './QuickWordCard';
@@ -47,19 +34,12 @@ export function VocabularyList({
   settings,
   onDeleteCard
 }: VocabularyListProps): ReactElement {
-  const platformServices = usePlatformServices();
   const t = getUiStrings(settings.uiLanguage);
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<VocabFilter>('all');
   const [langFilter, setLangFilter] = useState<string>('mix');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
-  const [ankiLoading, setAnkiLoading] = useState(false);
-  const [exportStatus, setExportStatus] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
-  const [copiedTelegram, setCopiedTelegram] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
   const selectedCard = useMemo(
@@ -134,74 +114,6 @@ export function VocabularyList({
     });
   }, [langFilteredCards, filter, sourceFilter, query]);
 
-  const handleAnkiExport = async (): Promise<void> => {
-    if (filteredCards.length === 0 || ankiLoading) return;
-    setAnkiLoading(true);
-    setExportStatus(null);
-    try {
-      const perm = await ensureHostPermissionForUrl(
-        settings.ankiConnectUrl,
-        'http://127.0.0.1/*'
-      );
-      if (!perm.granted) {
-        setExportStatus({
-          type: 'error',
-          text: t.ankiPermissionDenied
-        });
-        return;
-      }
-
-      if (!platformServices.exportAnki) {
-        setExportStatus({ type: 'error', text: t.ankiExportFailed });
-        return;
-      }
-
-      const res = await platformServices.exportAnki({
-        url: settings.ankiConnectUrl,
-        deckName: settings.ankiDeckName,
-        cards: filteredCards
-      });
-      if (!res.ok) {
-        setExportStatus({ type: 'error', text: res.error });
-        return;
-      }
-
-      const { added, skipped, errors } = res.data;
-      if (errors.length > 0) {
-        setExportStatus({
-          type: 'error',
-          text: t.ankiExportPartial(added, skipped ?? 0, errors[0] ?? '')
-        });
-      } else {
-        setExportStatus({
-          type: 'success',
-          text: t.ankiExportSuccess(added, skipped ?? 0)
-        });
-      }
-    } catch (err: unknown) {
-      setExportStatus({
-        type: 'error',
-        text: err instanceof Error ? err.message : t.ankiExportFailed
-      });
-    } finally {
-      setAnkiLoading(false);
-    }
-  };
-
-  const handleCopyTelegram = async (): Promise<void> => {
-    if (filteredCards.length === 0) return;
-    const text = formatCardsForTelegram(filteredCards);
-    await navigator.clipboard.writeText(text);
-    setCopiedTelegram(true);
-    window.setTimeout(() => setCopiedTelegram(false), 2000);
-  };
-
-  const handleShareTelegram = (): void => {
-    if (filteredCards.length === 0) return;
-    const shareUrl = buildTelegramShareUrl(filteredCards);
-    void platformServices.openExternalUrl(shareUrl);
-  };
-
   const filterLabels: Record<VocabFilter, string> = {
     all: t.filterAll,
     due: t.filterDue,
@@ -211,13 +123,13 @@ export function VocabularyList({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-      {/* Search & Filters */}
-      <div className="shrink-0 space-y-2">
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
+      {/* Compact Single-Row Search & Filters Toolbar */}
+      <div className="shrink-0 space-y-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <div className="relative min-w-[110px] flex-1">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
               style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
             />
             <input
@@ -229,18 +141,20 @@ export function VocabularyList({
                 backgroundColor: 'var(--ytai-surface)',
                 borderColor: 'var(--ytai-border)'
               }}
-              className="ytai-input w-full rounded-xl border py-2 pl-9 pr-3 text-xs"
+              className="ytai-input w-full rounded-lg border py-1.5 pl-7 pr-2 text-xs"
             />
           </div>
+
           <select
             value={langFilter}
             onChange={(e) => setLangFilter(e.target.value)}
+            aria-label={t.langFilterAll}
             style={{
               backgroundColor: 'var(--ytai-surface)',
               borderColor: 'var(--ytai-border)',
               color: 'var(--ytai-text-primary)'
             }}
-            className="shrink-0 max-w-[9.5rem] rounded-xl border px-2 py-2 text-xs font-medium focus:outline-none cursor-pointer"
+            className="max-w-[6.75rem] shrink-0 truncate rounded-lg border px-1.5 py-1.5 text-[11px] font-medium focus:outline-none sm:max-w-[8.5rem] cursor-pointer"
           >
             {langOptions.map((opt) => (
               <option key={opt.code} value={opt.code}>
@@ -248,6 +162,50 @@ export function VocabularyList({
               </option>
             ))}
           </select>
+
+          <div
+            role="tablist"
+            aria-label={t.tabVocabulary}
+            style={{
+              backgroundColor: 'var(--ytai-surface)',
+              borderColor: 'var(--ytai-border)'
+            }}
+            className="ytai-no-scrollbar flex min-w-0 shrink items-center gap-0.5 overflow-x-auto rounded-lg border p-0.5"
+          >
+            {(['all', 'due', 'new', 'learning', 'review'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={filter === tab}
+                onClick={() => setFilter(tab)}
+                style={
+                  filter === tab
+                    ? {
+                        backgroundColor: 'var(--ytai-accent)',
+                        color: 'var(--ytai-accent-fg, #ffffff)'
+                      }
+                    : {
+                        color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
+                      }
+                }
+                className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                  filter === tab
+                    ? 'shadow-sm'
+                    : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
+                }`}
+              >
+                {filterLabels[tab]}
+              </button>
+            ))}
+          </div>
+
+          <span
+            className="hidden shrink-0 whitespace-nowrap text-[11px] tabular-nums sm:inline"
+            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+          >
+            {filteredCards.length}/{cards.length}
+          </span>
         </div>
 
         {/* Dynamic Platform Source Tabs */}
@@ -284,119 +242,7 @@ export function VocabularyList({
             ))}
           </div>
         )}
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-1">
-            {(['all', 'due', 'new', 'learning', 'review'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setFilter(tab)}
-                style={
-                  filter === tab
-                    ? {
-                        backgroundColor: 'var(--ytai-accent)',
-                        color: 'var(--ytai-accent-fg, #ffffff)'
-                      }
-                    : {
-                        backgroundColor: 'var(--ytai-surface)',
-                        borderColor: 'var(--ytai-border)',
-                        color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
-                      }
-                }
-                className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
-                  filter === tab
-                    ? 'border-transparent shadow-sm'
-                    : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
-                }`}
-              >
-                {filterLabels[tab]}
-              </button>
-            ))}
-          </div>
-          <span
-            className="text-[11px]"
-            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-          >
-            {filteredCards.length} / {cards.length}
-          </span>
-        </div>
       </div>
-
-      {/* Export Toolbar */}
-      <div
-        className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-xl border p-2 transition-colors"
-        style={{
-          backgroundColor: 'var(--ytai-surface)',
-          borderColor: 'var(--ytai-border)'
-        }}
-      >
-        <button
-          type="button"
-          disabled={filteredCards.length === 0}
-          onClick={() => downloadVocabularyCsv(filteredCards)}
-          style={{ borderColor: 'var(--ytai-border)' }}
-          className="ytai-control-btn flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition disabled:opacity-40"
-        >
-          <Download className="h-3.5 w-3.5 text-emerald-400" />
-          <span>{t.csvBtn}</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={filteredCards.length === 0 || ankiLoading}
-          onClick={() => void handleAnkiExport()}
-          style={{
-            backgroundColor: 'var(--ytai-accent)',
-            color: 'var(--ytai-accent-fg, #ffffff)'
-          }}
-          className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition hover:opacity-90 disabled:opacity-40"
-        >
-          {ankiLoading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Upload className="h-3.5 w-3.5" />
-          )}
-          <span>{t.ankiConnectBtn}</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={filteredCards.length === 0}
-          onClick={() => void handleCopyTelegram()}
-          style={{ borderColor: 'var(--ytai-border)' }}
-          className="ytai-control-btn flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition disabled:opacity-40"
-        >
-          {copiedTelegram ? (
-            <Check className="h-3.5 w-3.5 text-emerald-400" />
-          ) : (
-            <Copy className="h-3.5 w-3.5 text-sky-400" />
-          )}
-          <span>{copiedTelegram ? t.copied : t.tgCopy}</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={filteredCards.length === 0}
-          onClick={handleShareTelegram}
-          className="flex items-center gap-1.5 rounded-lg bg-sky-600/90 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-sky-500 disabled:opacity-40"
-        >
-          <Send className="h-3.5 w-3.5" />
-          <span>{t.telegramBtn}</span>
-        </button>
-      </div>
-
-      {exportStatus && (
-        <div
-          className={`rounded-xl border px-3 py-2 text-xs ${
-            exportStatus.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-              : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-          }`}
-        >
-          {exportStatus.text}
-        </div>
-      )}
 
       {selectedCard && (
         <div className="shrink-0">

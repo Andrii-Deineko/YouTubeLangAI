@@ -9,7 +9,7 @@ import type {
   WordPagePayload
 } from '@langai/contracts';
 
-export const PORTAL_SESSION_STORAGE_KEY = 'langai_portal_session';
+const PORTAL_SESSION_STORAGE_KEY = 'langai_portal_session';
 
 export class PortalApiError extends Error {
   public readonly status: number;

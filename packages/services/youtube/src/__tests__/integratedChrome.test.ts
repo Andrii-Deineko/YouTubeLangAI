@@ -158,6 +158,68 @@ describe('@langai/service-youtube integrated player chrome', () => {
     ).toBe(false);
   });
 
+  it('keeps integrated chrome eligible across .ytp-autohide, hidden .ytp-miniplayer-ui, hover previews, and recreated controls', () => {
+    const watchUrl = new URL('https://www.youtube.com/watch?v=abc123');
+
+    // Hidden .ytp-miniplayer-ui (opacity: 0 or visibility: hidden with non-zero rect) + .ytp-autohide + 0-opacity .ytp-chrome-bottom
+    let chromeBottomNode = {
+      getBoundingClientRect: () => ({ width: 1280, height: 48 }),
+      offsetHeight: 48
+    };
+    let rightControlsNode = { id: 'ytp-right-controls-v1' };
+    const hiddenMiniUi = {
+      style: { display: 'block', visibility: 'hidden', opacity: '0' },
+      getBoundingClientRect: () => ({ width: 1280, height: 720 })
+    };
+    const classSet = new Set<string>(['html5-video-player', 'playing-mode']);
+
+    const watchPlayer = {
+      ...createMockElement('movie_player'),
+      classList: {
+        contains: (cls: string) => classSet.has(cls),
+        add: (cls: string) => classSet.add(cls),
+        remove: (cls: string) => classSet.delete(cls)
+      },
+      querySelector: (sel: string) => {
+        if (sel === '.ytp-miniplayer-ui') return hiddenMiniUi;
+        if (sel === '.ytp-chrome-bottom') return chromeBottomNode;
+        if (sel === '.ytp-right-controls') return rightControlsNode;
+        return null;
+      }
+    } as unknown as HTMLElement;
+
+    expect(youtubePlayerPlugin.canReplaceChrome?.(watchPlayer, watchUrl)).toBe(true);
+
+    // 1) Simulate mouse leaving window -> YouTube adds .ytp-autohide
+    classSet.add('ytp-autohide');
+    expect(youtubePlayerPlugin.isControlsHidden(watchPlayer)).toBe(true);
+    expect(youtubePlayerPlugin.canReplaceChrome?.(watchPlayer, watchUrl)).toBe(true);
+
+    // 2) Simulate YouTube recreating .ytp-chrome-bottom and .ytp-right-controls DOM nodes
+    chromeBottomNode = {
+      getBoundingClientRect: () => ({ width: 1280, height: 52 }),
+      offsetHeight: 52
+    };
+    rightControlsNode = { id: 'ytp-right-controls-v2' };
+    classSet.delete('ytp-autohide');
+    expect(youtubePlayerPlugin.canReplaceChrome?.(watchPlayer, watchUrl)).toBe(true);
+
+    // 3) Simulate hover inline-preview & inactive miniplayer earlier in DOM: detectContainer still picks watch #movie_player
+    const previewContainer = createMockElement('inline-preview-player', ['ytd-video-preview']);
+    const miniContainer = createMockElement('movie_player', ['ytd-miniplayer']);
+    const docRoot = {
+      querySelectorAll: (sel: string) => {
+        if (sel.includes('ytd-watch-flexy #movie_player')) {
+          return [watchPlayer];
+        }
+        return [miniContainer, previewContainer, watchPlayer];
+      },
+      querySelector: () => miniContainer
+    } as unknown as ParentNode;
+
+    expect(youtubePlayerPlugin.detectContainer(docRoot)).toBe(watchPlayer);
+  });
+
   it('suppresses native chrome non-destructively with :not(.ad-showing) and restores cleanly', () => {
     const { styles, integratedContainers } = stubMinimalDom();
     const player = createMockElement('movie_player');

@@ -136,9 +136,9 @@ export interface VocabularyCard {
   nativeLang: string;
   createdAt: string;
   fsrsState: FSRSState;
-  /** Open service identifier, e.g. 'youtube' | 'netflix' | 'urplay' | 'hdrezka' | 'hianime'. */
+  /** Open service identifier, e.g. 'youtube' | 'universal'. */
   source: string;
-  /** Short human-readable badge label for UI cards, e.g. 'YouTube', 'Netflix', 'UR Play'. */
+  /** Short human-readable badge label for UI cards, e.g. 'YouTube', 'Universal'. */
   sourceLabel?: string;
   /** Full canonical watch URL (optionally with timestamp) for navigation & export. */
   sourceUrl?: string;

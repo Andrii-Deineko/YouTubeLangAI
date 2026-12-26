@@ -212,6 +212,7 @@ export function SubtitleOverlay({
 }: SubtitleOverlayProps): ReactElement | null {
   const t = getUiStrings(uiLanguage);
   const [isBoxHovered, setIsBoxHovered] = useState(false);
+  const [isFocusWithin, setIsFocusWithin] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const contentViewportRef = useRef<HTMLDivElement | null>(null);
@@ -296,9 +297,9 @@ export function SubtitleOverlay({
 
   const bgAlpha = Math.max(0, Math.min(100, backdropOpacity ?? 80)) / 100;
   const maxWidth = 'min(860px, 84%)';
-  const dynamicPadX = Math.round(Math.max(14, primaryFontSize * 0.75));
-  const dynamicPadY = Math.round(Math.max(6, primaryFontSize * 0.4));
-  const dynamicRadius = Math.round(Math.max(12, Math.min(26, primaryFontSize * 0.5)));
+  const dynamicPadX = Math.round(Math.max(14, Math.min(24, primaryFontSize * 0.7)));
+  const dynamicPadY = Math.round(Math.max(6, Math.min(10, primaryFontSize * 0.35)));
+  const dynamicRadius = Math.round(Math.max(12, Math.min(24, primaryFontSize * 0.5)));
 
   const candidateTranslation =
     primaryCue?.translation || translatedCue?.translation || translatedCue?.text;
@@ -669,7 +670,7 @@ export function SubtitleOverlay({
 
   const isDraggingOrResizing = isDragging || isResizing;
   const isResizeHovered = isResizing || hoveredHandle !== null;
-  const showResizeFrame = isBoxHovered || isDragging || isResizeHovered;
+  const showResizeFrame = isResizing || isResizeHovered || (!boxFixed && isBoxHovered);
   const isTranslationCooldown =
     !isOriginalOnly &&
     Boolean(primaryCue) &&
@@ -679,6 +680,14 @@ export function SubtitleOverlay({
     (isTranslationOnly && isAltRevealed) ||
     (!isTranslationOnly && isBlurMode && !(altPressed || Boolean(selectedTarget))) ||
     (isHiddenMode && isRevealedInHidden);
+  const hasTransientPillBadge =
+    hasActiveCountdown ||
+    detentProgress > 0 ||
+    (boxFixed && isCompactMode) ||
+    hasModeHint ||
+    isTranslationCooldown;
+  const showFloatingControls =
+    isBoxHovered || isFocusWithin || isDragging || isResizing || hasTransientPillBadge;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-visible">
@@ -736,6 +745,12 @@ export function SubtitleOverlay({
           setIsBoxHovered(false);
           setHoveredHandle(null);
         }}
+        onFocus={() => setIsFocusWithin(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setIsFocusWithin(false);
+          }
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -744,14 +759,29 @@ export function SubtitleOverlay({
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top bar: Drag grip handle + Lock button + Mode hint */}
-        <div className="mb-1 flex items-center justify-between gap-2 select-none flex-shrink-0 w-full">
-          <div className="flex items-center gap-1">
+        {/* Floating controls pill above top-left edge (pb-1.5 acts as an invisible hover bridge) */}
+        <div
+          className={`absolute bottom-full left-2 z-30 flex items-center gap-1.5 pb-1.5 select-none transition-opacity duration-150 ${
+            showFloatingControls
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 pointer-events-none'
+          }`}
+        >
+          <div
+            className="flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 shadow-lg"
+            style={{
+              backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.88)',
+              borderColor: 'var(--ytai-border)',
+              backdropFilter: 'blur(var(--ytai-backdrop-blur, 16px))',
+              WebkitBackdropFilter: 'blur(var(--ytai-backdrop-blur, 16px))'
+            }}
+          >
             <button
               type="button"
               onDoubleClick={handleResetPosition}
               title={t.dragTooltip}
-              className="flex items-center gap-1 rounded px-1 py-0.5 opacity-60 transition hover:bg-[rgba(var(--ytai-accent-rgb),0.18)] hover:opacity-100 cursor-grab active:cursor-grabbing"
+              aria-label={t.dragTooltip}
+              className="flex h-5 w-5 items-center justify-center rounded-full opacity-75 transition hover:bg-[rgba(var(--ytai-accent-rgb),0.18)] hover:opacity-100 cursor-grab active:cursor-grabbing"
               style={{ color: 'var(--ytai-text-secondary)' }}
               onClick={(e) => e.stopPropagation()}
             >
@@ -761,22 +791,25 @@ export function SubtitleOverlay({
             <button
               type="button"
               onClick={handleToggleFixed}
+              onPointerDown={(e) => e.stopPropagation()}
               title={boxFixed ? t.lockOnTooltip : t.lockOffTooltip}
-              className="flex items-center gap-1 rounded px-1 py-0.5 opacity-60 transition hover:bg-[rgba(var(--ytai-accent-rgb),0.18)] hover:opacity-100 cursor-pointer"
+              aria-label={boxFixed ? t.lockOnTooltip : t.lockOffTooltip}
+              className="flex h-5 w-5 items-center justify-center rounded-full opacity-75 transition hover:bg-[rgba(var(--ytai-accent-rgb),0.18)] hover:opacity-100 cursor-pointer"
               style={{ color: boxFixed ? 'var(--ytai-accent)' : 'var(--ytai-text-secondary)' }}
             >
-              {boxFixed ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+              {boxFixed ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
             </button>
 
             {hasActiveCountdown && autoPauseCountdown !== null && (
               <button
                 type="button"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
                   onResumeAutoPause?.();
                 }}
                 title={t.resumeNowTitle}
-                className="flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-bold leading-none transition hover:opacity-90 cursor-pointer animate-in fade-in duration-150"
+                className="ml-0.5 flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-bold leading-none transition hover:opacity-90 cursor-pointer animate-in fade-in duration-150"
                 style={{
                   backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.24)',
                   borderColor: 'var(--ytai-accent)',
@@ -798,7 +831,7 @@ export function SubtitleOverlay({
             {boxFixed && isCompactMode && (
               <span
                 title={isContentOverflowing ? t.overflowBadgeTitle : t.compactBadgeTitle}
-                className="flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold leading-none select-none"
+                className="ml-0.5 flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold leading-none select-none"
                 style={
                   isContentOverflowing
                     ? {
@@ -825,8 +858,12 @@ export function SubtitleOverlay({
 
           {detentProgress > 0 && (
             <div
-              className="text-[10.5px] leading-tight tracking-wide font-semibold select-none"
-              style={{ color: 'var(--ytai-accent)' }}
+              className="rounded-full border px-2 py-0.5 text-[10.5px] leading-tight tracking-wide font-semibold select-none"
+              style={{
+                backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.88)',
+                borderColor: 'var(--ytai-border)',
+                color: 'var(--ytai-accent)'
+              }}
             >
               {t.detentPullHint}
             </div>
@@ -834,8 +871,12 @@ export function SubtitleOverlay({
 
           {detentProgress === 0 && isTranslationOnly && isAltRevealed && (
             <div
-              className="text-[11px] leading-tight tracking-wide font-medium select-none transition-colors"
-              style={{ color: 'var(--ytai-accent)' }}
+              className="rounded-full border px-2 py-0.5 text-[10.5px] leading-tight tracking-wide font-medium select-none"
+              style={{
+                backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.88)',
+                borderColor: 'var(--ytai-border)',
+                color: 'var(--ytai-accent)'
+              }}
             >
               {t.altOriginalHint}
             </div>
@@ -843,10 +884,14 @@ export function SubtitleOverlay({
 
           {!isTranslationOnly && isBlurMode && (
             <div
-              className={`ytai-blur-hint text-[11px] leading-tight tracking-wide font-medium select-none transition-colors ${
+              className={`ytai-blur-hint rounded-full border px-2 py-0.5 text-[10.5px] leading-tight tracking-wide font-medium select-none ${
                 altPressed || selectedTarget ? 'hidden' : ''
               }`}
-              style={{ color: 'var(--ytai-accent)' }}
+              style={{
+                backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.88)',
+                borderColor: 'var(--ytai-border)',
+                color: 'var(--ytai-accent)'
+              }}
             >
               {t.blurHint}
             </div>
@@ -854,8 +899,12 @@ export function SubtitleOverlay({
 
           {isHiddenMode && isRevealedInHidden && (
             <div
-              className="text-[11px] leading-tight tracking-wide font-medium select-none transition-colors"
-              style={{ color: 'var(--ytai-accent)' }}
+              className="rounded-full border px-2 py-0.5 text-[10.5px] leading-tight tracking-wide font-medium select-none"
+              style={{
+                backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.88)',
+                borderColor: 'var(--ytai-border)',
+                color: 'var(--ytai-accent)'
+              }}
             >
               {t.stealthHint}
             </div>
@@ -863,14 +912,16 @@ export function SubtitleOverlay({
 
           {!hasModeHint && isTranslationCooldown && (
             <div
-              className="text-[11px] leading-tight opacity-75 select-none"
-              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+              className="rounded-full border px-2 py-0.5 text-[10.5px] leading-tight opacity-85 select-none"
+              style={{
+                backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.88)',
+                borderColor: 'var(--ytai-border)',
+                color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
+              }}
             >
               {t.retryingTranslation}
             </div>
           )}
-
-          <div className="w-8" aria-hidden="true" />
         </div>
 
         {/* Subtitle Content */}

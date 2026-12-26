@@ -253,12 +253,12 @@ describe('@langai/ui PlatformServicesProvider, WordPopup, QuickWordCard, and cle
       translation: 'вікно',
       contextSentence: 'Öppna fönstret.',
       contextTranslation: 'Відчини вікно.',
-      videoId: 'ur-10',
-      videoTitle: 'UR Play',
+      videoId: 'stream-10',
+      videoTitle: 'Stream Show',
       timestampSec: 12,
       sourceLang: 'sv',
       nativeLang: 'uk',
-      source: 'urplay'
+      source: 'universal'
     });
 
     await act(async () => {

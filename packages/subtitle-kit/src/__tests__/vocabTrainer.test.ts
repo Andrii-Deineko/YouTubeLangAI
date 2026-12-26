@@ -42,7 +42,7 @@ function makeCard(overrides: Partial<VocabularyCard>): VocabularyCard {
       lapses: 0,
       state: overrides.fsrsState?.state ?? 0
     },
-    source: 'urplay',
+    source: 'universal',
     ...overrides
   };
 }

@@ -84,10 +84,52 @@ export function setYoutubeNativeCaptionSuppression(enabled: boolean): void {
   }
 }
 
+function isExcludedYoutubeContainer(el: HTMLElement): boolean {
+  if (el.id === 'inline-preview-player') {
+    return true;
+  }
+  if (el.classList?.contains('ytp-player-minimized')) {
+    return true;
+  }
+  if (typeof el.closest === 'function') {
+    if (
+      el.closest('ytd-miniplayer') ||
+      el.closest('#inline-preview-player') ||
+      el.closest('ytd-video-preview') ||
+      el.closest('[hidden]')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function detectYoutubeContainer(root?: ParentNode): HTMLElement | null {
   const searchRoot: ParentNode | null =
     root ?? (typeof document !== 'undefined' ? document : null);
   if (!searchRoot) return null;
+
+  if (typeof searchRoot.querySelectorAll === 'function') {
+    const watchCandidates = Array.from(
+      searchRoot.querySelectorAll<HTMLElement>(
+        'ytd-watch-flexy #movie_player, #full-bleed-container #movie_player, #player-container #movie_player'
+      )
+    );
+    for (const candidate of watchCandidates) {
+      if (!isExcludedYoutubeContainer(candidate)) {
+        return candidate;
+      }
+    }
+
+    const allPlayers = Array.from(
+      searchRoot.querySelectorAll<HTMLElement>('#movie_player, .html5-video-player')
+    );
+    for (const candidate of allPlayers) {
+      if (!isExcludedYoutubeContainer(candidate)) {
+        return candidate;
+      }
+    }
+  }
 
   return (
     searchRoot.querySelector<HTMLElement>('#movie_player') ??
@@ -111,17 +153,8 @@ export const youtubePlayerPlugin: PlayerPlugin = {
     if (/\/shorts\//i.test(url.pathname)) {
       return false;
     }
-    if (container.id === 'inline-preview-player') {
+    if (isExcludedYoutubeContainer(container)) {
       return false;
-    }
-    if (typeof container.closest === 'function') {
-      if (
-        container.closest('ytd-miniplayer') ||
-        container.closest('#inline-preview-player') ||
-        container.closest('ytd-video-preview')
-      ) {
-        return false;
-      }
     }
     const miniUi = container.querySelector<HTMLElement>('.ytp-miniplayer-ui');
     if (miniUi) {
@@ -130,7 +163,16 @@ export const youtubePlayerPlugin: PlayerPlugin = {
         typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
           ? window.getComputedStyle(miniUi)
           : miniUi.style;
-      if (computed.display !== 'none' && (rect.width > 0 || rect.height > 0)) {
+      const opacityRaw = computed.opacity;
+      const isVisiblyOpaque =
+        opacityRaw === undefined || opacityRaw === '' || Number.parseFloat(String(opacityRaw)) > 0;
+      if (
+        computed.display !== 'none' &&
+        computed.visibility !== 'hidden' &&
+        isVisiblyOpaque &&
+        rect.width > 0 &&
+        rect.height > 0
+      ) {
         return false;
       }
     }
@@ -234,6 +276,21 @@ export const youtubePlayerPlugin: PlayerPlugin = {
     const searchRoot: ParentNode | null =
       root ?? (typeof document !== 'undefined' ? document : null);
     if (!searchRoot) return null;
+
+    if (typeof searchRoot.querySelectorAll === 'function') {
+      const videos = Array.from(
+        searchRoot.querySelectorAll<HTMLVideoElement>('video.html5-main-video, video')
+      );
+      for (const video of videos) {
+        if (
+          typeof video.closest === 'function' &&
+          video.closest('ytd-miniplayer, #inline-preview-player, ytd-video-preview, [hidden]')
+        ) {
+          continue;
+        }
+        return video;
+      }
+    }
 
     return searchRoot.querySelector<HTMLVideoElement>('video.html5-main-video, video');
   },

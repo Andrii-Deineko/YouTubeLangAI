@@ -72,14 +72,10 @@ export interface UiTranslationStrings {
 
   // Settings — App Language
   appLanguageTitle: string;
-  appLanguageDesc: string;
 
   // Settings — Mini-Tabs & Group Headings
   subTabGeneral: string;
-  subTabStyle: string;
   subTabPlayer: string;
-  subTabKeys: string;
-  subTabIntegrations: string;
   subTabAppearance: string;
   subTabAiSync: string;
   addLanguageBtn: string;
@@ -93,8 +89,6 @@ export interface UiTranslationStrings {
   trackSizesTitle: string;
   typographyTitle: string;
   behaviorTogglesTitle: string;
-  primaryShort: string;
-  transShort: string;
   primaryTrackTitle: string;
   transTrackTitle: string;
   primaryTrackHint: string;
@@ -103,35 +97,19 @@ export interface UiTranslationStrings {
   resetTo17px: string;
 
   // Settings — Appearance & Subtitles
-  appearanceSubtitles: string;
   colorTheme: string;
   popupScaleTitle: string;
-  popupScaleHint: string;
   subtitleFontSize: string;
-  standardLabel: string;
   overlayOpacity: string;
-  transparentLabel: string;
-  solidLabel: string;
   activeListeningTitle: string;
   modeNormal: string;
-  modeNormalDesc: string;
   modeBlur: string;
-  modeBlurDesc: string;
   modeStealth: string;
-  modeStealthDesc: string;
   controlsScaleTitle: string;
-  controlsCompact: string;
-  controlsStandard: string;
-  controlsLarge: string;
-  controlsMax: string;
   subtitlePosition: string;
-  posCustom: (x: number, y: number) => string;
-  posDefault: string;
   resetBtn: string;
-  dragHint: string;
 
   // Settings — Languages & Behavior
-  langAndBehavior: string;
   translationDirection: string;
   reverseTag: string;
   smartSwitchTag: string;
@@ -145,7 +123,6 @@ export interface UiTranslationStrings {
   toggleDual: string;
   toggleAutoHide: string;
   toggleAltHold: string;
-  toggleAutoPauseCue: string;
   togglePauseOnWord: string;
   pauseTimerTitle: string;
   offLabel: string;
@@ -155,13 +132,11 @@ export interface UiTranslationStrings {
   // Settings — Hotkeys
   hotkeysTitle: string;
   hotkeysResetTitle: string;
-  keyConflict: string;
   pressKey: string;
   clearHotkey: string;
 
   // Settings — Translation Provider
   subtitleTranslationTitle: string;
-  subtitleTranslationDesc: string;
   myMemoryEmailLabel: string;
   myMemoryEmailPlaceholder: string;
   deeplKeyPlaceholder: string;
@@ -248,8 +223,6 @@ export interface UiTranslationStrings {
   wordClickPauseTitle: (on: boolean) => string;
   wordClickPauseOnDesc: string;
   wordClickPauseOffDesc: string;
-  fontSizeTitle: string;
-  transSizeTitle: string;
   fontFamilyTitle: string;
   fontWeightTitle: string;
   weightNormal: string;
@@ -332,7 +305,6 @@ export interface UiTranslationStrings {
   trainerClassicBadge: string;
   trainerCheckBtn: string;
   trainerHintLetterBtn: string;
-  trainerNextCardBtn: string;
   trainerTypeAnswerPlaceholder: string;
   trainerFillMissingPlaceholder: string;
   trainerExactFeedback: string;
@@ -342,7 +314,6 @@ export interface UiTranslationStrings {
   trainerAcceptAlternativeBtn: string;
   trainerTryAgainHint: string;
   trainerSynonymsLabel: string;
-  trainerRecommendedTag: string;
 
   // Speed & Adaptive Pause controls
   playbackSpeed: string;
@@ -357,9 +328,6 @@ export interface UiTranslationStrings {
   adaptivePauseDesc: string;
   adaptivePauseMultiplier: string;
   playbackRateFallbackHint: string;
-  keybindDecreaseSpeed: string;
-  keybindIncreaseSpeed: string;
-  keybindResetSpeed: string;
 
   // QuickWordCard
   quickCardTitle: string;
@@ -374,7 +342,6 @@ export interface UiTranslationStrings {
   loadingLexicon: string;
 
   // Cloud Account & Sync settings
-  tabCloud: string;
   cloudAccountTitle: string;
   cloudAccountDesc: string;
   emailLabel: string;
@@ -415,7 +382,6 @@ export interface UiTranslationStrings {
   playerRepeatCue: string;
   playerNextCue: string;
   playerQuality: string;
-  playerQualityAuto: string;
   playerPip: string;
   playerExitPip: string;
   playerTheater: string;
@@ -430,7 +396,6 @@ export interface UiTranslationStrings {
   playerTimeline: string;
 
   // Player-First Universal Active Tab Banner
-  enableSiteBtn: string;
   enablePlayerOnSite: (hostname: string) => string;
   playerDetectedLabel: (playerName: string) => string;
   playerWaitingLabel: string;
@@ -454,7 +419,6 @@ export interface UiTranslationStrings {
   quickStartStep1: string;
   quickStartStep2: string;
   quickStartStep3: string;
-  quickStartOpenVideoBtn: string;
   quickStartSettingsBtn: string;
   trainerHelpTitle: string;
   trainerHelpShortcutsHeading: string;
@@ -600,14 +564,10 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
 
     // Settings — App Language
     appLanguageTitle: 'App Language',
-    appLanguageDesc: 'Interface language (system logs always remain in English)',
 
     // Settings — Mini-Tabs & Group Headings
     subTabGeneral: 'General',
-    subTabStyle: 'Style',
     subTabPlayer: 'Player',
-    subTabKeys: 'Hotkeys',
-    subTabIntegrations: 'AI · Anki',
     subTabAppearance: 'Style & Keys',
     subTabAiSync: 'AI & Sync',
     addLanguageBtn: '+ Add language',
@@ -621,8 +581,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trackSizesTitle: 'Track Sizes (px)',
     typographyTitle: 'Typography & Backdrop',
     behaviorTogglesTitle: 'Player Behavior',
-    primaryShort: 'Orig',
-    transShort: 'Trns',
     primaryTrackTitle: 'Original',
     transTrackTitle: 'Translation',
     primaryTrackHint: 'Primary subtitle size (12–56px). Click number to reset to 20px.',
@@ -631,35 +589,19 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     resetTo17px: 'Reset to 17px',
 
     // Settings — Appearance & Subtitles
-    appearanceSubtitles: 'Appearance & Subtitles',
     colorTheme: 'Color Theme',
     popupScaleTitle: 'Widget Zoom',
-    popupScaleHint: 'Scales popup text and window independently of browser font size',
     subtitleFontSize: 'Subtitle Font Size',
-    standardLabel: 'Standard',
     overlayOpacity: 'Subtitle Backdrop Opacity',
-    transparentLabel: 'Transparent',
-    solidLabel: 'Solid',
     activeListeningTitle: 'Active Listening Mode',
     modeNormal: 'Normal',
-    modeNormalDesc: 'Always visible',
     modeBlur: 'Blur',
-    modeBlurDesc: 'Hover or Alt',
     modeStealth: 'Stealth',
-    modeStealthDesc: 'Hold Alt only',
     controlsScaleTitle: 'Player Controls Size',
-    controlsCompact: 'Compact (S · 85%)',
-    controlsStandard: 'Standard (M · 100%)',
-    controlsLarge: 'Large (L · 125%)',
-    controlsMax: 'Max (XL · 150%)',
     subtitlePosition: 'Subtitle Position',
-    posCustom: (x: number, y: number) => `Custom (${x}%, ${y}%)`,
-    posDefault: 'Bottom center (default)',
     resetBtn: 'Reset',
-    dragHint: 'Drag subtitle box',
 
     // Settings — Languages & Behavior
-    langAndBehavior: 'Languages & Player Behavior',
     translationDirection: 'Translation Direction',
     reverseTag: 'Reversed',
     smartSwitchTag: 'Smart',
@@ -674,7 +616,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     toggleDual: 'Show dual (translated) subtitles',
     toggleAutoHide: 'Auto-hide toolbar when inactive',
     toggleAltHold: 'Auto-pause while holding Alt (resume on release)',
-    toggleAutoPauseCue: 'Auto-pause at the end of every subtitle cue',
     togglePauseOnWord: 'Pause playback when clicking a word',
     pauseTimerTitle: 'Auto-Pause Resume Timer',
     offLabel: 'Off',
@@ -684,13 +625,11 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     // Settings — Hotkeys
     hotkeysTitle: 'Keyboard Shortcuts',
     hotkeysResetTitle: 'Reset all keyboard shortcuts to default',
-    keyConflict: 'Key conflict',
     pressKey: 'Press a key...',
     clearHotkey: 'Clear shortcut',
 
     // Settings — Translation Provider
     subtitleTranslationTitle: 'Subtitle Translation',
-    subtitleTranslationDesc: 'Shared provider across all video platforms',
     myMemoryEmailLabel: 'Contact email — optional',
     myMemoryEmailPlaceholder: 'Email for 50,000 chars/day quota',
     deeplKeyPlaceholder: 'Enter DeepL API Free key',
@@ -783,8 +722,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     wordClickPauseTitle: (on: boolean) => `Pause on word click: ${on ? 'On' : 'Off'}`,
     wordClickPauseOnDesc: 'Video pauses when you click a word. Click to disable.',
     wordClickPauseOffDesc: 'Video keeps playing when you click a word. Click to enable.',
-    fontSizeTitle: 'Subtitle Size',
-    transSizeTitle: 'Translation Size',
     fontFamilyTitle: 'Font',
     fontWeightTitle: 'Weight',
     weightNormal: 'Regular',
@@ -867,7 +804,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerClassicBadge: 'Classic Flip',
     trainerCheckBtn: 'Check',
     trainerHintLetterBtn: '+1 letter',
-    trainerNextCardBtn: 'Next (Enter)',
     trainerTypeAnswerPlaceholder: 'Type the word or phrase…',
     trainerFillMissingPlaceholder: 'Type missing letters…',
     trainerExactFeedback: 'Correct!',
@@ -878,7 +814,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerAcceptAlternativeBtn: 'Accept alternative',
     trainerTryAgainHint: 'Free retry — no penalty',
     trainerSynonymsLabel: 'Synonyms:',
-    trainerRecommendedTag: 'rec',
 
     // Speed & Adaptive Pause controls
     playbackSpeed: 'Playback Speed',
@@ -893,9 +828,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     adaptivePauseDesc: 'Scale auto-pause duration based on subtitle length',
     adaptivePauseMultiplier: 'Duration multiplier',
     playbackRateFallbackHint: 'Player restricts rate changes — adaptive auto-pause fallback active',
-    keybindDecreaseSpeed: 'Decrease playback speed',
-    keybindIncreaseSpeed: 'Increase playback speed',
-    keybindResetSpeed: 'Reset playback speed',
 
     // QuickWordCard
     quickCardTitle: 'Quick Word Card',
@@ -910,7 +842,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     loadingLexicon: 'Loading lexicon...',
 
     // Cloud Account & Sync settings
-    tabCloud: 'Cloud',
     cloudAccountTitle: 'Cloud Account & Sync',
     cloudAccountDesc: 'Sign in to sync vocabulary cards, watch history, and access the academic lexicon',
     emailLabel: 'Email',
@@ -951,7 +882,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerRepeatCue: 'Repeat current subtitle cue',
     playerNextCue: 'Next subtitle cue',
     playerQuality: 'Video Quality',
-    playerQualityAuto: 'Auto',
     playerPip: 'Picture-in-Picture',
     playerExitPip: 'Exit Picture-in-Picture',
     playerTheater: 'Theater Mode',
@@ -966,7 +896,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerTimeline: 'Timeline',
 
     // Player-First Universal Active Tab Banner
-    enableSiteBtn: 'Enable',
     enablePlayerOnSite: (hostname: string) => `Enable on ${hostname}`,
     playerDetectedLabel: (playerName: string) => `Player: ${playerName}`,
     playerWaitingLabel: 'Active · waiting for video player',
@@ -991,7 +920,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     quickStartStep1: 'Open any video with subtitles',
     quickStartStep2: 'Click an unfamiliar word or phrase to inspect it',
     quickStartStep3: 'Save with S to build your spaced-repetition queue',
-    quickStartOpenVideoBtn: 'Open YouTube',
     quickStartSettingsBtn: 'Set languages',
     trainerHelpTitle: 'Trainer guide',
     trainerHelpShortcutsHeading: 'Keyboard shortcuts',
@@ -1122,14 +1050,10 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
 
     // Settings — App Language
     appLanguageTitle: 'Мова застосунку',
-    appLanguageDesc: 'Мова інтерфейсу (системні логи завжди англійською)',
 
     // Settings — Mini-Tabs & Group Headings
     subTabGeneral: 'Загальні',
-    subTabStyle: 'Стиль',
     subTabPlayer: 'Плеєр',
-    subTabKeys: 'Клавіші',
-    subTabIntegrations: 'AI · Anki',
     subTabAppearance: 'Стиль і клавіші',
     subTabAiSync: 'AI і хмара',
     addLanguageBtn: '+ Додати мову',
@@ -1143,8 +1067,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trackSizesTitle: 'Розмір доріжок (px)',
     typographyTitle: 'Типографіка та підкладка',
     behaviorTogglesTitle: 'Поведінка плеєра',
-    primaryShort: 'Ориг',
-    transShort: 'Пер.',
     primaryTrackTitle: 'Оригінал',
     transTrackTitle: 'Переклад',
     primaryTrackHint: 'Розмір основної доріжки (12–56px). Клік по числу — скинути на 20px.',
@@ -1153,35 +1075,19 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     resetTo17px: 'Скинути на 17px',
 
     // Settings — Appearance & Subtitles
-    appearanceSubtitles: 'Оформлення та субтитри',
     colorTheme: 'Кольорова тема',
     popupScaleTitle: 'Масштаб віджета',
-    popupScaleHint: 'Масштабує вікно й текст незалежно від шрифту браузера',
     subtitleFontSize: 'Розмір шрифту субтитрів',
-    standardLabel: 'Стандарт',
     overlayOpacity: 'Прозорість підкладки субтитрів',
-    transparentLabel: 'Прозорий',
-    solidLabel: 'Щільний',
     activeListeningTitle: 'Режим тренування слуху (Active Listening)',
     modeNormal: 'Звичайний',
-    modeNormalDesc: 'Завжди видимі',
     modeBlur: 'Розмиття',
-    modeBlurDesc: 'Наведення або Alt',
     modeStealth: 'Прихований',
-    modeStealthDesc: 'Лише клавіша Alt',
     controlsScaleTitle: 'Розмір верхньої панелі',
-    controlsCompact: 'Компактний (S · 85%)',
-    controlsStandard: 'Стандартний (M · 100%)',
-    controlsLarge: 'Великий (L · 125%)',
-    controlsMax: 'Максимальний (XL · 150%)',
     subtitlePosition: 'Позиція субтитрів',
-    posCustom: (x: number, y: number) => `Зміщено (${x}%, ${y}%)`,
-    posDefault: 'По центру знизу (за замовчуванням)',
     resetBtn: 'Скинути',
-    dragHint: 'Перетягуйте мишею',
 
     // Settings — Languages & Behavior
-    langAndBehavior: 'Мови та керування плеєром',
     translationDirection: 'Напрямок перекладу',
     reverseTag: 'Реверс',
     smartSwitchTag: 'Розумний',
@@ -1196,7 +1102,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     toggleDual: 'Показувати подвійні (перекладені) субтитри',
     toggleAutoHide: 'Автоприховування панелі при бездіяльності',
     toggleAltHold: 'Автопауза при утриманні Alt (продовження при відпусканні)',
-    toggleAutoPauseCue: 'Автопауза в кінці кожної репліки субтитрів',
     togglePauseOnWord: 'Пауза при кліку на слово (для перекладу)',
     pauseTimerTitle: 'Таймер зняття автопаузи',
     offLabel: 'Вимк',
@@ -1206,13 +1111,11 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     // Settings — Hotkeys
     hotkeysTitle: 'Гарячі клавіші',
     hotkeysResetTitle: 'Скинути всі гарячі клавіші за замовчуванням',
-    keyConflict: 'Конфлікт клавіш',
     pressKey: 'Натисніть клавішу...',
     clearHotkey: 'Очистити клавішу',
 
     // Settings — Translation Provider
     subtitleTranslationTitle: 'Переклад субтитрів',
-    subtitleTranslationDesc: 'Спільний провайдер для всіх відеоплатформ',
     myMemoryEmailLabel: 'Контактний email — необовʼязково',
     myMemoryEmailPlaceholder: 'Email для ліміту 50 000 символів/день',
     deeplKeyPlaceholder: 'Введіть ключ DeepL API Free',
@@ -1307,8 +1210,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     wordClickPauseTitle: (on: boolean) => `Пауза при кліку по слову: ${on ? 'Увімк' : 'Вимк'}`,
     wordClickPauseOnDesc: 'Відео ставиться на паузу при кліку на слово. Натисніть, щоб вимкнути.',
     wordClickPauseOffDesc: 'Відео продовжує грати при кліку на слово. Натисніть, щоб увімкнути.',
-    fontSizeTitle: 'Розмір субтитрів',
-    transSizeTitle: 'Розмір перекладу',
     fontFamilyTitle: 'Шрифт',
     fontWeightTitle: 'Накреслення',
     weightNormal: 'Звичайний',
@@ -1392,7 +1293,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerClassicBadge: 'Картка',
     trainerCheckBtn: 'Перевірити',
     trainerHintLetterBtn: '+1 літера',
-    trainerNextCardBtn: 'Далі (Enter)',
     trainerTypeAnswerPlaceholder: 'Введіть слово або фразу…',
     trainerFillMissingPlaceholder: 'Заповніть пропущені літери…',
     trainerExactFeedback: 'Правильно!',
@@ -1403,7 +1303,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerAcceptAlternativeBtn: 'Прийняти альтернативу',
     trainerTryAgainHint: 'Безкоштовна повторна спроба',
     trainerSynonymsLabel: 'Синоніми:',
-    trainerRecommendedTag: 'рек',
 
     // Speed & Adaptive Pause controls
     playbackSpeed: 'Швидкість відтворення',
@@ -1418,9 +1317,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     adaptivePauseDesc: 'Розраховує тривалість автопаузи залежно від довжини субтитра',
     adaptivePauseMultiplier: 'Множник тривалості',
     playbackRateFallbackHint: 'Плеєр обмежує зміну швидкості — активний адаптивний автопауз',
-    keybindDecreaseSpeed: 'Зменшити швидкість відтворення',
-    keybindIncreaseSpeed: 'Збільшити швидкість відтворення',
-    keybindResetSpeed: 'Скинути швидкість відтворення',
 
     // QuickWordCard
     quickCardTitle: 'Швидка картка слова',
@@ -1435,7 +1331,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     loadingLexicon: 'Завантаження словника...',
 
     // Cloud Account & Sync settings
-    tabCloud: 'Хмара',
     cloudAccountTitle: 'Хмарний акаунт і синхронізація',
     cloudAccountDesc: 'Увійдіть для синхронізації словника, історії перегляду та доступу до академічного словника',
     emailLabel: 'Електронна пошта',
@@ -1476,7 +1371,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerRepeatCue: 'Повторити поточну репліку',
     playerNextCue: 'Наступна репліка',
     playerQuality: 'Якість відео',
-    playerQualityAuto: 'Авто',
     playerPip: 'Картинка в картинці',
     playerExitPip: 'Вийти з картинки в картинці',
     playerTheater: 'Режим кінотеатру',
@@ -1491,7 +1385,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerTimeline: 'Шкала часу',
 
     // Player-First Universal Active Tab Banner
-    enableSiteBtn: 'Увімкнути',
     enablePlayerOnSite: (hostname: string) => `Увімкнути плеєр на ${hostname}`,
     playerDetectedLabel: (playerName: string) => `Плеєр: ${playerName}`,
     playerWaitingLabel: 'Активно · очікування відеоплеєра',
@@ -1516,7 +1409,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     quickStartStep1: 'Відкрийте будь-яке відео із субтитрами',
     quickStartStep2: 'Клікніть по незнайомому слову чи фразі для перекладу',
     quickStartStep3: 'Натисніть S, щоб додати слово в чергу повторень',
-    quickStartOpenVideoBtn: 'Відкрити YouTube',
     quickStartSettingsBtn: 'Налаштувати мови',
     trainerHelpTitle: 'Довідка тренажера',
     trainerHelpShortcutsHeading: 'Клавіші керування',

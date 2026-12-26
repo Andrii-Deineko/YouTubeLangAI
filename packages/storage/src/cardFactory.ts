@@ -127,14 +127,8 @@ function formatDefaultSourceLabel(source: string): string {
   switch (source) {
     case 'youtube':
       return 'YouTube';
-    case 'netflix':
-      return 'Netflix';
-    case 'urplay':
-      return 'UR Play';
-    case 'hdrezka':
-      return 'HDRezka';
-    case 'hianime':
-      return 'HiAnime';
+    case 'universal':
+      return 'Universal';
     default:
       return source;
   }

@@ -7,11 +7,6 @@ export const sectionCardStyle: CSSProperties = {
   WebkitBackdropFilter: 'blur(var(--ytai-backdrop-blur, 16px))'
 };
 
-export const innerCardStyle: CSSProperties = {
-  backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.52)',
-  borderColor: 'var(--ytai-border)'
-};
-
 export const segmentedTrackStyle: CSSProperties = {
   backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.52)',
   borderColor: 'var(--ytai-border)'

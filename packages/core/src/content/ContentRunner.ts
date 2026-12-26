@@ -394,7 +394,9 @@ export class ContentRunner {
     if (this.trackMeta?.videoId) return this.trackMeta.videoId;
     const identity = this.getMediaIdentity();
     if (identity?.mediaId) return identity.mediaId;
-    return typeof window !== 'undefined' ? window.location.hostname : 'unknown';
+    return typeof window !== 'undefined' && window.location?.hostname
+      ? window.location.hostname
+      : 'unknown';
   }
 
   async start(): Promise<void> {
@@ -1026,6 +1028,16 @@ export class ContentRunner {
       if (!container) continue;
       const video = player.findVideo(container, document);
       if (video) {
+        // Never downgrade an already-detected chrome-replacing primary container (e.g. during a
+        // transient <video> swap or hover preview elsewhere on the page) to a generic fallback player
+        if (
+          fallback &&
+          fallback.player.supportsChromeReplacement === true &&
+          player.supportsChromeReplacement !== true &&
+          !fallback.container.contains(video)
+        ) {
+          return fallback;
+        }
         return { player, container, video };
       }
       if (!fallback) {
@@ -1241,6 +1253,9 @@ export class ContentRunner {
           return this.currentPlayerEl.contains(document.activeElement);
         }
         return false;
+      },
+      onIntegratedCommandStarted: (commandName) => {
+        this.chromeModeController.notifyCommandStarted(commandName);
       },
       onIntegratedCommandError: (commandName, error) => {
         this.chromeModeController.reportCommandException(commandName, error);
@@ -2326,12 +2341,34 @@ export class ContentRunner {
 }
 
 const SINGLETON_CLEANUP_KEY = '__langaiActiveContentRunnerCleanup';
+const PRIMARY_SERVICE_WINDOW_KEY = '__LANGAI_PRIMARY_SERVICE_ID__';
 
 export function initContentRunner(
   serviceOrServices: ServicePlugin | readonly ServicePlugin[]
 ): () => void {
   if (typeof window !== 'undefined') {
     const win = window as unknown as Record<string, unknown>;
+    const candidateService = Array.isArray(serviceOrServices)
+      ? resolveMatchingService(serviceOrServices)
+      : (serviceOrServices as ServicePlugin);
+    const existingPrimary =
+      typeof win[PRIMARY_SERVICE_WINDOW_KEY] === 'string'
+        ? (win[PRIMARY_SERVICE_WINDOW_KEY] as string)
+        : '';
+
+    // Never allow the universal Player-First adapter to tear down or replace an active dedicated service
+    if (
+      candidateService?.id === 'universal' &&
+      existingPrimary &&
+      existingPrimary !== 'universal'
+    ) {
+      return () => {};
+    }
+
+    if (candidateService && candidateService.id !== 'universal') {
+      win[PRIMARY_SERVICE_WINDOW_KEY] = candidateService.id;
+    }
+
     const prevCleanup = win[SINGLETON_CLEANUP_KEY];
     if (typeof prevCleanup === 'function') {
       try {

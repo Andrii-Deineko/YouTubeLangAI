@@ -83,8 +83,8 @@ describe('@langai/storage v3 schema, migration, smart merge, and mastery levels'
         lapses: 0,
         state: State.Review
       },
-      source: 'urplay',
-      sourceLabel: 'UR Play'
+      source: 'universal',
+      sourceLabel: 'Universal'
     });
     v2Db.close();
 
@@ -151,7 +151,7 @@ describe('@langai/storage v3 schema, migration, smart merge, and mastery levels'
         screenshotBase64: 'data:image/webp;base64,BBBB',
         sourceLang: 'en',
         nativeLang: 'uk',
-        source: 'netflix'
+        source: 'universal'
       },
       new Date('2026-02-02T12:00:00.000Z')
     );

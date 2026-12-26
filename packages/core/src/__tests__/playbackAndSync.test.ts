@@ -411,11 +411,11 @@ describe('@langai/storage IndexedDB v4 watch_history, sync_outbox, and sync curs
       updatedAt: '2026-01-01T10:00:00.000Z'
     };
     const newer: WatchHistoryItem = {
-      id: 'urplay:vid-2',
+      id: 'universal:vid-2',
       videoId: 'vid-2',
       videoTitle: 'Second Video',
-      source: 'urplay',
-      sourceLabel: 'UR Play',
+      source: 'universal',
+      sourceLabel: 'Universal',
       translatedWordsCount: 5,
       savedCardsCount: 2,
       lastWatchedAt: '2026-01-02T12:00:00.000Z',

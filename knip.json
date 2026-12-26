@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    "packages/extension": {
+      "entry": [
+        "src/entries/*.ts",
+        "src/popup/main.tsx"
+      ]
+    }
+  }
+}

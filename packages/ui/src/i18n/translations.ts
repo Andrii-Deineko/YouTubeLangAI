@@ -62,10 +62,6 @@ export interface UiTranslationStrings {
   dynamicServiceDesc: (hosts: string) => string;
   servicePermissionDenied: (name: string) => string;
   serviceToggleFailed: (name: string) => string;
-  siteAllowed: string;
-  siteNeedsPerm: string;
-  restartScript: string;
-  enableOnSite: string;
   sitePermissionDenied: (host: string) => string;
 
   // Settings — App Language
@@ -496,10 +492,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
       hosts ? `Optional module (${hosts})` : 'Optional dynamic platform module',
     servicePermissionDenied: (name: string) => `Host permission is required for ${name}`,
     serviceToggleFailed: (name: string) => `Failed to toggle ${name}`,
-    siteAllowed: 'Site permission granted',
-    siteNeedsPerm: 'Permission required for current site',
-    restartScript: 'Restart script',
-    enableOnSite: 'Enable on this site',
     sitePermissionDenied: (host: string) => `Access to ${host} was denied`,
 
     // Settings — App Language
@@ -936,10 +928,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
       hosts ? `Додатковий модуль (${hosts})` : 'Додатковий динамічний модуль',
     servicePermissionDenied: (name: string) => `Потрібен дозвіл доступу до сайту для ${name}`,
     serviceToggleFailed: (name: string) => `Не вдалося перемкнути модуль ${name}`,
-    siteAllowed: 'Дозвіл для сайту надано',
-    siteNeedsPerm: 'Потрібен дозвіл для поточного сайту',
-    restartScript: 'Перезапустити скрипт',
-    enableOnSite: 'Увімкнути на цьому сайті',
     sitePermissionDenied: (host: string) => `Доступ до ${host} відхилено`,
 
     // Settings — App Language

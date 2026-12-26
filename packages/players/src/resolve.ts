@@ -18,8 +18,7 @@ export const PLAYER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   videojs: 'Video.js',
   plyr: 'Plyr',
   html5: 'HTML5 Video',
-  'youtube-html5': 'YouTube',
-  'netflix-cadmium': 'Netflix'
+  'youtube-html5': 'YouTube'
 };
 
 export function getPlayerDisplayName(playerId: string | null | undefined): string {
@@ -42,8 +41,6 @@ export const DEFAULT_PLAYER_PLUGINS: readonly PlayerPlugin[] = [
   plyrPlugin,
   html5PlayerPlugin
 ];
-
-export const PLAYER_REGISTRY: readonly PlayerPlugin[] = DEFAULT_PLAYER_PLUGINS;
 
 /**
  * Resolves the active PlayerPlugin and its container/video from an ordered list of plugins.

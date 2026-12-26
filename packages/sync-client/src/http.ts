@@ -23,7 +23,7 @@ export function resolveFetch(fetchFn?: typeof fetch): typeof fetch {
   return (...args: Parameters<typeof fetch>) => globalThis.fetch(...args);
 }
 
-export async function readJsonSafe(response: Response): Promise<unknown> {
+async function readJsonSafe(response: Response): Promise<unknown> {
   const text = await response.text();
   if (!text) {
     return null;
@@ -35,7 +35,7 @@ export async function readJsonSafe(response: Response): Promise<unknown> {
   }
 }
 
-export function extractErrorDetails(body: unknown, fallback: string): {
+function extractErrorDetails(body: unknown, fallback: string): {
   message: string;
   code?: string;
 } {

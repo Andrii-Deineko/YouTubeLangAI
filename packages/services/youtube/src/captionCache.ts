@@ -1,9 +1,9 @@
 import type { Json3Response, TrackCapturedPayload } from '@langai/contracts';
 
-export const CAPTION_CACHE_INDEX_KEY = 'ytai_caption_cache_index';
-export const CAPTION_CACHE_PREFIX = 'ytai_cap_';
-export const CAPTION_CACHE_MAX_VIDEOS = 30;
-export const CAPTION_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const CAPTION_CACHE_INDEX_KEY = 'ytai_caption_cache_index';
+const CAPTION_CACHE_PREFIX = 'ytai_cap_';
+const CAPTION_CACHE_MAX_VIDEOS = 30;
+const CAPTION_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const CAPTION_CACHE_LOCK_NAME = 'langai_yt_caption_cache_lock';
 
 let fallbackLockChain: Promise<void> = Promise.resolve();
@@ -34,7 +34,7 @@ async function withCaptionCacheLock<T>(fn: () => Promise<T>): Promise<T> {
 export const RATE_LIMIT_STORAGE_KEY = 'ytai_timedtext_blocked_until';
 export const RATE_LIMIT_COOLDOWN_MS = 120_000; // 2 minutes
 
-export interface CaptionCacheIndexItem {
+interface CaptionCacheIndexItem {
   key: string;
   storageKey: string;
   videoId: string;
@@ -45,7 +45,7 @@ export interface CaptionCacheIndexItem {
   lastAccessedAt: number;
 }
 
-export interface CachedCaptionEntry {
+interface CachedCaptionEntry {
   key: string;
   videoId: string;
   lang: string;
@@ -57,7 +57,7 @@ export interface CachedCaptionEntry {
   lastAccessedAt: number;
 }
 
-export function buildCaptionCacheKey(videoId: string, lang: string, tlang?: string): string {
+function buildCaptionCacheKey(videoId: string, lang: string, tlang?: string): string {
   return `${videoId}:${lang}:${tlang || 'none'}`;
 }
 
@@ -73,7 +73,7 @@ function isStorageAvailable(): boolean {
   }
 }
 
-export async function getCaptionCacheIndex(): Promise<CaptionCacheIndexItem[]> {
+async function getCaptionCacheIndex(): Promise<CaptionCacheIndexItem[]> {
   if (!isStorageAvailable()) return [];
   try {
     const result = await chrome.storage.local.get(CAPTION_CACHE_INDEX_KEY);
@@ -108,11 +108,6 @@ async function evictExpiredCaptionCacheUnlocked(extraKeys: string[] = []): Promi
   } catch (err) {
     console.warn('[YT-Lang-AI] Error evicting expired caption cache:', err);
   }
-}
-
-export async function evictExpiredCaptionCache(): Promise<void> {
-  if (!isStorageAvailable()) return;
-  await withCaptionCacheLock(() => evictExpiredCaptionCacheUnlocked());
 }
 
 export async function getCachedCaptionTrack(

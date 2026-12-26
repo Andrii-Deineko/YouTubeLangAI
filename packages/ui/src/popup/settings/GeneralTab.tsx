@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react';
-import { AlertCircle, Film, Globe, Loader2, Play, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Film, Globe, Play } from 'lucide-react';
 import {
   POPUP_SCALE_OPTIONS,
   type AllServiceStatusesResponse,
@@ -29,47 +29,6 @@ export interface GeneralTabProps {
 }
 
 const CATCH_ALL_PATTERNS = new Set(['<all_urls>', '*://*/*', 'https://*/*', 'http://*/*']);
-
-function normalizeHostname(input: string): string {
-  let str = input.trim().toLowerCase();
-  if (str.includes('://')) {
-    try {
-      str = new URL(str).hostname;
-    } catch {
-      str = str.replace(/^[a-z]+:\/\//, '');
-    }
-  }
-  str = str.split('/')[0]?.split('?')[0]?.split('#')[0]?.split(':')[0] ?? '';
-  if (str.startsWith('www.')) {
-    str = str.slice(4);
-  }
-  return str.trim();
-}
-
-function isCatchAllService(svc: ServiceDescriptor): boolean {
-  return (
-    svc.hostMatches.length === 0 ||
-    svc.hostMatches.some((pattern) => CATCH_ALL_PATTERNS.has(pattern.trim()))
-  );
-}
-
-function matchesServiceHost(hostname: string, svc: ServiceDescriptor): boolean {
-  const cleanHost = normalizeHostname(hostname);
-  if (!cleanHost) return false;
-  for (const pattern of svc.hostMatches) {
-    if (CATCH_ALL_PATTERNS.has(pattern.trim())) continue;
-    const rawHost = pattern
-      .replace(/^(?:\*|https?):\/\//i, '')
-      .split('/')[0]
-      ?.replace(/^\*\./, '')
-      .toLowerCase();
-    if (!rawHost) continue;
-    if (cleanHost === rawHost || cleanHost.endsWith(`.${rawHost}`)) {
-      return true;
-    }
-  }
-  return false;
-}
 
 function formatServiceHosts(svc: ServiceDescriptor): string {
   const labels: string[] = [];
@@ -123,11 +82,6 @@ export function GeneralTab({
   const [busyServiceId, setBusyServiceId] = useState<string | null>(null);
   const [serviceErrors, setServiceErrors] = useState<Record<string, string>>({});
 
-  const [currentSiteHostname, setCurrentSiteHostname] = useState('');
-  const [hasCurrentSitePermission, setHasCurrentSitePermission] = useState(false);
-  const [enablingCurrentSite, setEnablingCurrentSite] = useState(false);
-  const [currentSiteError, setCurrentSiteError] = useState<string | null>(null);
-
   useEffect(() => {
     let active = true;
 
@@ -139,34 +93,6 @@ export function GeneralTab({
           }
         })
         .catch(() => undefined);
-    }
-
-    const tabsApi = getChromeUiGlobal()?.tabs;
-    if (tabsApi && typeof tabsApi.query === 'function') {
-      tabsApi.query({ active: true, currentWindow: true }, async (tabs) => {
-        if (!active || !tabs[0]?.url) return;
-        try {
-          const urlObj = new URL(tabs[0].url);
-          if (urlObj.protocol === 'http:' || urlObj.protocol === 'https:') {
-            const host = urlObj.hostname;
-            setCurrentSiteHostname(host);
-            const permissionsApi = getChromeUiGlobal()?.permissions;
-            if (permissionsApi && typeof permissionsApi.contains === 'function') {
-              const cleanHost = normalizeHostname(host);
-              const hasBroad = await permissionsApi.contains({ origins: ['https://*/*'] });
-              const hasOrigin =
-                hasBroad ||
-                (await permissionsApi.contains({ origins: [`${urlObj.origin}/*`] }));
-              const hasSpecific =
-                hasOrigin ||
-                (await permissionsApi.contains({ origins: [`*://${cleanHost}/*`] }));
-              if (active) setHasCurrentSitePermission(hasSpecific);
-            }
-          }
-        } catch {
-          // Ignore unsupported URL schemes
-        }
-      });
     }
 
     return () => {
@@ -275,105 +201,6 @@ export function GeneralTab({
       }));
     } finally {
       setBusyServiceId(null);
-    }
-  };
-
-  const builtInMatched =
-    Boolean(currentSiteHostname) &&
-    services.some(
-      (svc) => !svc.capabilities.dynamicModule && matchesServiceHost(currentSiteHostname, svc)
-    );
-
-  const dynamicCatchAllService = services.find(
-    (svc) => svc.capabilities.dynamicModule && isCatchAllService(svc)
-  );
-  const dynamicMatchedService = currentSiteHostname
-    ? services.find(
-        (svc) => svc.capabilities.dynamicModule && matchesServiceHost(currentSiteHostname, svc)
-      ) ?? dynamicCatchAllService
-    : undefined;
-
-  const showCurrentSiteCard = Boolean(
-    currentSiteHostname && !builtInMatched && dynamicMatchedService
-  );
-
-  const handleEnableCurrentSite = async (): Promise<void> => {
-    if (!currentSiteHostname || !dynamicMatchedService) return;
-    setEnablingCurrentSite(true);
-    setCurrentSiteError(null);
-    try {
-      const cleanHost = normalizeHostname(currentSiteHostname);
-      const isIpOrLocal =
-        cleanHost === 'localhost' || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(cleanHost);
-      const requestOrigins = isIpOrLocal
-        ? [`*://${cleanHost}/*`]
-        : [`*://*.${cleanHost}/*`, `*://${cleanHost}/*`];
-
-      const permissionsApi = getChromeUiGlobal()?.permissions;
-      const granted =
-        permissionsApi && typeof permissionsApi.request === 'function'
-          ? await permissionsApi.request({ origins: requestOrigins })
-          : true;
-
-      if (!granted) {
-        setCurrentSiteError(t.sitePermissionDenied(currentSiteHostname));
-        return;
-      }
-
-      setHasCurrentSitePermission(true);
-
-      const nextCustomMirrors = [...(settings.customMirrors ?? [])];
-      const blacklisted = settings.blacklistedDomains ?? [];
-      if (
-        cleanHost &&
-        !nextCustomMirrors.includes(cleanHost) &&
-        !blacklisted.some((d) => cleanHost === d || cleanHost.endsWith(`.${d}`))
-      ) {
-        nextCustomMirrors.push(cleanHost);
-      }
-
-      if (hasChromeRuntime()) {
-        const res = await sendRuntime<RuntimeResponse<unknown>>({
-          type: 'ENABLE_SERVICE_MODULE',
-          payload: { serviceId: dynamicMatchedService.id }
-        });
-        if (!res.ok) {
-          throw new Error(res.error);
-        }
-      }
-
-      await onUpdateSettings({
-        enabledServices: {
-          ...settings.enabledServices,
-          [dynamicMatchedService.id]: true
-        },
-        customMirrors: nextCustomMirrors
-      });
-
-      setServiceStatuses((prev) => ({
-        ...prev,
-        [dynamicMatchedService.id]: {
-          serviceId: dynamicMatchedService.id,
-          enabled: true,
-          hasPermission: true,
-          registered: true
-        }
-      }));
-
-      if (hasChromeRuntime()) {
-        void sendRuntime<RuntimeResponse<unknown>>({
-          type: 'INJECT_MAIN_INTERCEPTOR',
-          payload: { serviceId: dynamicMatchedService.id }
-        }).catch(() => undefined);
-      }
-    } catch (err: unknown) {
-      setCurrentSiteError(
-        err instanceof Error
-          ? err.message
-          : t.serviceToggleFailed(dynamicMatchedService.name)
-      );
-    } finally {
-      setEnablingCurrentSite(false);
     }
   };
 
@@ -539,53 +366,6 @@ export function GeneralTab({
             </div>
           );
         })}
-
-        {showCurrentSiteCard && dynamicMatchedService && (
-          <div
-            className="space-y-2 rounded-xl border p-2.5"
-            style={{
-              backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.12)',
-              borderColor: 'rgba(var(--ytai-accent-rgb), 0.3)'
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div
-                  className="flex items-center gap-1.5 text-[0.6875rem] font-medium"
-                  style={primaryTextStyle}
-                >
-                  <Globe className="h-3 w-3 shrink-0" style={{ color: 'var(--ytai-accent)' }} />
-                  <span className="truncate">{currentSiteHostname}</span>
-                </div>
-                <div className="text-[0.625rem]" style={mutedTextStyle}>
-                  {hasCurrentSitePermission ? t.siteAllowed : t.siteNeedsPerm}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                disabled={enablingCurrentSite}
-                onClick={() => void handleEnableCurrentSite()}
-                style={accentBtnStyle}
-                className="flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-[0.625rem] font-semibold shadow transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
-              >
-                {enablingCurrentSite ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <ShieldCheck className="h-3 w-3" />
-                )}
-                <span>{hasCurrentSitePermission ? t.restartScript : t.enableOnSite}</span>
-              </button>
-            </div>
-
-            {currentSiteError && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-[0.625rem] text-rose-300">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                <span>{currentSiteError}</span>
-              </div>
-            )}
-          </div>
-        )}
       </section>
     </>
   );

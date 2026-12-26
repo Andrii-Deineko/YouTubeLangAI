@@ -14,7 +14,7 @@ import { isAbortError } from './shared';
 
 const PROVIDER_ID = 'deepl' as const;
 
-export function mapDeepLLanguage(language: string, target: boolean): string | undefined {
+function mapDeepLLanguage(language: string, target: boolean): string | undefined {
   const clean = language.trim().toLowerCase();
   if (!clean || clean === 'auto' || clean === 'unknown') return undefined;
   if (clean === 'zh-cn' || clean === 'zh-hans') return target ? 'ZH-HANS' : 'ZH';

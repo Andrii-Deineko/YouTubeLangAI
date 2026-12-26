@@ -3,7 +3,7 @@ export interface ChromeStorageChangeLike {
   newValue?: unknown;
 }
 
-export type ChromeStorageChangedListener = (
+type ChromeStorageChangedListener = (
   changes: Record<string, ChromeStorageChangeLike>,
   areaName: string
 ) => void;

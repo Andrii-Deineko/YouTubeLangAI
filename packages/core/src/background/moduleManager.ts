@@ -160,7 +160,7 @@ export function getBundlePathsForService(service: ServicePlugin): {
   };
 }
 
-export function getScriptIdsForService(service: ServicePlugin): {
+function getScriptIdsForService(service: ServicePlugin): {
   contentScriptId: string;
   interceptorScriptId: string | null;
   allIds: string[];
@@ -208,21 +208,21 @@ export function collectServiceMatchPatterns(
   return patterns;
 }
 
-export interface EnableCustomDomainOptions {
+interface EnableCustomDomainOptions {
   originPattern?: string;
   requestPermission?: boolean;
   parentHostname?: string;
   tabId?: number;
 }
 
-export interface EnableCustomDomainResult {
+interface EnableCustomDomainResult {
   success: boolean;
   entry?: CustomDomainEntry;
   domains: CustomDomainEntry[];
   error?: string;
 }
 
-export interface DisableCustomDomainResult {
+interface DisableCustomDomainResult {
   success: boolean;
   domains: CustomDomainEntry[];
   permissionRevoked: boolean;
@@ -552,6 +552,36 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
     }
 
     await syncCustomDomains();
+
+    // Unregister any orphaned scripts left behind by removed legacy service modules
+    if (
+      typeof chrome !== 'undefined' &&
+      chrome.scripting?.getRegisteredContentScripts &&
+      chrome.scripting?.unregisterContentScripts
+    ) {
+      try {
+        const knownServiceScriptIds = new Set<string>();
+        for (const service of services) {
+          for (const id of getScriptIdsForService(service).allIds) {
+            knownServiceScriptIds.add(id);
+          }
+        }
+        const registeredScripts = await chrome.scripting.getRegisteredContentScripts();
+        const orphanedIds = registeredScripts
+          .map((s) => s.id)
+          .filter(
+            (id) =>
+              !knownServiceScriptIds.has(id) &&
+              !id.startsWith('content-universal-') &&
+              !id.startsWith('interceptor-universal-')
+          );
+        if (orphanedIds.length > 0) {
+          await chrome.scripting.unregisterContentScripts({ ids: orphanedIds });
+        }
+      } catch {
+        // Ignore cleanup errors if scripting API is unavailable
+      }
+    }
 
     return statuses;
   }

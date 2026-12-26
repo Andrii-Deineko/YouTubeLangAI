@@ -24,23 +24,9 @@ const SERVICE_ENTRIES: readonly ServiceEntrySpec[] = [
     interceptorEntry: 'src/entries/interceptor-youtube.ts'
   },
   {
-    id: 'netflix',
-    contentEntry: 'src/entries/content-netflix.ts'
-  },
-  {
     id: 'urplay',
     contentEntry: 'src/entries/content-urplay.ts',
     interceptorEntry: 'src/entries/interceptor-urplay.ts'
-  },
-  {
-    id: 'hdrezka',
-    contentEntry: 'src/entries/content-hdrezka.ts',
-    interceptorEntry: 'src/entries/interceptor-hdrezka.ts'
-  },
-  {
-    id: 'hianime',
-    contentEntry: 'src/entries/content-hianime.ts',
-    interceptorEntry: 'src/entries/interceptor-hianime.ts'
   },
   {
     id: 'universal',

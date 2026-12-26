@@ -159,7 +159,7 @@ describe('@langai/players integrated chrome suppression', () => {
     expect(
       playerjsPlugin.canReplaceChrome?.(
         container as unknown as HTMLElement,
-        new URL('https://hdrezka.ag/watch')
+        new URL('https://player.example/watch')
       )
     ).toBe(true);
 
@@ -221,7 +221,7 @@ describe('@langai/players integrated chrome suppression', () => {
     expect(
       playerjsPlugin.canReplaceChrome?.(
         container as unknown as HTMLElement,
-        new URL('https://hdrezka.ag/watch')
+        new URL('https://player.example/watch')
       )
     ).toBe(false);
   });

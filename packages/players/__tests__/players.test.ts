@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_PLAYER_PLUGINS,
-  PLAYER_REGISTRY,
   detectActivePlayer,
   getPlayerDisplayName,
   html5PlayerPlugin,
@@ -180,7 +179,6 @@ describe('@langai/players', () => {
       'plyr',
       'html5'
     ]);
-    expect(PLAYER_REGISTRY).toBe(DEFAULT_PLAYER_PLUGINS);
     expect(DEFAULT_PLAYER_PLUGINS[DEFAULT_PLAYER_PLUGINS.length - 1]).toBe(html5PlayerPlugin);
     expect(getPlayerDisplayName('playerjs')).toBe('PlayerJS');
     expect(getPlayerDisplayName('jwplayer')).toBe('JW Player');

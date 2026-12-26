@@ -7,7 +7,7 @@ export interface CandidateCaptionTrack {
   kind?: string;
 }
 
-export type NetworkSubtitleEvent =
+type NetworkSubtitleEvent =
   | {
       kind: 'subtitle-text';
       source: 'fetch' | 'xhr';
@@ -80,7 +80,7 @@ export function getNativeFetch(): typeof window.fetch {
 /**
  * Checks whether a URL looks like a subtitle track request rather than media/assets.
  */
-export function isSubtitleCandidateUrl(rawUrl: string): boolean {
+function isSubtitleCandidateUrl(rawUrl: string): boolean {
   if (!rawUrl) return false;
   const lowerUrl = rawUrl.toLowerCase();
   if (/\.(m3u8|mpd|mp4|m4s|ts|aac|mp3|webm|jpg|jpeg|png|webp|svg|woff2?)(\?|$)/.test(lowerUrl)) {
@@ -109,7 +109,7 @@ export function isValidCueBody(rawText: string): boolean {
 /**
  * Checks whether a caption track represents audio descriptions or sign language.
  */
-export function isAccessibilityDescriptionTrack(track: CandidateCaptionTrack): boolean {
+function isAccessibilityDescriptionTrack(track: CandidateCaptionTrack): boolean {
   const combined =
     `${track.label ?? ''} ${track.language ?? ''} ${track.kind ?? ''} ${track.url}`.toLowerCase();
   return (

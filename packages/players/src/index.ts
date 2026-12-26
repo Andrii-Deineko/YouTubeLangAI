@@ -10,7 +10,6 @@ export { html5PlayerPlugin } from './plugins/html5';
 export {
   DEFAULT_PLAYER_PLUGINS,
   PLAYER_DISPLAY_NAMES,
-  PLAYER_REGISTRY,
   detectActivePlayer,
   getPlayerDisplayName,
   resolvePlayerPlugin,

@@ -65,6 +65,10 @@ export {
 export { App, PopupApp, type AppTab, type PopupAppProps } from './popup/App';
 export { CardThumbnail, useCardMediaUrl, type CardThumbnailProps } from './popup/CardThumbnail';
 export {
+  CurrentSiteBanner,
+  type CurrentSiteBannerProps
+} from './popup/CurrentSiteBanner';
+export {
   FlashcardTrainer,
   type FlashcardTrainerProps,
   type TrainerMode

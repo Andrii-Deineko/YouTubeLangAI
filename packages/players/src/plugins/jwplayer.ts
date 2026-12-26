@@ -58,6 +58,7 @@ interface JwPlaylistTrack {
 }
 
 interface JwInstance {
+  getContainer?: () => HTMLElement | null;
   getCaptionsList?: () => JwCaptionEntry[];
   getCurrentCaptions?: () => number;
   setCurrentCaptions?: (index: number) => void;
@@ -122,6 +123,24 @@ function detectJwContainer(root?: ParentNode): HTMLElement | null {
     }
   }
 
+  if (candidates.length === 0) {
+    for (const inst of getJwPlayerInstances()) {
+      try {
+        const container = inst.getContainer?.();
+        if (
+          container &&
+          container.isConnected !== false &&
+          !isPlayerJsPlaceholder(container) &&
+          !candidates.includes(container)
+        ) {
+          candidates.push(container);
+        }
+      } catch {
+        // Ignore getContainer errors
+      }
+    }
+  }
+
   for (const el of candidates) {
     const video = el.querySelector<HTMLVideoElement>('video.jw-video, video');
     if (video && isVideoVisible(video)) {
@@ -149,6 +168,7 @@ function toAvailableTracks(candidates: readonly CandidateCaptionTrack[]): Availa
 
 export const jwplayerPlugin: PlayerPlugin = {
   id: 'jwplayer',
+  displayName: 'JW Player',
 
   detectContainer(root?: ParentNode): HTMLElement | null {
     return detectJwContainer(root);

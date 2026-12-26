@@ -22,14 +22,55 @@ export type NetworkSubtitleEvent =
 
 type NetworkListener = (event: NetworkSubtitleEvent) => void;
 
-const listeners = new Set<NetworkListener>();
-let installedCleanup: (() => void) | null = null;
+const NETWORK_HUB_KEY = '__LANGAI_NETWORK_INTERCEPTOR_HUB__';
+
+interface NetworkInterceptorHub {
+  listeners: Set<NetworkListener>;
+  originalFetch: typeof window.fetch;
+  cleanup: () => void;
+}
+
+function getWindowRecord(): Record<string, unknown> | null {
+  return typeof window !== 'undefined'
+    ? (window as unknown as Record<string, unknown>)
+    : null;
+}
+
+function getExistingHub(): NetworkInterceptorHub | null {
+  const rec = getWindowRecord();
+  if (!rec) return null;
+  const hub = rec[NETWORK_HUB_KEY];
+  if (
+    hub &&
+    typeof hub === 'object' &&
+    'listeners' in hub &&
+    'originalFetch' in hub &&
+    'cleanup' in hub
+  ) {
+    return hub as NetworkInterceptorHub;
+  }
+  return null;
+}
+
+const localListeners = new Set<NetworkListener>();
+let localInstalledCleanup: (() => void) | null = null;
 let capturedOriginalFetch: typeof window.fetch | null = null;
+
+/**
+ * Returns true if the network interceptor hooks are currently installed on this window.
+ */
+export function isNetworkInterceptorInstalled(): boolean {
+  return Boolean(getExistingHub() || localInstalledCleanup);
+}
 
 /**
  * Returns the original unpatched fetch function when available.
  */
 export function getNativeFetch(): typeof window.fetch {
+  const hub = getExistingHub();
+  if (hub?.originalFetch) {
+    return hub.originalFetch;
+  }
   if (capturedOriginalFetch) {
     return capturedOriginalFetch;
   }
@@ -140,7 +181,9 @@ export function extractSubtitleStringFromObject(obj: Record<string, unknown>): s
 }
 
 function notifyListeners(event: NetworkSubtitleEvent): void {
-  listeners.forEach((listener) => {
+  const hub = getExistingHub();
+  const activeSet = hub ? hub.listeners : localListeners;
+  activeSet.forEach((listener) => {
     try {
       listener(event);
     } catch {
@@ -174,7 +217,8 @@ function installNetworkHooks(): () => void {
     return () => {};
   }
 
-  const originalFetch = window.fetch.bind(window);
+  const rawOriginalFetch = window.fetch;
+  const originalFetch = rawOriginalFetch.bind(window);
   capturedOriginalFetch = originalFetch;
 
   const patchedFetch: typeof window.fetch = async function (...args) {
@@ -327,7 +371,7 @@ function installNetworkHooks(): () => void {
 
   return () => {
     if (window.fetch === patchedFetch) {
-      window.fetch = originalFetch;
+      window.fetch = rawOriginalFetch;
     }
     capturedOriginalFetch = null;
     if (hasXhr && originalXhrOpen && originalXhrSend) {
@@ -343,18 +387,50 @@ function installNetworkHooks(): () => void {
 
 /**
  * Subscribes a main-world probe to ref-counted fetch/XHR subtitle interceptions.
+ * Uses a window-level singleton hub so fetch/XHR are never double-wrapped even
+ * across multiple MAIN-world bundles or repeated script injections.
  */
 export function subscribeNetworkSubtitles(listener: NetworkListener): () => void {
-  listeners.add(listener);
-  if (!installedCleanup) {
-    installedCleanup = installNetworkHooks();
+  const winRec = getWindowRecord();
+  if (winRec) {
+    let hub = getExistingHub();
+    if (!hub) {
+      const listeners = new Set<NetworkListener>();
+      const cleanup = installNetworkHooks();
+      hub = {
+        listeners,
+        originalFetch: capturedOriginalFetch ?? window.fetch.bind(window),
+        cleanup: () => {
+          cleanup();
+          if (winRec[NETWORK_HUB_KEY] === hub) {
+            delete winRec[NETWORK_HUB_KEY];
+          }
+        }
+      };
+      winRec[NETWORK_HUB_KEY] = hub;
+    }
+
+    hub.listeners.add(listener);
+    const activeHub = hub;
+
+    return () => {
+      activeHub.listeners.delete(listener);
+      if (activeHub.listeners.size === 0) {
+        activeHub.cleanup();
+      }
+    };
+  }
+
+  localListeners.add(listener);
+  if (!localInstalledCleanup) {
+    localInstalledCleanup = installNetworkHooks();
   }
 
   return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0 && installedCleanup) {
-      installedCleanup();
-      installedCleanup = null;
+    localListeners.delete(listener);
+    if (localListeners.size === 0 && localInstalledCleanup) {
+      localInstalledCleanup();
+      localInstalledCleanup = null;
     }
   };
 }

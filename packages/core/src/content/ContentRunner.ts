@@ -187,6 +187,7 @@ export class ContentRunner {
   private adapterTargetContainer: HTMLElement | null = null;
   private adapterTargetPlayer: PlayerPlugin | null = null;
   private adapterTargetSrc = '';
+  private lastReportedPlayerSig = '';
   private isDestroyed = false;
 
   private readonly handleWordPopupClose = (allowAutoResume = true): void => {
@@ -406,6 +407,22 @@ export class ContentRunner {
     }
     if (!this.service) {
       return;
+    }
+
+    const winRec =
+      typeof window !== 'undefined'
+        ? (window as unknown as Record<string, unknown>)
+        : null;
+    const primaryServiceKey = '__LANGAI_PRIMARY_SERVICE_ID__';
+    if (winRec) {
+      const existingPrimary =
+        typeof winRec[primaryServiceKey] === 'string' ? (winRec[primaryServiceKey] as string) : '';
+      if (this.service.id === 'universal' && existingPrimary && existingPrimary !== 'universal') {
+        return;
+      }
+      if (this.service.id !== 'universal') {
+        winRec[primaryServiceKey] = this.service.id;
+      }
     }
 
     this.settings = await getSettings();
@@ -1394,12 +1411,85 @@ export class ContentRunner {
     window.addEventListener('resize', this.resizeListener);
   }
 
+  private detectCrossOriginIframeHosts(): string[] {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return [];
+    let isTopFrame = false;
+    try {
+      isTopFrame = window.top === window;
+    } catch {
+      isTopFrame = false;
+    }
+    if (!isTopFrame) return [];
+
+    const currentHost = window.location.hostname.toLowerCase();
+    const hosts: string[] = [];
+    const seen = new Set<string>();
+    const iframes = Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe[src]'));
+    for (const iframe of iframes) {
+      try {
+        const rawSrc = iframe.getAttribute('src') || iframe.src || '';
+        if (!rawSrc) continue;
+        const parsed = new URL(rawSrc, window.location.href);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') continue;
+        const host = parsed.hostname.toLowerCase();
+        if (!host || host === currentHost || seen.has(host)) continue;
+
+        const rect = iframe.getBoundingClientRect();
+        const isPlayerSized = rect.width >= 200 && rect.height >= 120;
+        const hasFullscreenAttr =
+          iframe.hasAttribute('allowfullscreen') ||
+          iframe.hasAttribute('webkitallowfullscreen') ||
+          (iframe.getAttribute('allow') ?? '').toLowerCase().includes('fullscreen');
+        if (!isPlayerSized && !hasFullscreenAttr) continue;
+
+        seen.add(host);
+        hosts.push(host);
+      } catch {
+        // Ignore malformed iframe src
+      }
+    }
+    return hosts;
+  }
+
+  private reportActivePlayerStatus(player: PlayerPlugin | null): void {
+    if (!this.service || !isExtensionContextValid() || typeof window === 'undefined') return;
+    let isTopFrame = false;
+    try {
+      isTopFrame = window.top === window;
+    } catch {
+      isTopFrame = false;
+    }
+    const crossOriginIframeHosts = isTopFrame ? this.detectCrossOriginIframeHosts() : [];
+    const playerId = player?.id ?? null;
+    const playerName = player ? (player.displayName ?? player.id) : null;
+    const frameHostname = window.location.hostname.toLowerCase();
+    const sig = `${this.service.id}|${playerId ?? ''}|${playerName ?? ''}|${isTopFrame}|${crossOriginIframeHosts.join(',')}`;
+    if (sig === this.lastReportedPlayerSig) return;
+    this.lastReportedPlayerSig = sig;
+
+    void sendRuntimeMessage<boolean>({
+      type: 'REPORT_ACTIVE_PLAYER',
+      payload: {
+        playerId,
+        playerName,
+        serviceId: this.service.id,
+        frameHostname,
+        isTopFrame,
+        crossOriginIframeHosts
+      }
+    }).catch(() => undefined);
+  }
+
   private attachToPlayer(): void {
     const resolved = this.resolvePlayer();
-    if (!resolved) return;
+    if (!resolved) {
+      this.reportActivePlayerStatus(null);
+      return;
+    }
 
     const { player, container: playerEl, video: videoEl } = resolved;
     this.activePlayer = player;
+    this.reportActivePlayerStatus(player);
 
     if (typeof window !== 'undefined' && window.getComputedStyle) {
       const pos = window.getComputedStyle(playerEl).position;

@@ -41,6 +41,11 @@ const SERVICE_ENTRIES: readonly ServiceEntrySpec[] = [
     id: 'hianime',
     contentEntry: 'src/entries/content-hianime.ts',
     interceptorEntry: 'src/entries/interceptor-hianime.ts'
+  },
+  {
+    id: 'universal',
+    contentEntry: 'src/entries/content-universal.ts',
+    interceptorEntry: 'src/entries/interceptor-universal.ts'
   }
 ];
 

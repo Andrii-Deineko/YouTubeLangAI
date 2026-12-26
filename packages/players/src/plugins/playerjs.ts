@@ -607,6 +607,7 @@ function detectPlayerJsContainer(root?: ParentNode): HTMLElement | null {
 
 export const playerjsPlugin: PlayerPlugin = {
   id: 'playerjs',
+  displayName: 'PlayerJS',
   supportsChromeReplacement: true,
 
   detectContainer(root?: ParentNode): HTMLElement | null {

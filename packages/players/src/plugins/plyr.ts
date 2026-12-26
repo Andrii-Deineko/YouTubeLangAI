@@ -36,6 +36,7 @@ function detectPlyrContainer(root?: ParentNode): HTMLElement | null {
 
 export const plyrPlugin: PlayerPlugin = {
   id: 'plyr',
+  displayName: 'Plyr',
 
   detectContainer(root?: ParentNode): HTMLElement | null {
     return detectPlyrContainer(root);

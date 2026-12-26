@@ -25,6 +25,7 @@ import {
 } from '@langai/storage';
 import { getUiStrings } from '../i18n/translations';
 import { getChromeUiGlobal } from '../utils/chromeGlobal';
+import { CurrentSiteBanner } from './CurrentSiteBanner';
 import { FlashcardTrainer } from './FlashcardTrainer';
 import { MarqueeText } from './MarqueeText';
 import { SettingsPanel } from './SettingsPanel';
@@ -370,6 +371,9 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
             </div>
           )}
         </header>
+
+        {/* Active Tab 1-Click Player Activation */}
+        {!isFullscreen && <CurrentSiteBanner uiLanguage={settings.uiLanguage} />}
 
         {/* Navigation Tabs */}
         <nav

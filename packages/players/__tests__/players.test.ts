@@ -1,14 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_PLAYER_PLUGINS,
+  PLAYER_REGISTRY,
+  detectActivePlayer,
+  getPlayerDisplayName,
   html5PlayerPlugin,
+  isNetworkInterceptorInstalled,
   isVideoVisible,
   jwplayerPlugin,
   playerjsPlugin,
   plyrPlugin,
   resolvePlayerPlugin,
+  resolveUniversalMediaIdentity,
   restorePlayerJsNativeNodes,
+  subscribeNetworkSubtitles,
   syncPlayerJsSubtitles,
+  universalPlayerService,
   videojsPlugin
 } from '../src/index';
 
@@ -165,15 +172,21 @@ describe('@langai/players', () => {
     vi.restoreAllMocks();
   });
 
-  it('exports the 5 PlayerPlugin implementations in DEFAULT_PLAYER_PLUGINS with html5 last', () => {
+  it('exports the 5 PlayerPlugin implementations in Player-First priority order with html5 last', () => {
     expect(DEFAULT_PLAYER_PLUGINS.map((p) => p.id)).toEqual([
-      'jwplayer',
       'playerjs',
+      'jwplayer',
       'videojs',
       'plyr',
       'html5'
     ]);
+    expect(PLAYER_REGISTRY).toBe(DEFAULT_PLAYER_PLUGINS);
     expect(DEFAULT_PLAYER_PLUGINS[DEFAULT_PLAYER_PLUGINS.length - 1]).toBe(html5PlayerPlugin);
+    expect(getPlayerDisplayName('playerjs')).toBe('PlayerJS');
+    expect(getPlayerDisplayName('jwplayer')).toBe('JW Player');
+    expect(getPlayerDisplayName('videojs')).toBe('Video.js');
+    expect(getPlayerDisplayName('plyr')).toBe('Plyr');
+    expect(getPlayerDisplayName('html5')).toBe('HTML5 Video');
   });
 
   it('computes controls hidden state and bottom offsets per player', () => {
@@ -314,5 +327,152 @@ describe('@langai/players', () => {
     syncPlayerJsSubtitles(container, false);
     expect(subNode.style.visibility).toBe('');
     expect(subNode.style.opacity).toBe('');
+  });
+
+  it('auto-detects players strictly by priority: PlayerJS > JW Player > Video.js > Plyr > HTML5', () => {
+    globalThis.window = {
+      getComputedStyle: (el: Element) => (el as unknown as { style: MockStyle }).style
+    } as unknown as Window & typeof globalThis;
+
+    const pjsVideo = createMockVideo();
+    const pjsEl = createMockElement({ id: 'oframecdnplayer', queryMap: { video: pjsVideo } });
+
+    const jwVideo = createMockVideo();
+    const jwEl = createMockElement({
+      classes: ['jwplayer'],
+      queryMap: { 'video.jw-video, video': jwVideo, video: jwVideo }
+    });
+
+    const vjsVideo = createMockVideo();
+    const vjsEl = createMockElement({
+      classes: ['video-js'],
+      queryMap: { 'video.vjs-tech, video': vjsVideo, video: vjsVideo }
+    });
+
+    const html5Parent = createMockElement({ rect: { width: 640, height: 360 } });
+    const html5Video = createMockVideo();
+    (html5Video as unknown as { parentElement: HTMLElement }).parentElement = html5Parent;
+    (html5Parent.querySelectorAll as ReturnType<typeof vi.fn>).mockImplementation((sel: string) =>
+      sel === 'video' ? [html5Video] : []
+    );
+
+    // 1. PlayerJS wins over JW Player, Video.js, and HTML5
+    const rootWithAll = {
+      querySelectorAll: (selector: string) => {
+        if (selector === '#oframecdnplayer') return [pjsEl];
+        if (selector === '.jwplayer') return [jwEl];
+        if (selector === '.video-js') return [vjsEl];
+        if (selector === 'video') return [pjsVideo, jwVideo, vjsVideo, html5Video];
+        return [];
+      },
+      querySelector: (selector: string) => {
+        if (selector === '#oframecdnplayer') return pjsEl;
+        if (selector === '.jwplayer') return jwEl;
+        if (selector === '.video-js') return vjsEl;
+        return null;
+      }
+    } as unknown as ParentNode;
+
+    const first = detectActivePlayer(rootWithAll);
+    expect(first?.plugin).toBe(playerjsPlugin);
+    expect(first?.plugin.displayName).toBe('PlayerJS');
+
+    // 2. Without PlayerJS, JW Player wins over Video.js and HTML5
+    const rootFromJw = {
+      querySelectorAll: (selector: string) => {
+        if (selector === '.jwplayer') return [jwEl];
+        if (selector === '.video-js') return [vjsEl];
+        if (selector === 'video') return [jwVideo, vjsVideo, html5Video];
+        return [];
+      },
+      querySelector: (selector: string) => {
+        if (selector === '.jwplayer') return jwEl;
+        if (selector === '.video-js') return vjsEl;
+        return null;
+      }
+    } as unknown as ParentNode;
+
+    const second = detectActivePlayer(rootFromJw);
+    expect(second?.plugin).toBe(jwplayerPlugin);
+    expect(second?.plugin.displayName).toBe('JW Player');
+
+    // 3. Without PlayerJS/JW Player, Video.js wins over HTML5 (including window.videojs API)
+    const rootFromVjs = {
+      querySelectorAll: (selector: string) => {
+        if (selector === '.video-js') return [vjsEl];
+        if (selector === 'video') return [vjsVideo, html5Video];
+        return [];
+      },
+      querySelector: (selector: string) => (selector === '.video-js' ? vjsEl : null)
+    } as unknown as ParentNode;
+
+    const third = detectActivePlayer(rootFromVjs);
+    expect(third?.plugin).toBe(videojsPlugin);
+    expect(third?.plugin.displayName).toBe('Video.js');
+
+    // 4. Generic visible <video> falls back to HTML5 Video
+    const rootHtml5Only = {
+      querySelectorAll: (selector: string) => (selector === 'video' ? [html5Video] : []),
+      querySelector: () => null
+    } as unknown as ParentNode;
+
+    const fourth = detectActivePlayer(rootHtml5Only);
+    expect(fourth?.plugin).toBe(html5PlayerPlugin);
+    expect(fourth?.plugin.displayName).toBe('HTML5 Video');
+    expect(fourth?.video).toBe(html5Video);
+  });
+
+  it('prevents double-wrapping window.fetch across multiple network interceptor subscribers', () => {
+    const originalFetch = vi.fn(async () => new Response('ok', { status: 200 }));
+    const mockWin = {
+      fetch: originalFetch
+    } as unknown as Window & typeof globalThis;
+    globalThis.window = mockWin;
+
+    expect(isNetworkInterceptorInstalled()).toBe(false);
+
+    const unsub1 = subscribeNetworkSubtitles(() => undefined);
+    const wrappedOnce = mockWin.fetch;
+    expect(isNetworkInterceptorInstalled()).toBe(true);
+    expect(wrappedOnce).not.toBe(originalFetch);
+
+    // Second subscriber (e.g. JW Player alongside PlayerJS) MUST NOT re-wrap window.fetch
+    const unsub2 = subscribeNetworkSubtitles(() => undefined);
+    expect(mockWin.fetch).toBe(wrappedOnce);
+
+    unsub1();
+    expect(isNetworkInterceptorInstalled()).toBe(true);
+    expect(mockWin.fetch).toBe(wrappedOnce);
+
+    unsub2();
+    expect(isNetworkInterceptorInstalled()).toBe(false);
+    expect(mockWin.fetch).toBe(originalFetch);
+  });
+
+  it('provides universalPlayerService with full Player-First registry and clean MediaIdentity', () => {
+    expect(universalPlayerService.id).toBe('universal');
+    expect(universalPlayerService.allFrames).toBe(true);
+    expect(universalPlayerService.hostMatches).toEqual([]);
+    expect(universalPlayerService.players).toBe(DEFAULT_PLAYER_PLUGINS);
+    expect(universalPlayerService.matchesUrl(new URL('https://cinema.example.org/watch/7'), [])).toBe(
+      true
+    );
+    expect(universalPlayerService.matchesUrl(new URL('chrome://extensions'), [])).toBe(false);
+
+    const mockDoc = {
+      title: 'Nordic Drama Ep 1',
+      querySelector: () => null
+    } as unknown as Document;
+    const identity = resolveUniversalMediaIdentity(
+      new URL('https://www.cinema.example.org/watch/7'),
+      mockDoc
+    );
+    expect(identity).toEqual({
+      mediaId: 'universal:www.cinema.example.org/watch/7',
+      serviceId: 'universal',
+      badgeLabel: 'cinema.example.org',
+      title: 'Nordic Drama Ep 1',
+      canonicalUrl: 'https://www.cinema.example.org/watch/7'
+    });
   });
 });

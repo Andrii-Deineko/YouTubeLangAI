@@ -417,6 +417,15 @@ export interface UiTranslationStrings {
   playerBuffering: string;
   playerRemainingTimeHint: string;
   playerTimeline: string;
+
+  // Player-First Universal Active Tab Banner
+  enablePlayerOnSite: (hostname: string) => string;
+  playerDetectedLabel: (playerName: string) => string;
+  playerWaitingLabel: string;
+  builtInPlatformActive: (serviceName: string) => string;
+  iframeDetectedHint: (iframeHost: string) => string;
+  allowIframeBtn: (iframeHost: string) => string;
+  toggleSiteDomainLabel: (hostname: string) => string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
@@ -849,7 +858,17 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerLive: 'LIVE',
     playerBuffering: 'Buffering...',
     playerRemainingTimeHint: 'Click to toggle remaining time',
-    playerTimeline: 'Timeline'
+    playerTimeline: 'Timeline',
+
+    // Player-First Universal Active Tab Banner
+    enablePlayerOnSite: (hostname: string) => `Enable on ${hostname}`,
+    playerDetectedLabel: (playerName: string) => `Player: ${playerName}`,
+    playerWaitingLabel: 'Active · waiting for video player',
+    builtInPlatformActive: (serviceName: string) => `${serviceName} active`,
+    iframeDetectedHint: (iframeHost: string) =>
+      `Cross-origin player iframe detected (${iframeHost})`,
+    allowIframeBtn: (iframeHost: string) => `Allow ${iframeHost}`,
+    toggleSiteDomainLabel: (hostname: string) => `Toggle universal player on ${hostname}`
   },
   uk: {
     // Popup navigation & header
@@ -1282,7 +1301,17 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerLive: 'LIVE',
     playerBuffering: 'Буферизація...',
     playerRemainingTimeHint: 'Натисніть, щоб перемкнути залишок часу',
-    playerTimeline: 'Шкала часу'
+    playerTimeline: 'Шкала часу',
+
+    // Player-First Universal Active Tab Banner
+    enablePlayerOnSite: (hostname: string) => `Увімкнути плеєр на ${hostname}`,
+    playerDetectedLabel: (playerName: string) => `Плеєр: ${playerName}`,
+    playerWaitingLabel: 'Активно · очікування відеоплеєра',
+    builtInPlatformActive: (serviceName: string) => `Активний модуль: ${serviceName}`,
+    iframeDetectedHint: (iframeHost: string) =>
+      `Знайдено плеєр у зовнішньому iframe (${iframeHost})`,
+    allowIframeBtn: (iframeHost: string) => `Дозволити ${iframeHost}`,
+    toggleSiteDomainLabel: (hostname: string) => `Перемкнути універсальний плеєр на ${hostname}`
   }
 };
 

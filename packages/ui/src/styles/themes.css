@@ -1,24 +1,24 @@
 /* Single source of truth for all 6 theme CSS custom property blocks */
 
-/* Default / Midnight Glass Theme */
+/* Default / Midnight Glass ("Smoked-Glass Field Notebook") Theme */
 :host,
 :root,
 [data-theme='midnight-glass'] {
-  --ytai-bg-rgb: 15, 17, 23;
-  --ytai-surface: rgba(30, 41, 59, 0.78);
-  --ytai-control-bg: rgba(255, 255, 255, 0.07);
-  --ytai-control-track: rgba(148, 163, 184, 0.3);
-  --ytai-text-primary: #f8fafc;
-  --ytai-text-secondary: #94a3b8;
-  --ytai-subtitle-secondary: #94a3b8;
-  --ytai-text-muted: #94a3b8;
-  --ytai-accent: #818cf8;
-  --ytai-accent-fg: #0f1117;
-  --ytai-accent-rgb: 129, 140, 248;
-  --ytai-border: rgba(255, 255, 255, 0.14);
+  --ytai-bg-rgb: 13, 16, 22;
+  --ytai-surface: rgba(28, 35, 48, 0.56);
+  --ytai-control-bg: rgba(255, 255, 255, 0.06);
+  --ytai-control-track: rgba(148, 163, 184, 0.28);
+  --ytai-text-primary: #f7f5f0;
+  --ytai-text-secondary: #a1acbd;
+  --ytai-subtitle-secondary: #a1acbd;
+  --ytai-text-muted: #a1acbd;
+  --ytai-accent: #a5b4fc;
+  --ytai-accent-fg: #0e1118;
+  --ytai-accent-rgb: 165, 180, 252;
+  --ytai-border: rgba(255, 255, 255, 0.13);
   --ytai-text-shadow: 0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95);
   --ytai-text-stroke: 1.5px #000000;
-  --ytai-backdrop-blur: 12px;
+  --ytai-backdrop-blur: 16px;
   --ytai-vocab-lvl-1: #fb923c;
   --ytai-vocab-lvl-1-rgb: 251, 146, 60;
   --ytai-vocab-lvl-2: #38bdf8;
@@ -308,20 +308,39 @@ input[type='range'].ytai-range::-moz-range-thumb {
   background-color: rgba(var(--ytai-trainer-synonym-rgb), 0.24);
 }
 
+.ytai-smoked-canvas {
+  background-color: rgb(var(--ytai-bg-rgb));
+  background-image:
+    radial-gradient(circle at 86% 12%, rgba(var(--ytai-vocab-lvl-2-rgb), 0.11), transparent 44%),
+    radial-gradient(circle at 12% 84%, rgba(var(--ytai-vocab-lvl-1-rgb), 0.08), transparent 42%),
+    radial-gradient(circle at 50% 48%, rgba(var(--ytai-vocab-lvl-3-rgb), 0.06), transparent 52%);
+}
+
+[data-theme='oled-pure'].ytai-smoked-canvas,
+[data-theme='oled-pure'] .ytai-smoked-canvas {
+  background-image: none;
+}
+
+.ytai-smoked-panel {
+  backdrop-filter: blur(var(--ytai-backdrop-blur, 16px));
+  -webkit-backdrop-filter: blur(var(--ytai-backdrop-blur, 16px));
+}
+
 .ytai-input {
-  background-color: var(--ytai-surface);
+  background-color: rgba(var(--ytai-bg-rgb), 0.62);
   border-color: var(--ytai-border);
   color: var(--ytai-text-primary);
 }
 
 .ytai-input::placeholder {
   color: var(--ytai-text-muted);
-  opacity: 0.7;
+  opacity: 0.72;
 }
 
 .ytai-input:focus {
   border-color: var(--ytai-accent);
   outline: none;
+  box-shadow: 0 0 0 2px rgba(var(--ytai-accent-rgb), 0.25);
 }
 
 /* Custom Scrollbars */

@@ -216,8 +216,8 @@ describe('Impeccable Wave 1 — PopupApp UI distill, adapt, bolder & colorize', 
   });
 
   it('Theme tokens enforce WCAG AA contrast and decouple Cinema Minimal subtitle yellow', () => {
-    expect(THEMES['midnight-glass'].accent).toBe('#818CF8');
-    expect(THEMES['midnight-glass'].accentFg).toBe('#0F1117');
+    expect(THEMES['midnight-glass'].accent).toBe('#A5B4FC');
+    expect(THEMES['midnight-glass'].accentFg).toBe('#0E1118');
     expect(THEMES['cinema-transparent'].textSecondary).toBe('#B8B2A6');
     expect(THEMES['cinema-transparent'].subtitleSecondary).toBe('#FDE047');
     expect(THEMES['nordic-frost'].accent).toBe('#88C0D0');

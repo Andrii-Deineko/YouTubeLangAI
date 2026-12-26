@@ -448,6 +448,7 @@ export function GeneralTab({
                     <ToggleSwitch
                       checked={isEnabled}
                       disabled={isBusy}
+                      ariaLabel={svc.name}
                       onChange={(checked) => void handleToggleService(svc, checked)}
                     />
                   )}
@@ -455,6 +456,7 @@ export function GeneralTab({
 
                 {svcError && (
                   <div
+                    role="alert"
                     style={statusErrorStyle}
                     className="flex items-center gap-1.5 rounded-lg border p-2 text-[0.625rem]"
                   >
@@ -571,6 +573,7 @@ export function GeneralTab({
 
             {domainError && (
               <div
+                role="alert"
                 style={statusErrorStyle}
                 className="mt-1.5 flex items-center gap-1.5 rounded-lg border p-2 text-[0.625rem]"
               >

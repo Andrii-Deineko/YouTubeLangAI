@@ -2,16 +2,18 @@ import type { CSSProperties } from 'react';
 
 export const sectionCardStyle: CSSProperties = {
   backgroundColor: 'var(--ytai-surface)',
-  borderColor: 'var(--ytai-border)'
+  borderColor: 'var(--ytai-border)',
+  backdropFilter: 'blur(var(--ytai-backdrop-blur, 16px))',
+  WebkitBackdropFilter: 'blur(var(--ytai-backdrop-blur, 16px))'
 };
 
 export const innerCardStyle: CSSProperties = {
-  backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.65)',
+  backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.52)',
   borderColor: 'var(--ytai-border)'
 };
 
 export const segmentedTrackStyle: CSSProperties = {
-  backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.72)',
+  backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.52)',
   borderColor: 'var(--ytai-border)'
 };
 
@@ -25,7 +27,7 @@ export const primaryTextStyle: CSSProperties = {
 
 export const accentBtnStyle: CSSProperties = {
   backgroundColor: 'var(--ytai-accent)',
-  color: 'var(--ytai-accent-fg, #0f1117)'
+  color: 'var(--ytai-accent-fg, #0e1118)'
 };
 
 export const activePillStyle: CSSProperties = {

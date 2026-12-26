@@ -52,6 +52,8 @@ export function AnswerRevealPanel({
       {/* Outcome Feedback Banner */}
       {outcome && (
         <div
+          role="status"
+          aria-live="polite"
           className="rounded-xl border px-3 py-2 text-xs font-medium"
           style={
             outcome.kind === 'exact'
@@ -123,9 +125,10 @@ export function AnswerRevealPanel({
               <button
                 type="button"
                 title={t.pronounce}
+                aria-label={t.pronounce}
                 onClick={() => speakText(card.word, card.sourceLang)}
                 style={{ color: 'var(--ytai-accent)' }}
-                className="rounded-lg p-1 transition hover:bg-[rgba(var(--ytai-accent-rgb),0.18)] cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-lg transition hover:bg-[rgba(var(--ytai-accent-rgb),0.18)] cursor-pointer"
               >
                 <Volume2 className="h-4 w-4" />
               </button>

@@ -1,15 +1,15 @@
 ---
 name: LangAI UI
-description: Quiet cinema glass and disciplined dark study surfaces for in-video language immersion and FSRS recall.
+description: Translucent smoked-glass field notebook surfaces with warm ivory ink and delicate mastery markers for in-video language immersion and FSRS recall.
 colors:
-  electric-iris: "#818cf8"
-  theater-black: "#0f1117"
-  frosted-graphite: "rgba(30, 41, 59, 0.78)"
-  control-tint: "rgba(255, 255, 255, 0.07)"
-  track-slate: "rgba(148, 163, 184, 0.3)"
-  ghost-ink: "#f8fafc"
-  slate-mist: "#94a3b8"
-  hairline-veil: "rgba(255, 255, 255, 0.14)"
+  indigo-mist: "#a5b4fc"
+  obsidian-ink: "#0e1118"
+  smoked-slate: "rgba(28, 35, 48, 0.56)"
+  control-tint: "rgba(255, 255, 255, 0.06)"
+  track-slate: "rgba(148, 163, 184, 0.28)"
+  warm-ivory: "#f7f5f0"
+  silver-mist: "#a1acbd"
+  hairline-veil: "rgba(255, 255, 255, 0.13)"
   mastery-coral: "#fb923c"
   mastery-cyan: "#38bdf8"
   mastery-sage: "#34d399"
@@ -64,49 +64,49 @@ spacing:
   sm: "8px"
   md: "10px"
   lg: "12px"
-  xl: "16px"
+  xl: "14px"
   2xl: "20px"
 components:
   button-primary:
-    backgroundColor: "{colors.electric-iris}"
-    textColor: "{colors.theater-black}"
+    backgroundColor: "{colors.indigo-mist}"
+    textColor: "{colors.obsidian-ink}"
     typography: "{typography.body}"
     rounded: "{rounded.lg}"
     padding: "8px 16px"
   button-control:
     backgroundColor: "{colors.control-tint}"
-    textColor: "{colors.ghost-ink}"
+    textColor: "{colors.warm-ivory}"
     typography: "{typography.label}"
     rounded: "{rounded.lg}"
     padding: "6px 10px"
   button-control-hover:
-    backgroundColor: "rgba(129, 140, 248, 0.18)"
-    textColor: "{colors.ghost-ink}"
+    backgroundColor: "rgba(165, 180, 252, 0.18)"
+    textColor: "{colors.warm-ivory}"
   button-ghost:
     backgroundColor: "transparent"
-    textColor: "{colors.slate-mist}"
+    textColor: "{colors.silver-mist}"
     typography: "{typography.label}"
     rounded: "{rounded.md}"
     padding: "4px 6px"
   nav-tab-active:
-    backgroundColor: "{colors.electric-iris}"
-    textColor: "{colors.theater-black}"
+    backgroundColor: "rgba(165, 180, 252, 0.22)"
+    textColor: "{colors.warm-ivory}"
     typography: "{typography.body}"
     rounded: "{rounded.md}"
     padding: "6px 10px"
   card-section:
-    backgroundColor: "{colors.frosted-graphite}"
-    textColor: "{colors.ghost-ink}"
-    rounded: "{rounded.lg}"
-    padding: "12px"
+    backgroundColor: "{colors.smoked-slate}"
+    textColor: "{colors.warm-ivory}"
+    rounded: "{rounded.xl}"
+    padding: "14px"
   card-well:
-    backgroundColor: "rgba(15, 17, 23, 0.65)"
-    textColor: "{colors.ghost-ink}"
+    backgroundColor: "rgba(13, 16, 22, 0.52)"
+    textColor: "{colors.warm-ivory}"
     rounded: "{rounded.lg}"
     padding: "12px"
   input-field:
-    backgroundColor: "rgba(15, 17, 23, 0.85)"
-    textColor: "{colors.ghost-ink}"
+    backgroundColor: "rgba(13, 16, 22, 0.62)"
+    textColor: "{colors.warm-ivory}"
     typography: "{typography.body}"
     rounded: "{rounded.lg}"
     padding: "6px 10px"
@@ -117,14 +117,14 @@ components:
     height: "20px"
     padding: "2px"
   word-popup:
-    backgroundColor: "rgba(15, 17, 23, 0.96)"
-    textColor: "{colors.ghost-ink}"
+    backgroundColor: "rgba(13, 16, 22, 0.9)"
+    textColor: "{colors.warm-ivory}"
     rounded: "{rounded.xl}"
     width: "380px"
     padding: "14px"
   subtitle-hud:
-    backgroundColor: "rgba(15, 17, 23, 0.72)"
-    textColor: "{colors.ghost-ink}"
+    backgroundColor: "rgba(13, 16, 22, 0.72)"
+    textColor: "{colors.warm-ivory}"
     rounded: "{rounded.lg}"
     padding: "10px 18px"
 ---
@@ -133,45 +133,46 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Cinema Study Booth"**
+**Creative North Star: "The Smoked-Glass Field Notebook"**
 
-LangAI UI pairs low-glare screening-room glass with a calm, focused study desk. Surfaces recede over moving video so subtitles and word lookups never interrupt playback, then settle into a dense, keyboard-drivable workspace inside the browser popup, detached window, or fullscreen trainer.
+LangAI UI pairs translucent smoked-glass panels (`backdrop-filter: blur(16px)`) with warm ivory ink, calm ambient depth, and delicate color-coded vocabulary mastery markers (`Coral` L1 / `Cyan` L2 / `Sage` L3). Surfaces recede over moving video so subtitles and word lookups never interrupt playback, then open into an airy, keyboard-accessible field notebook inside the browser popup, detached window, or fullscreen trainer.
 
-The system is strictly dark (`color-scheme: dark`), built from quiet cinema planes, `1px` hairlines, and minimal HUD restraint. It explicitly rejects bright white chrome that glares against video, gamified cartoon clutter (mascots, confetti, arcade badges), opaque blocking modals over playback, and decorative rainbow accents. One theme accent leads focus; semantic hues appear strictly for vocabulary mastery tiers and FSRS recall outcomes.
+The system is strictly dark (`color-scheme: dark`), anchored by a minimalist geometric **`LA` monogram** emblem (no gradients, stars, or glow), flat divided setting sections (no nested "boxes in boxes"), and disciplined contrast (`>= 4.5:1` WCAG AA across all six dark themes). One theme accent leads focus; semantic hues appear strictly for vocabulary mastery tiers and FSRS recall outcomes.
 
 **Key Characteristics:**
-- Quiet cinema planes built on frosted dark glass (`backdrop-filter: blur(6px–12px)`) and `1px` hairlines
+- Translucent smoked-glass planes (`backdrop-filter: blur(16px)`) over a calm ambient dark canvas (`#0d1016`, pure black in OLED)
 - Single-source `--ytai-*` tokens (`src/styles/themes.css`) driving 6 dark themes led by Midnight Glass
-- Strict semantic color discipline: one focus accent, three mastery hues (Coral, Cyan, Sage), four FSRS grades
-- Compact density for Chrome's `800x600` popup cap with `popupScale` scaling and hover-marquee text protection
+- Delicate mastery coding (`Coral` L1 · `Cyan` L2 · `Sage` L3) on subtitle tokens, trainer stage pills, and vocabulary cards
+- Flat section containers with `1px` `divide-y` hairlines instead of nested bordered rows
+- Keyboard-first WAI-ARIA `SegmentedTabs`, visible `:focus-visible` rings, 6-second Undo soft-delete, and strict `en`/`uk` i18n parity
 
 ## Colors
 
-Dark-only palette anchored by **Midnight Glass** (`[data-theme='midnight-glass']`) plus five dark siblings (`cinema-transparent`, `nordic-frost`, `warm-espresso`, `emerald-noir`, `oled-pure`). Canvas channels **Theater Black** (`--ytai-bg-rgb: 15, 17, 23`) compose opaque roots and recessed translucent wells (`rgba(var(--ytai-bg-rgb), 0.55–0.96)`).
+Dark-only palette anchored by **Midnight Glass** (`[data-theme='midnight-glass']`) plus five dark siblings (`cinema-transparent`, `nordic-frost`, `warm-espresso`, `emerald-noir`, `oled-pure`). Canvas channels (`--ytai-bg-rgb: 13, 16, 22`) compose the subtle ambient `.ytai-smoked-canvas` root and recessed translucent wells (`rgba(var(--ytai-bg-rgb), 0.52–0.9)`).
 
 ### Primary
-- **Electric Iris** (`#818cf8`, `--ytai-accent`): Primary buttons, active tabs, focus borders, sliders, selected tokens, primary translations.
-- **Theater Black** (`#0f1117`, `--ytai-accent-fg` / `--ytai-bg-rgb: 15, 17, 23`): High-contrast dark ink on Electric Iris accent fills (`6.33:1` WCAG AA) and root canvas / recessed translucent wells.
+- **Indigo Mist** (`#a5b4fc`, `--ytai-accent`): Primary buttons, active tab highlights, focus rings, sliders, selected tokens, primary translations.
+- **Obsidian Ink** (`#0e1118`, `--ytai-accent-fg` / `--ytai-bg-rgb: 13, 16, 22`): High-contrast dark ink on Indigo Mist fills (`> 9:1` WCAG AAA) and root canvas / recessed wells.
 
 ### Secondary
-- **Mastery Coral** (`#fb923c`, `--ytai-vocab-lvl-1`): Level 1 saved-word `2px` underline and `16%` tint.
-- **Mastery Cyan** (`#38bdf8`, `--ytai-vocab-lvl-2` / `--ytai-trainer-synonym`): Level 2 highlight (`13%` tint), synonyms, Easy FSRS grade.
-- **Mastery Sage** (`#34d399`, `--ytai-vocab-lvl-3` / `--ytai-trainer-correct`): Level 3 highlight (`10%` tint), exact-recall banner, Good FSRS grade.
-- **Feedback Amber** (`#fbbf24`, `--ytai-trainer-warn`): Close-typo banner and Hard FSRS grade.
-- **Feedback Rose** (`#fb7185`, `--ytai-trainer-error`): Wrong-answer banner, typo underlines, errors, Again FSRS grade.
+- **Mastery Coral** (`#fb923c`, `--ytai-vocab-lvl-1`): Level 1 saved-word underline, notebook dot, and subtle `32%` border tint.
+- **Mastery Cyan** (`#38bdf8`, `--ytai-vocab-lvl-2` / `--ytai-trainer-synonym`): Level 2 highlight, notebook dot, synonym notices, Easy FSRS grade.
+- **Mastery Sage** (`#34d399`, `--ytai-vocab-lvl-3` / `--ytai-trainer-correct`): Level 3 highlight, notebook dot, exact-recall banner, Good FSRS grade.
+- **Feedback Amber** (`#fbbf24`, `--ytai-trainer-warn`): Close-typo banner, hotkey conflict warning, Hard FSRS grade.
+- **Feedback Rose** (`#fb7185`, `--ytai-trainer-error`): Wrong-answer banner, typo underlines, errors, confirmation guards, Again FSRS grade.
 
 ### Neutral
-- **Frosted Graphite** (`rgba(30, 41, 59, 0.78)`, `--ytai-surface`): Cards, nav tracks, settings panels.
-- **Control Tint** (`rgba(255, 255, 255, 0.07)`, `--ytai-control-bg`): Secondary controls and subtle badges.
-- **Track Slate** (`rgba(148, 163, 184, 0.3)`, `--ytai-control-track`): `ToggleSwitch` and `.ytai-range` resting tracks.
-- **Ghost Ink** (`#f8fafc`, `--ytai-text-primary`): Primary headings, body, cloze sentences, subtitles.
-- **Slate Mist** (`#94a3b8`, `--ytai-text-secondary` / `--ytai-text-muted`): Secondary copy, inactive tabs, placeholders (`70%` opacity).
-- **Hairline Veil** (`rgba(255, 255, 255, 0.14)`, `--ytai-border`): Universal `1px` border, divider, and scrollbar thumb.
+- **Smoked Slate** (`rgba(28, 35, 48, 0.56)`, `--ytai-surface`): Frosted cards, nav tracks, settings panels.
+- **Control Tint** (`rgba(255, 255, 255, 0.06)`, `--ytai-control-bg`): Secondary controls and subtle badges.
+- **Track Slate** (`rgba(148, 163, 184, 0.28)`, `--ytai-control-track`): `ToggleSwitch` and `.ytai-range` resting tracks.
+- **Warm Ivory** (`#f7f5f0`, `--ytai-text-primary`): Primary headings, body, cloze sentences, subtitles.
+- **Silver Mist** (`#a1acbd`, `--ytai-text-secondary` / `--ytai-text-muted`): Secondary copy, inactive tabs, placeholders (`72%` opacity).
+- **Hairline Veil** (`rgba(255, 255, 255, 0.13)`, `--ytai-border`): Universal `1px` border, divider, and scrollbar thumb.
 
 ### Named Rules
-**The One-Accent Focus Rule.** Only `--ytai-accent` marks active navigation, primary actions, and focus states per theme; never introduce competing hues. Audit test: confirm interactive chrome uses `--ytai-accent` rather than hardcoded Tailwind indigo/violet utilities.
+**The One-Accent Focus Rule.** Only `--ytai-accent` marks active navigation, primary actions, and focus states per theme; never introduce competing hues.
 
-**The Cinema-Safe Darkness Rule.** Every theme preserves `color-scheme: dark` with low-glare backgrounds (`bgRgb` luminance below 20%). Audit test: verify `src/styles/themes.css` contains no light-mode canvas.
+**The Cinema-Safe Darkness Rule.** Every theme preserves `color-scheme: dark` with low-glare backgrounds (`bgRgb` luminance below 20%).
 
 **The Semantic Mastery Coding Rule.** Coral, Cyan, Sage, Amber, and Rose appear strictly on vocabulary mastery marks, outcome banners, and FSRS grade controls—never decorative chrome.
 
@@ -184,8 +185,8 @@ Dark-only palette anchored by **Midnight Glass** (`[data-theme='midnight-glass']
 - **Title** (`700`, `0.875rem` / `14px`, `1.35`, `-0.01em`): Header title, primary translations, cloze sentences (`400`, `1.6`).
 - **Body** (`400`–`600`, `0.75rem` / `12px`, `1.5`): Tabs, settings rows, buttons, inputs, context quotes, AI notes.
 - **Label** (`500`–`600`, `0.6875rem` / `11px`, `1.3`): Counters, utility buttons, alternative chips, mastery bars.
-- **Micro** (`600`–`700`, `0.625rem` / `10px`, `1.2`, `0.05em` uppercase): Settings mini-tabs, section kickers, POS tags, due badges.
-- **Mono** (`700`, `0.6875rem` / `11px`, `1.2`, `0.04em`): Language badges (`EN`, `SV`, `UK`), countdown pills, typo diffs.
+- **Micro** (`600`–`700`, `0.625rem` / `10px`, `1.2`, `0.05em` uppercase): Settings tabs, section kickers, POS tags, due badges (never below `10px`).
+- **Mono** (`700`, `0.6875rem` / `11px`, `1.2`, `0.04em`): Language badges (`EN`, `SV`, `UK`), formatted timestamps (`m:ss` / `h:mm:ss`), countdown pills, typo diffs.
 
 ### Named Rules
 **The Video-Over-Chrome Legibility Rule.** Subtitles stay readable even at `0%` backdrop opacity via `paint-order: stroke fill`, `--ytai-text-stroke` (`1.4px–2.2px #000000`), and multi-directional `#000` `--ytai-text-shadow`.
@@ -194,76 +195,63 @@ Dark-only palette anchored by **Midnight Glass** (`[data-theme='midnight-glass']
 
 ## Layout
 
-- **Popup & Windows:** Action popup sizes `420px–760px` × `540px–600px` (`html` rem = `16px * popupScale`), staying under Chrome MV3's `800x600` limit with `12px` padding, sticky header/nav (`10px` gaps), and one `flex-1 overflow-y-auto` pane. Detached windows fill `100%` height (`460px–640px` × `740px–960px`); fullscreen centers inside `max-w-3xl` (`768px`, `20px` padding).
-- **HUD & WordPopup:** `SubtitleOverlay` anchors above player controls (`bottomOffset: 48px`) or user-dragged coordinates with optional fixed-box resizing. `WordPopup` spans `380px` (`420px` at `>= 640px`, max `calc(100% - 24px)`) with pinned header, scrollable middle stack (`8px` gap), and pinned footer.
-- **Spacing Rhythm:** Tight `4px` grid (`4px / 8px / 10px / 12px / 16px / 20px`).
+- **Popup & Windows:** Action popup sizes `420px–760px` × `540px–600px` (`html` rem = `16px * popupScale`), staying under Chrome MV3's `800x600` limit with `12px` padding, sticky header/nav (`10px` gaps), and one `flex-1 overflow-y-auto` pane. Detached windows fill `100%` height (`460px–640px` × `740px–960px`); fullscreen centers inside `max-w-3xl` (`768px`, `20px` padding). Active `tab` and Settings `subtab` sync via `history.replaceState` in detached/fullscreen modes.
+- **HUD & WordPopup:** `SubtitleOverlay` anchors above player controls (`bottomOffset: 48px`) or user-dragged coordinates with optional fixed-box resizing. `WordPopup` spans `380px` (`420px` at `>= 640px`, max `calc(100% - 24px)`).
+- **Spacing Rhythm:** Airier `4px` grid (`4px / 8px / 10px / 12px / 14px / 20px`) with `>= 28px` (`h-7`) interactive hit targets.
 
 ## Elevation & Depth
 
-Layered frosted planes replace heavy skeuomorphic shadows: recessed Theater Black wells (`rgba(var(--ytai-bg-rgb), 0.55–0.72)`) sit inside Frosted Graphite cards (`--ytai-surface`) with `1px` `--ytai-border` hairlines and `backdrop-filter: blur(6px–12px)`. Deep shadows ground only floating video overlays and fullscreen frames.
+Translucent smoked planes (`--ytai-surface` + `backdrop-filter: blur(16px)`) float gently over the ambient `.ytai-smoked-canvas` root, using `1px` `--ytai-border` hairlines and `divide-y` separators instead of nested card borders or heavy drop shadows.
 
 **Shadow Vocabulary:**
-- **Floating Overlay** (`0 25px 50px -12px rgba(0, 0, 0, 0.25)`): `SubtitleOverlay` (none when `bgAlpha <= 0`), `WordPopup`, fullscreen shell.
-- **Brand Mark Halo** (`0 4px 14px rgba(var(--ytai-accent-rgb), 0.35)`): `32x32` header emblem.
+- **Floating Overlay** (`0 25px 50px -12px rgba(0, 0, 0, 0.25)`): `SubtitleOverlay` (none when `bgAlpha <= 0`), `WordPopup`, popovers, fullscreen shell.
 - **Auto-Pause Glow** (`0 0 10px rgba(var(--ytai-accent-rgb), 0.38)`): Active countdown pill in `SubtitleOverlay`.
 - **Slider Thumb** (`0 1px 4px rgba(0, 0, 0, 0.45)`): `.ytai-range` thumbs.
 - **Control Lift** (`0 1px 2px 0 rgba(0, 0, 0, 0.05)`): Active nav pills and `ToggleSwitch` knobs.
 
 ### Named Rules
-**The Quiet Glass Plane Rule.** Use translucent tonal stepping (`bg-rgb` wells inside `surface` cards) and `1px` hairlines for hierarchy; reserve `shadow-2xl` strictly for overlays over video or fullscreen frames, and never add decorative glows to cards or buttons.
+**The Flat Smoked-Glass Plane Rule.** Use a single smoked section container with `divide-y` horizontal hairlines for grouped rows; never stack 3+ nested bordered cards, and never add decorative glows to the brand mark, cards, or buttons.
 
 ## Shapes
 
 - **Micro (`4px`):** Subtitle word tokens, POS tags, HUD drag/lock micro-buttons.
 - **Chips (`6px`):** Alternative translations, synonym chips, language badges, timestamp links.
-- **Nested (`8px`):** Active tab pills, icon buttons, pronunciation triggers.
-- **Standard (`12px`):** Buttons, inputs, selects, settings cards, recessed wells, nav tracks.
-- **Floating (`16px`):** `WordPopup`, `FlashcardTrainer` cards, empty states, fullscreen shell.
-- **Full Pills (`9999px`):** `ToggleSwitch`, `.ytai-range` tracks/thumbs, due badges, countdown pills.
-- **Borders:** `1px solid var(--ytai-border)`; saved subtitle tokens use a `2px solid` bottom underline only.
+- **Nested (`8px`):** Active tab pills, icon buttons (`>= 28x28px`), pronunciation triggers.
+- **Standard (`12px`):** Buttons, inputs, selects, vocabulary cards, recessed wells, nav tracks.
+- **Floating (`16px`):** `WordPopup`, `FlashcardTrainer` cards, settings sections, empty states, fullscreen shell.
+- **Full Pills (`9999px`):** `ToggleSwitch`, `.ytai-range` tracks/thumbs, due badges, mastery dots, countdown pills.
 
 ## Components
 
-### Primary Accent Button
-Single high-priority action per panel (`12px` radius, `8px 16px`, `--ytai-accent` fill, `--ytai-accent-fg` ink). Hover softens to `90%` opacity; disabled sits at `50%`.
+### Brand Mark (`LA` Monogram)
+Minimalist geometric `LA` monogram (`BrandMark.tsx` & `assets/logo.svg`) inside a `28px`-radius dark rounded square with `1px`-scale hairline border, Warm Ivory `L`, and Indigo Mist `A` — zero gradients, zero stars, zero glow.
 
-### Control & Ghost Buttons
-`.ytai-control-btn` (`12px`, `6px 10px`) uses `--ytai-control-bg` and tints `rgba(var(--ytai-accent-rgb), 0.18)` on hover. `.ytai-ghost-btn` (`8px`, `4px–6px`) rests transparent in `--ytai-text-muted` and fills `rgba(var(--ytai-accent-rgb), 0.15)` with Ghost Ink on hover.
+### Accessible `SegmentedTabs`
+Reusable WAI-ARIA tablist (`SegmentedTabs.tsx`) with `role="tablist"`, `role="tab"`, `aria-selected`, roving `tabIndex`, and `ArrowLeft` / `ArrowRight` / `Home` / `End` keyboard navigation across primary navigation, 4-tab Settings bar, and vocabulary status/source filters.
 
-### Segmented Navigation & Settings Mini-Tab Bar
-Frosted Graphite tracks (`12px`, `1px` border, `4px` padding) with `8px` `MarqueeText` buttons. Main 3-tab bar uses solid `--ytai-accent` + `--ytai-accent-fg` (`shadow-sm`); Settings 6-tab bar uses `rgba(var(--ytai-accent-rgb), 0.2)` with `--ytai-accent` bold ink.
+### Toggle Switch & Global Focus Rings
+Compact `36px × 20px` `role="switch"` pill with `peer-focus-visible:ring-2` and global `:where(button, a, input, select, textarea, summary):focus-visible` outlines (`2px solid var(--ytai-accent)`).
 
-### Frosted Section & Nested Well Cards
-`sectionCardStyle` (`12px–16px`, `--ytai-surface`, `1px` border, `12px–16px` padding) houses recessed `innerCardStyle` wells (`12px`, `rgba(var(--ytai-bg-rgb), 0.55–0.72)`, `10px–12px` padding) for context quotes and cloze prompts.
+### Smoked-Glass Vocabulary Row & Inline `QuickWordCard` Accordion
+Each vocabulary card displays a mastery-coded dot and subtle border tint (`Coral` L1 / `Cyan` L2 / `Sage` L3), row-level TTS pronunciation, formatted `m:ss` / `h:mm:ss` timestamp, soft-delete with 6-second `Undo` toast, and an inline expanding `QuickWordCard` accordion (hiding dead `localhost` portal links in guest mode).
 
-### Theme-Aware Inputs & Range Sliders
-`.ytai-input` (`12px`, `6px 10px`, `rgba(var(--ytai-bg-rgb), 0.85)`, `1px` border) shifts border to `--ytai-accent` on focus. `.ytai-range` pairs a `6px` `--ytai-control-track` pill with a `14px` `--ytai-accent` thumb (`2px` canvas border, `1.12x` hover scale).
+### Signature: Dual Subtitle HUD & Floating `WordPopup`
+Shadow DOM smoked glass (`blur(16px)`) with 3-tier mastery tokens, instant word inspection, and bidirectional save controls.
 
-### Toggle Switch
-Compact `36px × 20px` pill (`2px` padding, `1px` border) with a `14px` knob (`150ms` slide): `--ytai-control-track` + Ghost Ink when off, `--ytai-accent` + `--ytai-accent-fg` when on, `50%` opacity when disabled.
-
-### Signature: Dual Subtitle HUD & Mastery Word Tokens
-Shadow DOM plane (`SubtitleOverlay`) in `rgba(var(--ytai-bg-rgb), bgAlpha)` with `backdrop-filter: blur(12px)` and `shadow-2xl` (borderless/shadowless at `bgAlpha === 0`). Tokens (`4px`) tint `0.35` on hover, `0.75` when selected, and show `2px` bottom underlines + `10%–16%` tint for mastery Levels 1–3 (Coral, Cyan, Sage). Active-listening blur (`6px`, `150ms ease`) clears on hover or `Alt`.
-
-### Signature: Floating Word Inspector (`WordPopup`)
-Dismissible `380px` (`420px` at `>= 640px`) dark glass popover (`16px`, `rgba(var(--ytai-bg-rgb), 0.96)`, `blur(16px)`, `shadow-2xl`, `12px–14px` padding) with pinned headword/TTS/close header, scrollable translation + chips + recessed context well + AI breakdown, and pinned Save footer.
-
-### Signature: FSRS Cloze Card & 4-Grade Rating Bar
-`16px` Frosted Graphite card (`FlashcardTrainer`) pairing optional `320x180` WebP frame headers and timestamp links with a recessed cloze well and progressive recall stages. `AnswerRevealPanel` renders a semantic outcome banner over four FSRS rating buttons (`Again` Rose, `Hard` Amber, `Good` Sage, `Easy` Cyan) at `15%` fill, `30%` border, and `25%` hover.
+### Signature: FSRS Cloze Card, `Reveal`, `Undo` & 4-Grade Rating Bar
+Unicode word-boundary cloze matching (Cyrillic & diacritic safe), progressive L1/L2/L3 recall stages with `Reveal` (`Esc`/`Ctrl+Enter`), 1-step `Undo` (`Z`), and 4 semantic FSRS rating buttons highlighting the recommended grade with `[Enter]`.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** use `--ytai-*` custom properties from `src/styles/themes.css` across all backgrounds, surfaces, borders, text, and accents so all six dark themes stay synchronized.
-- **Do** step hierarchy with recessed `rgba(var(--ytai-bg-rgb), 0.55–0.72)` wells inside `--ytai-surface` cards and `1px` `--ytai-border` hairlines instead of heavy drop shadows.
-- **Do** wrap constrained button, tab, and header labels in `MarqueeText` so longer `uk` translations stay readable inside the popup.
-- **Do** preserve `--ytai-text-stroke` and multi-directional `#000` `--ytai-text-shadow` on live subtitle text across all backdrop opacities.
-- **Do** honor `prefers-reduced-motion: reduce` and keep HUD transitions crisp (`120ms–200ms`).
+- **Do** flatten grouped settings rows with `divide-y` inside a single smoked-glass `<section>` instead of nesting bordered cards inside cards.
+- **Do** protect destructive actions with 6-second Undo toasts or inline 2-step confirmation guards, and debounce text inputs with unmount flush.
+- **Do** wrap constrained labels in `MarqueeText` and maintain strict `en` / `uk` parity (including 3-form Ukrainian pluralization).
 - **Do** reserve `--ytai-vocab-lvl-1..3` and `--ytai-trainer-*` colors strictly for vocabulary mastery states and FSRS outcomes.
 
 ### Don't:
-- **Don't** introduce bright white backgrounds, light-mode chrome, or high-glare panels over dark video playback.
-- **Don't** add gamified clutter (mascots, confetti, streak badges, or arcade visual effects) to the trainer or HUD.
-- **Don't** block the video player with opaque modals; keep overlays translucent, compact, and dismissible via `Esc` or outside click.
+- **Don't** introduce bright white backgrounds, light-mode chrome, or decorative glows/gradients on the brand mark or cards.
+- **Don't** suppress `:focus-visible` outlines or omit `aria-label` / `htmlFor` bindings on controls.
 - **Don't** hardcode raw Tailwind palette colors where a `--ytai-*` token exists, or hardcode user-facing copy outside `src/i18n/translations.ts`.
 - **Don't** exceed Chrome MV3's `800x600` popup ceiling or introduce unscaled fixed widths that overflow at higher `popupScale` values.

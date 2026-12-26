@@ -345,7 +345,7 @@ describe('@langai/ui PlatformServicesProvider, WordPopup, QuickWordCard, and cle
     const statusTabs = Array.from(hostEl.querySelectorAll('button[role="tab"]'));
 
     expect(searchInput?.placeholder).toBe('Search...');
-    expect(selects).toHaveLength(2);
+    expect(selects).toHaveLength(3);
     expect(selects[0]?.textContent).toContain('All langs');
     expect(Array.from(selects[1]?.options ?? []).map((o) => o.text)).toEqual([
       'All',
@@ -353,6 +353,11 @@ describe('@langai/ui PlatformServicesProvider, WordPopup, QuickWordCard, and cle
       'New',
       'Learning',
       'Review'
+    ]);
+    expect(Array.from(selects[2]?.options ?? []).map((o) => o.text)).toEqual([
+      'Newest',
+      'Due first',
+      'A–Z'
     ]);
     expect(statusTabs.map((b) => b.textContent)).toEqual([
       'All',

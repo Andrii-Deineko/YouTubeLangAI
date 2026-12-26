@@ -5,22 +5,25 @@
     width="120"
     height="120"
     rx="28"
-    fill="#0f1117"
+    fill="#111622"
     stroke="#ffffff"
-    stroke-opacity="0.14"
-    stroke-width="3"
+    stroke-opacity="0.18"
+    stroke-width="4"
   />
-  <rect
-    x="22"
-    y="24"
-    width="84"
-    height="54"
-    rx="10"
+  <path
+    d="M31 36 V92 H58"
     fill="none"
-    stroke="#f8fafc"
-    stroke-opacity="0.34"
-    stroke-width="4.5"
+    stroke="#f7f5f0"
+    stroke-width="9"
+    stroke-linecap="round"
+    stroke-linejoin="round"
   />
-  <rect x="26" y="88" width="76" height="7" rx="3.5" fill="#f8fafc" />
-  <rect x="40" y="101" width="48" height="6.5" rx="3.25" fill="#818cf8" />
+  <path
+    d="M68 92 L82 36 L97 92 M73 74 H92"
+    fill="none"
+    stroke="#a5b4fc"
+    stroke-width="9"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
 </svg>

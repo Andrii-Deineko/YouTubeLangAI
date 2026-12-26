@@ -727,8 +727,8 @@ export function SubtitleOverlay({
           borderColor: bgAlpha <= 0 ? 'transparent' : 'var(--ytai-border)',
           borderWidth: '1px',
           borderStyle: 'solid',
-          backdropFilter: bgAlpha <= 0 ? 'none' : 'blur(var(--ytai-backdrop-blur, 12px))',
-          WebkitBackdropFilter: bgAlpha <= 0 ? 'none' : 'blur(var(--ytai-backdrop-blur, 12px))',
+          backdropFilter: bgAlpha <= 0 ? 'none' : 'blur(var(--ytai-backdrop-blur, 16px))',
+          WebkitBackdropFilter: bgAlpha <= 0 ? 'none' : 'blur(var(--ytai-backdrop-blur, 16px))',
           boxShadow: bgAlpha <= 0 ? 'none' : undefined
         }}
         onMouseEnter={() => setIsBoxHovered(true)}

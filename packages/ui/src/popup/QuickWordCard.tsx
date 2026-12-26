@@ -17,7 +17,18 @@ export interface QuickWordCardProps {
   card: VocabularyCard;
   uiLanguage: UiLanguage;
   portalUrl?: string;
+  isSignedIn?: boolean;
   onClose: () => void;
+}
+
+function isLocalPortalUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  } catch {
+    return true;
+  }
 }
 
 function formatNextReview(dueIso: string, uiLanguage: UiLanguage): string {
@@ -52,7 +63,8 @@ function getLocalizedMasteryStage(stage: MasteryStage, uiLanguage: UiLanguage): 
 export function QuickWordCard({
   card,
   uiLanguage,
-  portalUrl = 'http://localhost:4173',
+  portalUrl,
+  isSignedIn = false,
   onClose
 }: QuickWordCardProps): ReactElement {
   const platformServices = usePlatformServices();
@@ -183,8 +195,13 @@ export function QuickWordCard({
     return joined;
   }, [lexicon?.forms, lexicon?.gender]);
 
-  const cleanPortalUrl = (portalUrl || 'http://localhost:4173').trim().replace(/\/+$/, '');
-  const fullLexiconHref = `${cleanPortalUrl}/words/${encodeURIComponent(card.id)}`;
+  const cleanPortalUrl = (portalUrl ?? '').trim().replace(/\/+$/, '');
+  const showPortalLink = Boolean(
+    cleanPortalUrl && (isSignedIn || !isLocalPortalUrl(cleanPortalUrl))
+  );
+  const fullLexiconHref = showPortalLink
+    ? `${cleanPortalUrl}/words/${encodeURIComponent(card.id)}`
+    : '';
 
   const stabilityDisplay = Number.isFinite(card.fsrsState.stability)
     ? `${card.fsrsState.stability.toFixed(1)}${t.daysShort}`
@@ -195,12 +212,12 @@ export function QuickWordCard({
 
   return (
     <div
-      role="dialog"
+      role="region"
       aria-label={t.quickCardTitle}
       style={{
-        backgroundColor: 'var(--ytai-bg, rgb(var(--ytai-bg-rgb)))',
+        backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.56)',
         borderColor: 'var(--ytai-border)',
-        color: 'var(--ytai-text, var(--ytai-text-primary))'
+        color: 'var(--ytai-text-primary)'
       }}
       className="flex flex-col overflow-hidden rounded-xl border"
     >
@@ -214,7 +231,7 @@ export function QuickWordCard({
       >
         <div
           className="flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))' }}
+          style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
         >
           <span style={{ color: 'var(--ytai-accent)' }}>
             {formatShortLangCode(card.sourceLang)}
@@ -230,9 +247,7 @@ export function QuickWordCard({
         <div className="flex shrink-0 items-center gap-2">
           <div
             className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wide"
-            style={{
-              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
-            }}
+            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
           >
             <span style={{ color: 'var(--ytai-accent)' }} className="font-bold">
               {t.masteryLevel} {masteryLevel}
@@ -248,9 +263,7 @@ export function QuickWordCard({
             onClick={onClose}
             title={t.closeEsc}
             aria-label={t.closeEsc}
-            style={{
-              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
-            }}
+            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
             className="ytai-ghost-btn flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
@@ -264,17 +277,15 @@ export function QuickWordCard({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3
-              className="break-words text-lg font-bold leading-tight tracking-tight"
-              style={{ color: 'var(--ytai-text, var(--ytai-text-primary))' }}
+              className="break-words text-base font-bold leading-tight tracking-tight"
+              style={{ color: 'var(--ytai-text-primary)' }}
             >
               {displayLemma}
             </h3>
             {card.word && card.word.toLowerCase() !== displayLemma.toLowerCase() && (
               <div
                 className="mt-0.5 text-[11px]"
-                style={{
-                  color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
-                }}
+                style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
               >
                 {card.word}
               </div>
@@ -300,10 +311,10 @@ export function QuickWordCard({
         {/* [IPA] + Compact Forms Line */}
         {loadingLexicon ? (
           <div
+            role="status"
+            aria-live="polite"
             className="flex items-center gap-1.5 text-[11px]"
-            style={{
-              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
-            }}
+            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
           >
             <Loader2 className="h-3 w-3 animate-spin" />
             <span>{t.loadingLexicon}</span>
@@ -311,12 +322,10 @@ export function QuickWordCard({
         ) : lexicon?.ipa || formsLine ? (
           <div
             className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-mono text-[11px]"
-            style={{
-              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
-            }}
+            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
           >
             {lexicon?.ipa && (
-              <span style={{ color: 'var(--ytai-text, var(--ytai-text-primary))' }}>
+              <span style={{ color: 'var(--ytai-text-primary)' }}>
                 [{lexicon.ipa.replace(/^\[|\]$/g, '')}]
               </span>
             )}
@@ -330,9 +339,7 @@ export function QuickWordCard({
         ) : (
           <div
             className="text-[10px]"
-            style={{
-              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
-            }}
+            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
           >
             {t.noAcademicEntry}
           </div>
@@ -352,9 +359,7 @@ export function QuickWordCard({
           {extraTranslations.length > 0 && (
             <div
               className="mt-0.5 text-[11px] leading-snug"
-              style={{
-                color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
-              }}
+              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
             >
               {extraTranslations.join(' · ')}
             </div>
@@ -366,13 +371,11 @@ export function QuickWordCard({
           <div className="text-[11px] leading-relaxed">
             <span
               className="mr-1.5 font-mono text-[10px] uppercase tracking-wider"
-              style={{
-                color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
-              }}
+              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
             >
               {t.synonymsLabel}:
             </span>
-            <span style={{ color: 'var(--ytai-text, var(--ytai-text-primary))' }}>
+            <span style={{ color: 'var(--ytai-text-primary)' }}>
               {combinedSynonyms.join(' · ')}
             </span>
           </div>
@@ -383,7 +386,7 @@ export function QuickWordCard({
           className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t pt-2 font-mono text-[10px]"
           style={{
             borderColor: 'var(--ytai-border)',
-            color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
+            color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
           }}
         >
           <span className="font-semibold uppercase">{t.fsrsMetrics}</span>
@@ -402,37 +405,39 @@ export function QuickWordCard({
         </div>
       </div>
 
-      {/* Footer Link to Full Lexicon Entry */}
-      <div
-        className="border-t px-3 py-2"
-        style={{
-          backgroundColor: 'var(--ytai-surface)',
-          borderColor: 'var(--ytai-border)'
-        }}
-      >
-        <a
-          href={fullLexiconHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => {
-            if (
-              e.button === 0 &&
-              !e.metaKey &&
-              !e.ctrlKey &&
-              !e.shiftKey &&
-              !e.altKey
-            ) {
-              e.preventDefault();
-              void platformServices.openExternalUrl(fullLexiconHref);
-            }
+      {/* Footer Link to Full Lexicon Entry (hidden for guest localhost defaults) */}
+      {showPortalLink && (
+        <div
+          className="border-t px-3 py-2"
+          style={{
+            backgroundColor: 'var(--ytai-surface)',
+            borderColor: 'var(--ytai-border)'
           }}
-          style={{ color: 'var(--ytai-accent)' }}
-          className="inline-flex items-center gap-1.5 text-[11px] font-semibold transition hover:opacity-85"
         >
-          <span>{t.openFullLexicon}</span>
-          <ArrowRight className="h-3 w-3" />
-        </a>
-      </div>
+          <a
+            href={fullLexiconHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              if (
+                e.button === 0 &&
+                !e.metaKey &&
+                !e.ctrlKey &&
+                !e.shiftKey &&
+                !e.altKey
+              ) {
+                e.preventDefault();
+                void platformServices.openExternalUrl(fullLexiconHref);
+              }
+            }}
+            style={{ color: 'var(--ytai-accent)' }}
+            className="inline-flex items-center gap-1.5 text-[11px] font-semibold transition hover:opacity-85"
+          >
+            <span>{t.openFullLexicon}</span>
+            <ArrowRight className="h-3 w-3" />
+          </a>
+        </div>
+      )}
     </div>
   );
 }

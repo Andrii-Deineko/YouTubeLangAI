@@ -16,8 +16,10 @@ body {
   font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-.ytai-input {
-  background-color: rgba(var(--ytai-bg-rgb), 0.85);
+/* Consistent keyboard focus ring across all interactive popup controls */
+:where(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--ytai-accent);
+  outline-offset: 2px;
 }
 
 .ytai-no-scrollbar {

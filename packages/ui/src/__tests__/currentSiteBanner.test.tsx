@@ -171,14 +171,13 @@ describe('CurrentSiteBanner', () => {
     expect(hostEl.textContent).toContain('videos.example.org');
     expect(hostEl.textContent).not.toContain('Enable on videos.example.org');
 
-    const enableBtn = Array.from(hostEl.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Enable'
-    );
-    expect(enableBtn).toBeTruthy();
-    expect(enableBtn?.getAttribute('aria-label')).toBe('Enable on videos.example.org');
+    const enableToggle = hostEl.querySelector<HTMLInputElement>('input[type="checkbox"][role="switch"]');
+    expect(enableToggle).toBeTruthy();
+    expect(enableToggle?.checked).toBe(false);
+    expect(enableToggle?.getAttribute('aria-label')).toBe('Enable on videos.example.org');
 
     await act(async () => {
-      enableBtn?.click();
+      enableToggle?.click();
     });
     await flushAsyncEffects();
 
@@ -196,7 +195,7 @@ describe('CurrentSiteBanner', () => {
       })
     );
     expect(hostEl.textContent).toContain('Player: PlayerJS');
-    const toggle = hostEl.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    const toggle = hostEl.querySelector<HTMLInputElement>('input[type="checkbox"][role="switch"]');
     expect(toggle).toBeTruthy();
     expect(toggle?.checked).toBe(true);
 
@@ -211,10 +210,10 @@ describe('CurrentSiteBanner', () => {
         payload: { hostname: 'videos.example.org' }
       })
     );
-    expect(hostEl.querySelector('button')?.textContent?.trim()).toBe('Enable');
+    expect(hostEl.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false);
   });
 
-  it('shows Enable button on a site whose optional legacy module is disabled', async () => {
+  it('shows unified switch on a site whose optional legacy module is disabled', async () => {
     const mock = createStrictChromeMock({
       currentWindowTabs: [{ id: 22, url: 'https://watch.optional-stream.example/ep/1' }],
       onSendMessage: () => ({
@@ -245,7 +244,9 @@ describe('CurrentSiteBanner', () => {
     await flushAsyncEffects();
 
     expect(hostEl.textContent).toContain('watch.optional-stream.example');
-    expect(hostEl.querySelector('button')?.textContent?.trim()).toBe('Enable');
+    const toggle = hostEl.querySelector<HTMLInputElement>('input[type="checkbox"][role="switch"]');
+    expect(toggle).toBeTruthy();
+    expect(toggle?.checked).toBe(false);
   });
 
   it('hides banner on chrome:// pages and on static built-in services', async () => {
@@ -322,6 +323,45 @@ describe('CurrentSiteBanner', () => {
     await flushAsyncEffects();
 
     expect(hostEl.textContent).toContain('movies.example.net');
-    expect(hostEl.querySelector('button')?.textContent?.trim()).toBe('Enable');
+    const toggle = hostEl.querySelector<HTMLInputElement>('input[type="checkbox"][role="switch"]');
+    expect(toggle).toBeTruthy();
+    expect(toggle?.checked).toBe(false);
+  });
+
+  it('renders +{n} more badge when more than 2 cross-origin iframe hosts are detected', async () => {
+    const mock = createStrictChromeMock({
+      currentWindowTabs: [{ id: 44, url: 'https://cinema.example.org/watch/9' }],
+      onSendMessage: () => ({
+        ok: true,
+        data: {
+          hostname: 'cinema.example.org',
+          originPattern: 'https://cinema.example.org/*',
+          supported: true,
+          builtInIsStatic: false,
+          customDomainEnabled: true,
+          hasPermission: true,
+          detectedPlayerId: null,
+          detectedPlayerName: null,
+          detectedServiceId: null,
+          crossOriginIframeHosts: [
+            'cdn1.player.example',
+            'cdn2.player.example',
+            'cdn3.player.example',
+            'cdn4.player.example'
+          ]
+        } satisfies ActiveTabPlayerStatus
+      })
+    });
+
+    vi.stubGlobal('chrome', mock.chrome);
+
+    await act(async () => {
+      root?.render(<CurrentSiteBanner uiLanguage="en" services={MOCK_SERVICES} />);
+    });
+    await flushAsyncEffects();
+
+    expect(hostEl.textContent).toContain('Allow cdn1.player.example');
+    expect(hostEl.textContent).toContain('Allow cdn2.player.example');
+    expect(hostEl.textContent).toContain('+2 more');
   });
 });

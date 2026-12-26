@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import {
   Cloud,
   ExternalLink,
@@ -26,7 +26,6 @@ import { ensureHostPermissionForUrl } from '../../utils/permissions';
 import {
   accentBtnStyle,
   activePillStyle,
-  innerCardStyle,
   mutedTextStyle,
   primaryTextStyle,
   sectionCardStyle,
@@ -34,6 +33,7 @@ import {
   statusErrorStyle,
   statusSuccessStyle
 } from './styles';
+import { useDebouncedSettingDraft } from './useDebouncedSettingDraft';
 
 export interface CloudAccountTabProps {
   settings: UserSettings;
@@ -75,12 +75,20 @@ export function CloudAccountTab({
   const user = session?.user ?? null;
   const isLoggedIn = Boolean(user && user.role !== 'guest');
 
+  const displayNameId = useId();
+  const emailId = useId();
+  const passwordId = useId();
+  const serverUrlId = useId();
+  const portalUrlId = useId();
+
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState('');
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
+
   const emailSuggestions = useMemo(
     () => (authMode === 'register' ? buildEmailSuggestions(email) : []),
     [authMode, email]
@@ -89,6 +97,12 @@ export function CloudAccountTab({
     () => authMode === 'register' && isStrongPasswordAutoApproved(password),
     [authMode, password]
   );
+
+  useEffect(() => {
+    if (!confirmSignOut) return;
+    const timer = window.setTimeout(() => setConfirmSignOut(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [confirmSignOut]);
 
   useEffect(() => {
     const input = passwordInputRef.current;
@@ -102,8 +116,28 @@ export function CloudAccountTab({
       input.removeAttribute('passwordrules');
     }
   }, [authMode]);
-  const [serverUrlDraft, setServerUrlDraft] = useState(settings.serverUrl);
-  const [portalUrlDraft, setPortalUrlDraft] = useState(settings.portalUrl);
+
+  const serverUrlState = useDebouncedSettingDraft(
+    settings.serverUrl,
+    (clean) => {
+      if (clean) {
+        return onUpdateSettings({ serverUrl: clean });
+      }
+      return undefined;
+    },
+    { normalize: normalizeBaseUrl }
+  );
+
+  const portalUrlState = useDebouncedSettingDraft(
+    settings.portalUrl,
+    (clean) => {
+      if (clean) {
+        return onUpdateSettings({ portalUrl: clean });
+      }
+      return undefined;
+    },
+    { normalize: normalizeBaseUrl }
+  );
 
   const [authLoading, setAuthLoading] = useState(false);
   const [syncLoading, setSyncLoading] = useState(false);
@@ -112,29 +146,6 @@ export function CloudAccountTab({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
-
-  useEffect(() => {
-    setServerUrlDraft(settings.serverUrl);
-  }, [settings.serverUrl]);
-
-  useEffect(() => {
-    setPortalUrlDraft(settings.portalUrl);
-  }, [settings.portalUrl]);
-
-  const commitServerUrl = async (): Promise<string> => {
-    const cleaned = normalizeBaseUrl(serverUrlDraft) || settings.serverUrl;
-    if (cleaned !== settings.serverUrl) {
-      await onUpdateSettings({ serverUrl: cleaned });
-    }
-    return cleaned;
-  };
-
-  const commitPortalUrl = async (): Promise<void> => {
-    const cleaned = normalizeBaseUrl(portalUrlDraft) || settings.portalUrl;
-    if (cleaned !== settings.portalUrl) {
-      await onUpdateSettings({ portalUrl: cleaned });
-    }
-  };
 
   const handleAuthSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -145,8 +156,8 @@ export function CloudAccountTab({
     setAuthLoading(true);
     setStatusMessage(null);
     try {
-      const activeServerUrl = await commitServerUrl();
-      await commitPortalUrl();
+      const activeServerUrl = (await serverUrlState.flush()) || settings.serverUrl;
+      await portalUrlState.flush();
 
       const perm = await ensureHostPermissionForUrl(activeServerUrl);
       if (!perm.granted) {
@@ -184,7 +195,7 @@ export function CloudAccountTab({
     } catch (err: unknown) {
       setStatusMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Authentication failed'
+        text: err instanceof Error ? err.message : t.authFailed
       });
     } finally {
       setAuthLoading(false);
@@ -196,7 +207,7 @@ export function CloudAccountTab({
     setSyncLoading(true);
     setStatusMessage(null);
     try {
-      const activeServerUrl = await commitServerUrl();
+      const activeServerUrl = (await serverUrlState.flush()) || settings.serverUrl;
       const perm = await ensureHostPermissionForUrl(activeServerUrl);
       if (!perm.granted) {
         setStatusMessage({
@@ -232,6 +243,7 @@ export function CloudAccountTab({
   const handleSignOut = async (): Promise<void> => {
     if (logoutLoading) return;
     setLogoutLoading(true);
+    setConfirmSignOut(false);
     setStatusMessage(null);
     try {
       await sendRuntimeMessage<AuthLogoutResponse>({ type: 'AUTH_LOGOUT' });
@@ -247,7 +259,7 @@ export function CloudAccountTab({
 
   return (
     <>
-      <section className="space-y-2.5 rounded-2xl border p-3" style={sectionCardStyle}>
+      <section className="space-y-3 rounded-2xl border p-3.5" style={sectionCardStyle}>
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
@@ -278,10 +290,13 @@ export function CloudAccountTab({
         </div>
 
         {isLoggedIn && user ? (
-          <div className="space-y-2.5">
-            {/* Account info card */}
-            <div className="space-y-1.5 rounded-xl border p-2.5" style={innerCardStyle}>
-              <div className="flex items-center justify-between gap-2">
+          <div className="space-y-3">
+            {/* Flat divided account details (no nested card border) */}
+            <div className="divide-y border-y" style={{ borderColor: 'var(--ytai-border)' }}>
+              <div
+                className="flex items-center justify-between gap-2 py-2"
+                style={{ borderColor: 'var(--ytai-border)' }}
+              >
                 <span className="text-[0.625rem]" style={mutedTextStyle}>
                   {t.emailLabel}
                 </span>
@@ -293,7 +308,10 @@ export function CloudAccountTab({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
+              <div
+                className="flex items-center justify-between gap-2 py-2"
+                style={{ borderColor: 'var(--ytai-border)' }}
+              >
                 <span className="text-[0.625rem]" style={mutedTextStyle}>
                   {t.accountRole}
                 </span>
@@ -305,7 +323,10 @@ export function CloudAccountTab({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
+              <div
+                className="flex items-center justify-between gap-2 py-2"
+                style={{ borderColor: 'var(--ytai-border)' }}
+              >
                 <span className="text-[0.625rem]" style={mutedTextStyle}>
                   {t.aiQuotaLabel}
                 </span>
@@ -322,7 +343,7 @@ export function CloudAccountTab({
                 disabled={syncLoading}
                 onClick={() => void handleSyncNow()}
                 style={accentBtnStyle}
-                className="flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                className="flex h-8 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
                 {syncLoading ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -337,27 +358,61 @@ export function CloudAccountTab({
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ borderColor: 'var(--ytai-border)' }}
-                className="ytai-control-btn flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-medium transition"
+                className="ytai-control-btn flex h-8 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 <span className="truncate">{t.openWebPortal}</span>
               </a>
             </div>
 
-            <button
-              type="button"
-              disabled={logoutLoading}
-              onClick={() => void handleSignOut()}
-              style={{ borderColor: 'var(--ytai-border)' }}
-              className="ytai-control-btn ytai-danger-hover flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[0.6875rem] font-medium transition disabled:opacity-50 cursor-pointer"
-            >
-              {logoutLoading ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
+            {confirmSignOut ? (
+              <div
+                className="space-y-2 rounded-xl border p-2.5"
+                style={{
+                  borderColor: 'rgba(var(--ytai-trainer-error-rgb), 0.35)',
+                  backgroundColor: 'rgba(var(--ytai-trainer-error-rgb), 0.08)'
+                }}
+              >
+                <p className="text-[0.6875rem]" style={primaryTextStyle}>
+                  {t.signOutLocalNote}
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={logoutLoading}
+                    onClick={() => void handleSignOut()}
+                    style={statusErrorStyle}
+                    className="flex h-7 flex-1 items-center justify-center gap-1 rounded-lg border px-2 text-[0.6875rem] font-semibold transition cursor-pointer"
+                  >
+                    {logoutLoading ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <LogOut className="h-3 w-3" />
+                    )}
+                    <span>{t.signOut}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmSignOut(false)}
+                    style={{ borderColor: 'var(--ytai-border)' }}
+                    className="ytai-control-btn flex h-7 items-center justify-center rounded-lg border px-2.5 text-[0.6875rem] transition cursor-pointer"
+                  >
+                    {t.cancelBtn}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={logoutLoading}
+                onClick={() => setConfirmSignOut(true)}
+                style={{ borderColor: 'var(--ytai-border)' }}
+                className="ytai-control-btn ytai-danger-hover flex h-8 w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[0.6875rem] font-medium transition disabled:opacity-50 cursor-pointer"
+              >
                 <LogOut className="h-3 w-3" />
-              )}
-              <span>{t.signOut}</span>
-            </button>
+                <span>{t.signOut}</span>
+              </button>
+            )}
           </div>
         ) : (
           <form method="post" autoComplete="on" onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-2">
@@ -368,12 +423,13 @@ export function CloudAccountTab({
             >
               <button
                 type="button"
+                aria-pressed={authMode === 'login'}
                 onClick={() => {
                   setAuthMode('login');
                   setStatusMessage(null);
                 }}
                 style={authMode === 'login' ? activePillStyle : mutedTextStyle}
-                className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[0.6875rem] transition cursor-pointer ${
+                className={`flex h-7 items-center justify-center gap-1 rounded-lg text-[0.6875rem] transition cursor-pointer ${
                   authMode === 'login'
                     ? 'font-semibold shadow-sm'
                     : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
@@ -384,12 +440,13 @@ export function CloudAccountTab({
               </button>
               <button
                 type="button"
+                aria-pressed={authMode === 'register'}
                 onClick={() => {
                   setAuthMode('register');
                   setStatusMessage(null);
                 }}
                 style={authMode === 'register' ? activePillStyle : mutedTextStyle}
-                className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[0.6875rem] transition cursor-pointer ${
+                className={`flex h-7 items-center justify-center gap-1 rounded-lg text-[0.6875rem] transition cursor-pointer ${
                   authMode === 'register'
                     ? 'font-semibold shadow-sm'
                     : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
@@ -402,10 +459,15 @@ export function CloudAccountTab({
 
             {authMode === 'register' && (
               <div>
-                <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+                <label
+                  htmlFor={displayNameId}
+                  className="mb-1 block text-[0.6875rem]"
+                  style={mutedTextStyle}
+                >
                   {t.displayNameLabel}
                 </label>
                 <input
+                  id={displayNameId}
                   name="name"
                   type="text"
                   autoComplete="name"
@@ -417,10 +479,15 @@ export function CloudAccountTab({
             )}
 
             <div>
-              <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+              <label
+                htmlFor={emailId}
+                className="mb-1 block text-[0.6875rem]"
+                style={mutedTextStyle}
+              >
                 {authMode === 'login' ? t.loginIdentifierLabel : t.emailLabel}
               </label>
               <input
+                id={emailId}
                 name={authMode === 'login' ? 'username' : 'email'}
                 type={authMode === 'login' ? 'text' : 'email'}
                 inputMode="email"
@@ -444,7 +511,11 @@ export function CloudAccountTab({
 
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
-                <label className="block text-[0.6875rem]" style={mutedTextStyle}>
+                <label
+                  htmlFor={passwordId}
+                  className="block text-[0.6875rem]"
+                  style={mutedTextStyle}
+                >
                   {t.passwordLabel}
                 </label>
                 <div className="flex items-center gap-2">
@@ -472,6 +543,7 @@ export function CloudAccountTab({
                 </div>
               </div>
               <input
+                id={passwordId}
                 ref={passwordInputRef}
                 name={authMode === 'login' ? 'password' : 'new-password'}
                 type={showPassword ? 'text' : 'password'}
@@ -485,6 +557,8 @@ export function CloudAccountTab({
               />
               {strongPasswordApproved && (
                 <div
+                  role="status"
+                  aria-live="polite"
                   className="mt-1 text-[0.625rem] font-medium"
                   style={{ color: 'var(--ytai-accent)' }}
                 >
@@ -497,7 +571,7 @@ export function CloudAccountTab({
               type="submit"
               disabled={authLoading || !email.trim() || !password}
               style={accentBtnStyle}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              className="flex h-8 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
               {authLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{authMode === 'login' ? t.signIn : t.register}</span>
@@ -507,6 +581,8 @@ export function CloudAccountTab({
 
         {statusMessage && (
           <div
+            role={statusMessage.type === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
             style={statusMessage.type === 'success' ? statusSuccessStyle : statusErrorStyle}
             className="rounded-xl border px-2.5 py-1.5 text-[0.6875rem]"
           >
@@ -517,7 +593,7 @@ export function CloudAccountTab({
 
       {/* Self-Hosted Server & Web Portal Endpoints (collapsed by default) */}
       <details
-        className="group rounded-2xl border px-3 py-2.5"
+        className="group rounded-2xl border px-3.5 py-2.5"
         style={sectionCardStyle}
       >
         <summary
@@ -532,28 +608,38 @@ export function CloudAccountTab({
           style={{ borderColor: 'var(--ytai-border)' }}
         >
           <div>
-            <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+            <label
+              htmlFor={serverUrlId}
+              className="mb-1 block text-[0.6875rem]"
+              style={mutedTextStyle}
+            >
               {t.serverUrlLabel}
             </label>
             <input
+              id={serverUrlId}
               type="url"
-              value={serverUrlDraft}
-              onChange={(e) => setServerUrlDraft(e.target.value)}
-              onBlur={() => void commitServerUrl()}
+              value={serverUrlState.draft}
+              onChange={(e) => serverUrlState.setDraft(e.target.value)}
+              onBlur={() => void serverUrlState.flush()}
               placeholder="http://localhost:4000"
               className="ytai-input w-full rounded-xl border px-3 py-1.5 font-mono text-xs transition"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+            <label
+              htmlFor={portalUrlId}
+              className="mb-1 block text-[0.6875rem]"
+              style={mutedTextStyle}
+            >
               {t.portalUrlLabel}
             </label>
             <input
+              id={portalUrlId}
               type="url"
-              value={portalUrlDraft}
-              onChange={(e) => setPortalUrlDraft(e.target.value)}
-              onBlur={() => void commitPortalUrl()}
+              value={portalUrlState.draft}
+              onChange={(e) => portalUrlState.setDraft(e.target.value)}
+              onBlur={() => void portalUrlState.flush()}
               placeholder="http://localhost:4173"
               className="ytai-input w-full rounded-xl border px-3 py-1.5 font-mono text-xs transition"
             />

@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
+  AlertCircle,
   BookOpen,
   ExternalLink,
   GraduationCap,
   Maximize2,
-  Settings as SettingsIcon
+  RotateCcw,
+  Settings as SettingsIcon,
+  X
 } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
@@ -27,8 +30,9 @@ import { getChromeUiGlobal } from '../utils/chromeGlobal';
 import { BrandMark } from './BrandMark';
 import { CurrentSiteBanner } from './CurrentSiteBanner';
 import { FlashcardTrainer } from './FlashcardTrainer';
-import { MarqueeText } from './MarqueeText';
+import { SegmentedTabs, type SegmentedTabItem } from './SegmentedTabs';
 import { SettingsPanel } from './SettingsPanel';
+import { statusErrorStyle } from './settings/styles';
 import { VocabularyList } from './VocabularyList';
 
 export type AppTab = 'trainer' | 'vocabulary' | 'settings';
@@ -37,6 +41,8 @@ export interface PopupAppProps {
   services?: readonly ServiceDescriptor[];
   fullscreenUrl?: string;
 }
+
+const UNDO_DELETE_TIMEOUT_MS = 6000;
 
 function getInitialTabFromUrl(): AppTab {
   if (typeof window === 'undefined') return 'trainer';
@@ -52,6 +58,14 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [cards, setCards] = useState<VocabularyCard[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    card: VocabularyCard;
+    timerId: number;
+  } | null>(null);
+  const pendingDeleteRef = useRef<{ card: VocabularyCard; timerId: number } | null>(null);
+  pendingDeleteRef.current = pendingDelete;
 
   const viewMode = useMemo<'popup' | 'window' | 'full'>(() => {
     if (typeof window === 'undefined') return 'popup';
@@ -67,7 +81,6 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
   const popupScale = settings.popupScale ?? 1;
   const effectiveRem = Math.round(16 * popupScale * 10) / 10;
   // Chrome MV3 action popup hard limit is 800x600 CSS px.
-  // Use up to 760x600 smoothly without clamping html/body against stale window.innerWidth/innerHeight.
   const targetWidth = Math.round(Math.max(420, Math.min(760, effectiveRem * 29)));
   const targetHeight = Math.round(Math.max(540, Math.min(600, effectiveRem * 36.5)));
 
@@ -135,8 +148,6 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
       return;
     }
 
-    // Standard browser-action popup: size html to target dimensions and let body & #root
-    // fill 100% of the actual viewport without clamping #root to stale 100vh.
     html.style.width = `${targetWidth}px`;
     html.style.height = `${targetHeight}px`;
     html.style.minWidth = '';
@@ -162,16 +173,38 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
     }
   }, [effectiveRem, isDetachedWindow, isFullscreen, settings.theme, targetHeight, targetWidth]);
 
+  // Sync active tab query param in detached window / fullscreen modes (F25)
+  useEffect(() => {
+    if (typeof window === 'undefined' || viewMode === 'popup') return;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('tab') !== activeTab) {
+        url.searchParams.set('tab', activeTab);
+        window.history.replaceState(null, '', url.toString());
+      }
+    } catch {
+      // Ignore history API failures in restricted contexts
+    }
+  }, [activeTab, viewMode]);
+
+  const loadWorkspace = useCallback(async (isMounted: () => boolean): Promise<void> => {
+    setLoadError(null);
+    try {
+      const [loadedSettings, loadedCards] = await Promise.all([getSettings(), getVocabulary()]);
+      if (!isMounted()) return;
+      setSettings(loadedSettings);
+      setCards(loadedCards);
+      setLoaded(true);
+    } catch (err: unknown) {
+      if (!isMounted()) return;
+      setLoadError(err instanceof Error ? err.message : 'Storage load failed');
+      setLoaded(true);
+    }
+  }, []);
+
   useEffect(() => {
     let mounted = true;
-    void Promise.all([getSettings(), getVocabulary()]).then(
-      ([loadedSettings, loadedCards]) => {
-        if (!mounted) return;
-        setSettings(loadedSettings);
-        setCards(loadedCards);
-        setLoaded(true);
-      }
-    );
+    void loadWorkspace(() => mounted);
 
     const chromeLocal = getChromeUiGlobal()?.storage?.local;
     if (chromeLocal) {
@@ -206,25 +239,99 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
       unsubSettings();
       unsubVocab();
     };
+  }, [loadWorkspace]);
+
+  // Flush any pending soft-deleted card on pagehide / unmount so closing popup commits cleanly
+  useEffect(() => {
+    const flushPendingDelete = (): void => {
+      const pending = pendingDeleteRef.current;
+      if (!pending) return;
+      window.clearTimeout(pending.timerId);
+      pendingDeleteRef.current = null;
+      void deleteVocabularyCard(pending.card.id).catch(() => undefined);
+    };
+
+    window.addEventListener('pagehide', flushPendingDelete);
+    return () => {
+      window.removeEventListener('pagehide', flushPendingDelete);
+      flushPendingDelete();
+    };
   }, []);
 
   const t = getUiStrings(settings.uiLanguage);
 
-  const dueCount = useMemo(() => getDueCards(cards).length, [cards]);
+  const visibleCards = useMemo(() => {
+    if (!pendingDelete) return cards;
+    return cards.filter((c) => c.id !== pendingDelete.card.id);
+  }, [cards, pendingDelete]);
+
+  const dueCount = useMemo(() => getDueCards(visibleCards).length, [visibleCards]);
 
   const handleUpdateSettings = async (partial: Partial<UserSettings>): Promise<void> => {
-    const next = await saveSettings(partial);
-    setSettings(next);
+    setActionError(null);
+    try {
+      const next = await saveSettings(partial);
+      setSettings(next);
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : t.saveErrorBanner);
+    }
   };
 
   const handleUpdateCard = async (updated: VocabularyCard): Promise<void> => {
-    await updateVocabularyCard(updated);
-    setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    setActionError(null);
+    try {
+      await updateVocabularyCard(updated);
+      setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : t.saveErrorBanner);
+    }
   };
 
+  const commitDeleteById = useCallback(
+    async (cardId: string): Promise<void> => {
+      try {
+        await deleteVocabularyCard(cardId);
+        setCards((prev) => prev.filter((c) => c.id !== cardId));
+      } catch (err: unknown) {
+        setActionError(err instanceof Error ? err.message : t.saveErrorBanner);
+      }
+    },
+    [t.saveErrorBanner]
+  );
+
   const handleDeleteCard = async (cardId: string): Promise<void> => {
-    await deleteVocabularyCard(cardId);
-    setCards((prev) => prev.filter((c) => c.id !== cardId));
+    setActionError(null);
+    const targetCard = cards.find((c) => c.id === cardId);
+    if (!targetCard) return;
+
+    // Commit any previous pending delete immediately before starting the new 6s undo window
+    const previous = pendingDeleteRef.current;
+    if (previous) {
+      window.clearTimeout(previous.timerId);
+      pendingDeleteRef.current = null;
+      setPendingDelete(null);
+      if (previous.card.id !== cardId) {
+        void commitDeleteById(previous.card.id);
+      }
+    }
+
+    const timerId = window.setTimeout(() => {
+      pendingDeleteRef.current = null;
+      setPendingDelete(null);
+      void commitDeleteById(targetCard.id);
+    }, UNDO_DELETE_TIMEOUT_MS);
+
+    const nextPending = { card: targetCard, timerId };
+    pendingDeleteRef.current = nextPending;
+    setPendingDelete(nextPending);
+  };
+
+  const handleUndoDelete = (): void => {
+    const pending = pendingDeleteRef.current;
+    if (!pending) return;
+    window.clearTimeout(pending.timerId);
+    pendingDeleteRef.current = null;
+    setPendingDelete(null);
   };
 
   const openTallWindow = (): void => {
@@ -262,12 +369,15 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
   };
 
   const openFullscreenTrainer = (): void => {
-    let targetUrl = fullscreenUrl;
-    if (!targetUrl && typeof window !== 'undefined') {
-      const current = new URL(window.location.href);
-      current.searchParams.set('mode', 'full');
-      current.searchParams.set('tab', activeTab);
-      targetUrl = current.toString();
+    if (typeof window === 'undefined' && !fullscreenUrl) return;
+    let targetUrl: string;
+    try {
+      const base = new URL(fullscreenUrl ?? window.location.href);
+      base.searchParams.set('mode', 'full');
+      base.searchParams.set('tab', activeTab);
+      targetUrl = base.toString();
+    } catch {
+      targetUrl = fullscreenUrl ?? '';
     }
     if (!targetUrl) return;
 
@@ -279,37 +389,64 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
     }
   };
 
+  const primaryTabs: SegmentedTabItem<AppTab>[] = [
+    {
+      id: 'trainer',
+      label: t.tabTrainer,
+      icon: <GraduationCap className="h-3.5 w-3.5 shrink-0" />,
+      badge:
+        dueCount > 0 ? (
+          <span
+            className="shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-bold leading-none"
+            style={{
+              backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.24)',
+              color: 'var(--ytai-text-primary)'
+            }}
+          >
+            {dueCount}
+          </span>
+        ) : undefined
+    },
+    {
+      id: 'vocabulary',
+      label: t.tabVocabulary,
+      icon: <BookOpen className="h-3.5 w-3.5 shrink-0" />
+    },
+    {
+      id: 'settings',
+      label: t.tabSettings,
+      icon: <SettingsIcon className="h-3.5 w-3.5 shrink-0" />
+    }
+  ];
+
   return (
     <div
       data-theme={settings.theme || 'midnight-glass'}
-      style={{
-        backgroundColor: 'rgb(var(--ytai-bg-rgb))',
-        color: 'var(--ytai-text-primary)'
-      }}
-      className={`transition-colors duration-200 ${
+      style={{ color: 'var(--ytai-text-primary)' }}
+      className={`ytai-smoked-canvas transition-colors duration-200 ${
         isFullscreen
           ? 'min-h-screen w-full px-6 py-8'
-          : 'flex h-full w-full flex-col overflow-hidden p-2.5'
+          : 'flex h-full w-full flex-col overflow-hidden p-3'
       }`}
     >
       <div
         className={
           isFullscreen
-            ? 'mx-auto flex w-full max-w-3xl flex-col rounded-2xl border p-5 shadow-2xl'
-            : 'flex min-h-0 flex-1 flex-col overflow-hidden'
+            ? 'ytai-smoked-panel mx-auto flex w-full max-w-3xl flex-col rounded-2xl border p-5 shadow-2xl'
+            : 'relative flex min-h-0 flex-1 flex-col overflow-hidden'
         }
         style={
           isFullscreen
             ? {
-                backgroundColor: 'rgb(var(--ytai-bg-rgb))',
+                backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.82)',
                 borderColor: 'var(--ytai-border)'
               }
             : undefined
         }
       >
         {/* Header */}
-        <header className="mb-2 flex shrink-0 items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
+        <header className="mb-2.5 flex shrink-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
             <BrandMark className="h-8 w-8 shrink-0" />
             <div className="min-w-0">
               <h1
@@ -319,16 +456,16 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
                 {t.appTitle}
               </h1>
               <p
-                className="truncate text-[0.6875rem] leading-tight"
+                className="truncate text-[0.6875rem] leading-tight tabular-nums"
                 style={{ color: 'var(--ytai-text-secondary)' }}
               >
-                {t.wordsDue(cards.length, dueCount)}
+                {t.wordsDue(visibleCards.length, dueCount)}
               </p>
             </div>
           </div>
 
           {!isFullscreen && (
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1.5">
               {!isDetachedWindow && (
                 <button
                   type="button"
@@ -340,7 +477,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
                     borderColor: 'var(--ytai-border)',
                     color: 'var(--ytai-text-secondary)'
                   }}
-                  className="ytai-marquee-btn flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border px-2 text-[0.6875rem] font-medium transition hover:opacity-85 cursor-pointer"
+                  className="ytai-smoked-panel ytai-marquee-btn flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border px-2 text-[0.6875rem] font-medium transition hover:text-[var(--ytai-text-primary)] cursor-pointer"
                 >
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                   <span className="hidden sm:inline">{t.tallWindow}</span>
@@ -356,7 +493,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
                   borderColor: 'var(--ytai-border)',
                   color: 'var(--ytai-text-secondary)'
                 }}
-                className="ytai-marquee-btn flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border px-2 text-[0.6875rem] font-medium transition hover:opacity-85 cursor-pointer"
+                className="ytai-smoked-panel ytai-marquee-btn flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border px-2 text-[0.6875rem] font-medium transition hover:text-[var(--ytai-text-primary)] cursor-pointer"
               >
                 <Maximize2 className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden sm:inline">{t.fullscreen}</span>
@@ -370,105 +507,46 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
           <CurrentSiteBanner uiLanguage={settings.uiLanguage} services={services} />
         )}
 
-        {/* Navigation Tabs */}
-        <nav
-          className="mb-2 flex shrink-0 items-center gap-1 rounded-xl border p-1"
-          style={{
-            backgroundColor: 'var(--ytai-surface)',
-            borderColor: 'var(--ytai-border)'
-          }}
-        >
-          <button
-            type="button"
-            title={t.tabTrainer}
-            onClick={() => setActiveTab('trainer')}
-            style={
-              activeTab === 'trainer'
-                ? {
-                    backgroundColor: 'var(--ytai-accent)',
-                    color: 'var(--ytai-accent-fg, #0f1117)'
-                  }
-                : {
-                    color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
-                  }
-            }
-            className={`ytai-marquee-btn flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-              activeTab === 'trainer'
-                ? 'shadow-sm hover:opacity-90'
-                : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
-            }`}
-          >
-            <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-            <MarqueeText>{t.tabTrainer}</MarqueeText>
-            {dueCount > 0 && (
-              <span
-                className="shrink-0 rounded-full px-1.5 py-0.5 text-[0.625rem] leading-none"
-                style={{
-                  backgroundColor:
-                    activeTab === 'trainer'
-                      ? 'rgba(0, 0, 0, 0.2)'
-                      : 'rgba(var(--ytai-accent-rgb), 0.2)'
-                }}
-              >
-                {dueCount}
-              </span>
-            )}
-          </button>
+        {/* Primary Accessible Navigation Tabs */}
+        <SegmentedTabs
+          items={primaryTabs}
+          value={activeTab}
+          onChange={setActiveTab}
+          ariaLabel={t.primaryNavLabel}
+          variant="primary"
+          className="mb-2.5 grid shrink-0 grid-cols-3 gap-1 rounded-xl border p-1"
+          tabClassName="h-8 rounded-lg px-2.5 text-xs"
+        />
 
-          <button
-            type="button"
-            title={t.tabVocabulary}
-            onClick={() => setActiveTab('vocabulary')}
-            style={
-              activeTab === 'vocabulary'
-                ? {
-                    backgroundColor: 'var(--ytai-accent)',
-                    color: 'var(--ytai-accent-fg, #0f1117)'
-                  }
-                : {
-                    color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
-                  }
-            }
-            className={`ytai-marquee-btn flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-              activeTab === 'vocabulary'
-                ? 'shadow-sm hover:opacity-90'
-                : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
-            }`}
+        {/* Mutation Error Banner */}
+        {actionError && (
+          <div
+            role="alert"
+            style={statusErrorStyle}
+            className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-[11px]"
           >
-            <BookOpen className="h-3.5 w-3.5 shrink-0" />
-            <MarqueeText>{t.tabVocabulary}</MarqueeText>
-          </button>
-
-          <button
-            type="button"
-            title={t.tabSettings}
-            onClick={() => setActiveTab('settings')}
-            style={
-              activeTab === 'settings'
-                ? {
-                    backgroundColor: 'var(--ytai-accent)',
-                    color: 'var(--ytai-accent-fg, #0f1117)'
-                  }
-                : {
-                    color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
-                  }
-            }
-            className={`ytai-marquee-btn flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-              activeTab === 'settings'
-                ? 'shadow-sm hover:opacity-90'
-                : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
-            }`}
-          >
-            <SettingsIcon className="h-3.5 w-3.5 shrink-0" />
-            <MarqueeText>{t.tabSettings}</MarqueeText>
-          </button>
-        </nav>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{actionError}</span>
+            </div>
+            <button
+              type="button"
+              aria-label={t.closeEsc}
+              onClick={() => setActionError(null)}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-80 transition hover:opacity-100 cursor-pointer"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        )}
 
         {/* Tab Content */}
         <div className={isFullscreen ? 'w-full' : 'flex min-h-0 flex-1 flex-col overflow-hidden'}>
           {!loaded ? (
             <div
-              className="rounded-2xl border p-8 text-center text-xs"
+              role="status"
+              aria-live="polite"
+              className="ytai-smoked-panel rounded-2xl border p-8 text-center text-xs"
               style={{
                 backgroundColor: 'var(--ytai-surface)',
                 borderColor: 'var(--ytai-border)',
@@ -477,10 +555,45 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
             >
               {t.loadingWorkspace}
             </div>
+          ) : loadError ? (
+            <div
+              role="alert"
+              className="ytai-smoked-panel flex flex-col items-center justify-center gap-2 rounded-2xl border p-6 text-center"
+              style={{
+                backgroundColor: 'var(--ytai-surface)',
+                borderColor: 'rgba(var(--ytai-trainer-error-rgb), 0.35)'
+              }}
+            >
+              <AlertCircle
+                className="h-7 w-7"
+                style={{ color: 'var(--ytai-trainer-error)' }}
+              />
+              <div className="text-xs font-semibold" style={{ color: 'var(--ytai-text-primary)' }}>
+                {t.loadWorkspaceError}
+              </div>
+              <div className="text-[11px]" style={{ color: 'var(--ytai-text-secondary)' }}>
+                {loadError}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoaded(false);
+                  void loadWorkspace(() => true);
+                }}
+                style={{
+                  backgroundColor: 'var(--ytai-accent)',
+                  color: 'var(--ytai-accent-fg, #0e1118)'
+                }}
+                className="mt-1 flex h-8 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition hover:opacity-90 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>{t.retryBtn}</span>
+              </button>
+            </div>
           ) : activeTab === 'trainer' ? (
             <div className={isFullscreen ? '' : 'min-h-0 flex-1 overflow-y-auto pr-0.5'}>
               <FlashcardTrainer
-                cards={cards}
+                cards={visibleCards}
                 settings={settings}
                 uiLanguage={settings.uiLanguage}
                 onUpdateCard={handleUpdateCard}
@@ -490,7 +603,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
             </div>
           ) : activeTab === 'vocabulary' ? (
             <VocabularyList
-              cards={cards}
+              cards={visibleCards}
               settings={settings}
               onDeleteCard={handleDeleteCard}
             />
@@ -498,10 +611,39 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
             <SettingsPanel
               settings={settings}
               services={services}
+              syncSubTabInUrl={viewMode !== 'popup'}
               onUpdateSettings={handleUpdateSettings}
             />
           )}
         </div>
+
+        {/* Soft-Delete Undo Toast (6s) */}
+        {pendingDelete && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.94)',
+              borderColor: 'rgba(var(--ytai-accent-rgb), 0.38)',
+              color: 'var(--ytai-text-primary)'
+            }}
+            className="ytai-smoked-panel mt-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs shadow-lg"
+          >
+            <span className="truncate">{t.cardDeletedToast(pendingDelete.card.word)}</span>
+            <button
+              type="button"
+              onClick={handleUndoDelete}
+              style={{
+                backgroundColor: 'var(--ytai-accent)',
+                color: 'var(--ytai-accent-fg, #0e1118)'
+              }}
+              className="flex h-7 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition hover:opacity-90 cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>{t.undoBtn}</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

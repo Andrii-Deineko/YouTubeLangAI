@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useId, useState, type ReactElement } from 'react';
 import { ChevronDown, Eye, EyeOff, Ghost, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import type { PlayerUiMode, UserSettings } from '@langai/contracts';
 import {
@@ -21,13 +21,13 @@ import { ToggleSwitch } from '../ToggleSwitch';
 import {
   accentBtnStyle,
   activePillStyle,
-  innerCardStyle,
   mutedTextStyle,
   primaryTextStyle,
   sectionCardStyle,
   segmentedTrackStyle,
   statusSuccessStyle
 } from './styles';
+import { useDebouncedSettingDraft } from './useDebouncedSettingDraft';
 
 export interface PlayerTabProps {
   settings: UserSettings;
@@ -37,17 +37,22 @@ export interface PlayerTabProps {
 export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): ReactElement {
   const t = getUiStrings(settings.uiLanguage);
   const [showDeepLKey, setShowDeepLKey] = useState(false);
-  const [deepLKeyDraft, setDeepLKeyDraft] = useState(settings.deeplApiKey);
-  const [myMemoryEmailDraft, setMyMemoryEmailDraft] = useState(settings.myMemoryEmail);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
-  useEffect(() => {
-    setDeepLKeyDraft(settings.deeplApiKey);
-  }, [settings.deeplApiKey]);
+  const targetLangId = useId();
+  const sourceLangId = useId();
+  const secondaryLangId = useId();
+  const speedSliderId = useId();
+  const adaptiveSliderId = useId();
+  const baseSpeedSliderId = useId();
+  const cueSpeedSliderId = useId();
 
-  useEffect(() => {
-    setMyMemoryEmailDraft(settings.myMemoryEmail);
-  }, [settings.myMemoryEmail]);
+  const deepLKeyState = useDebouncedSettingDraft(settings.deeplApiKey, (clean) =>
+    onUpdateSettings({ deeplApiKey: clean })
+  );
+  const myMemoryEmailState = useDebouncedSettingDraft(settings.myMemoryEmail, (clean) =>
+    onUpdateSettings({ myMemoryEmail: clean })
+  );
 
   const currentLangPair = resolveLanguagePair(settings);
   const currentLearningLangs = settings.learningLangs?.length ? settings.learningLangs : ['en', 'sv'];
@@ -76,10 +81,10 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
   return (
     <>
       {/* Languages + Translation Provider */}
-      <section className="space-y-2.5 rounded-2xl border p-3" style={sectionCardStyle}>
+      <section className="space-y-2.5 rounded-2xl border p-3.5" style={sectionCardStyle}>
         <div
-          className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2"
-          style={innerCardStyle}
+          className="flex items-center justify-between gap-2 border-b pb-2.5"
+          style={{ borderColor: 'var(--ytai-border)' }}
         >
           <div className="min-w-0">
             <div className="text-[0.625rem] uppercase tracking-wider" style={mutedTextStyle}>
@@ -120,7 +125,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
               borderColor: 'var(--ytai-accent)',
               color: 'var(--ytai-accent)'
             }}
-            className="flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition hover:opacity-85 cursor-pointer"
+            className="flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition hover:opacity-85 cursor-pointer"
           >
             <span>⇄</span>
             <span>{t.reverseBtn}</span>
@@ -129,10 +134,15 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+            <label
+              htmlFor={targetLangId}
+              className="mb-1 block text-[0.6875rem]"
+              style={mutedTextStyle}
+            >
               {t.targetLangLabel}
             </label>
             <select
+              id={targetLangId}
               value={settings.nativeLang}
               onChange={(e) => void onUpdateSettings({ nativeLang: e.target.value })}
               style={{
@@ -140,7 +150,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                 borderColor: 'var(--ytai-border)',
                 color: 'var(--ytai-text-primary)'
               }}
-              className="w-full rounded-xl border px-2.5 py-1.5 text-xs focus:outline-none"
+              className="w-full rounded-xl border px-2.5 py-1.5 text-xs cursor-pointer"
             >
               {LANGUAGE_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
@@ -151,10 +161,15 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
           </div>
 
           <div>
-            <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+            <label
+              htmlFor={sourceLangId}
+              className="mb-1 block text-[0.6875rem]"
+              style={mutedTextStyle}
+            >
               {t.sourceLangLabel}
             </label>
             <select
+              id={sourceLangId}
               value={settings.sourceLang || 'auto'}
               onChange={(e) => void onUpdateSettings({ sourceLang: e.target.value })}
               style={{
@@ -162,7 +177,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                 borderColor: 'var(--ytai-border)',
                 color: 'var(--ytai-text-primary)'
               }}
-              className="w-full rounded-xl border px-2.5 py-1.5 text-xs focus:outline-none"
+              className="w-full rounded-xl border px-2.5 py-1.5 text-xs cursor-pointer"
             >
               {SOURCE_LANGUAGE_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
@@ -174,10 +189,15 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
         </div>
 
         <div>
-          <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+          <label
+            htmlFor={secondaryLangId}
+            className="mb-1 block text-[0.6875rem]"
+            style={mutedTextStyle}
+          >
             {t.secondaryLangLabel}
           </label>
           <select
+            id={secondaryLangId}
             value={settings.secondaryLang || (settings.nativeLang === 'en' ? 'uk' : 'en')}
             onChange={(e) => void onUpdateSettings({ secondaryLang: e.target.value })}
             style={{
@@ -185,7 +205,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
               borderColor: 'var(--ytai-border)',
               color: 'var(--ytai-text-primary)'
             }}
-            className="w-full rounded-xl border px-2.5 py-1.5 text-xs focus:outline-none"
+            className="w-full rounded-xl border px-2.5 py-1.5 text-xs cursor-pointer"
           >
             {LANGUAGE_OPTIONS.map((opt) => (
               <option key={opt.code} value={opt.code}>
@@ -211,7 +231,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
               <span
                 key={opt.code}
                 style={activePillStyle}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-[0.6875rem] font-bold"
+                className="inline-flex h-7 items-center gap-1 rounded-lg px-2 font-mono text-[0.6875rem] font-bold"
               >
                 <span>{formatShortLangCode(opt.code)}</span>
                 {selectedLearningOptions.length > 1 && (
@@ -225,7 +245,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                         void onUpdateSettings({ learningLangs: next });
                       }
                     }}
-                    className="rounded p-0.5 transition hover:bg-black/20 cursor-pointer"
+                    className="flex h-5 w-5 items-center justify-center rounded transition hover:bg-black/20 cursor-pointer"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -247,7 +267,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                   borderColor: 'var(--ytai-border)',
                   color: 'var(--ytai-text-primary)'
                 }}
-                className="rounded-lg border px-2 py-1 text-[0.6875rem] font-medium cursor-pointer"
+                className="h-7 rounded-lg border px-2 text-[0.6875rem] font-medium cursor-pointer"
               >
                 <option value="">{t.addLanguageBtn}</option>
                 {unselectedLearningOptions.map((opt) => (
@@ -288,9 +308,10 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                 <button
                   key={p.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => void onUpdateSettings({ translationProvider: p.id })}
                   style={active ? accentBtnStyle : mutedTextStyle}
-                  className="ytai-marquee-btn flex min-w-0 items-center justify-center rounded-lg px-1.5 py-1 text-[0.625rem] font-semibold transition cursor-pointer hover:opacity-90"
+                  className="ytai-marquee-btn flex h-7 min-w-0 items-center justify-center rounded-lg px-1.5 text-[0.625rem] font-semibold transition cursor-pointer hover:opacity-90"
                 >
                   <MarqueeText>{p.label}</MarqueeText>
                 </button>
@@ -301,13 +322,10 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
           {settings.translationProvider === 'mymemory' && (
             <input
               type="email"
-              value={myMemoryEmailDraft}
-              onChange={(event) => setMyMemoryEmailDraft(event.target.value)}
-              onBlur={() => {
-                if (myMemoryEmailDraft.trim() !== settings.myMemoryEmail) {
-                  void onUpdateSettings({ myMemoryEmail: myMemoryEmailDraft.trim() });
-                }
-              }}
+              aria-label={t.myMemoryEmailLabel}
+              value={myMemoryEmailState.draft}
+              onChange={(event) => myMemoryEmailState.setDraft(event.target.value)}
+              onBlur={() => void myMemoryEmailState.flush()}
               placeholder={t.myMemoryEmailPlaceholder}
               className="ytai-input w-full rounded-xl border px-3 py-1.5 text-xs transition"
             />
@@ -317,20 +335,18 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
             <div className="relative">
               <input
                 type={showDeepLKey ? 'text' : 'password'}
-                value={deepLKeyDraft}
-                onChange={(event) => setDeepLKeyDraft(event.target.value)}
-                onBlur={() => {
-                  if (deepLKeyDraft.trim() !== settings.deeplApiKey) {
-                    void onUpdateSettings({ deeplApiKey: deepLKeyDraft.trim() });
-                  }
-                }}
+                aria-label={t.deeplKeyPlaceholder}
+                value={deepLKeyState.draft}
+                onChange={(event) => deepLKeyState.setDraft(event.target.value)}
+                onBlur={() => void deepLKeyState.flush()}
                 placeholder={t.deeplKeyPlaceholder}
                 className="ytai-input w-full rounded-xl border px-3 py-1.5 pr-9 text-xs transition"
               />
               <button
                 type="button"
+                aria-label={showDeepLKey ? t.hideKey : t.showKey}
                 onClick={() => setShowDeepLKey((value) => !value)}
-                className="ytai-ghost-btn absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 cursor-pointer"
+                className="ytai-ghost-btn absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded cursor-pointer"
                 title={showDeepLKey ? t.hideKey : t.showKey}
               >
                 {showDeepLKey ? (
@@ -345,7 +361,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
       </section>
 
       {/* Active Listening & Auto-Pause Timer */}
-      <section className="space-y-2.5 rounded-2xl border p-3" style={sectionCardStyle}>
+      <section className="space-y-2.5 rounded-2xl border p-3.5" style={sectionCardStyle}>
         <div>
           <div className="mb-1.5 text-[0.6875rem] font-medium" style={mutedTextStyle}>
             {t.activeListeningTitle}
@@ -365,9 +381,10 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                 <button
                   key={mode.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => void onUpdateSettings({ activeListeningMode: mode.id })}
                   style={active ? activePillStyle : mutedTextStyle}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[0.6875rem] transition cursor-pointer ${
+                  className={`flex h-7 items-center justify-center gap-1.5 rounded-lg text-[0.6875rem] transition cursor-pointer ${
                     active ? 'font-semibold shadow-sm' : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
                   }`}
                 >
@@ -412,6 +429,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() =>
                     void onUpdateSettings({
                       autoPauseAfterCue: opt.autoPause,
@@ -419,7 +437,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                     })
                   }
                   style={active ? activePillStyle : mutedTextStyle}
-                  className={`flex items-center justify-center rounded-lg py-1.5 text-[0.6875rem] transition cursor-pointer ${
+                  className={`flex h-7 items-center justify-center rounded-lg text-[0.6875rem] transition cursor-pointer ${
                     active ? 'font-semibold shadow-sm' : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
                   }`}
                 >
@@ -432,23 +450,25 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
       </section>
 
       {/* Playback Speed */}
-      <section className="space-y-2.5 rounded-2xl border p-3" style={sectionCardStyle}>
+      <section className="space-y-2.5 rounded-2xl border p-3.5" style={sectionCardStyle}>
         <div className="flex items-center justify-between gap-2">
-          <span
+          <label
+            htmlFor={speedSliderId}
             className="text-[0.6875rem] font-semibold uppercase tracking-wider"
             style={mutedTextStyle}
           >
             {t.playbackSpeed}
-          </span>
+          </label>
           <div className="flex items-center gap-1.5">
-            <span className="font-mono text-xs font-bold" style={{ color: 'var(--ytai-accent)' }}>
+            <span className="font-mono text-xs font-bold tabular-nums" style={{ color: 'var(--ytai-accent)' }}>
               {formatPlaybackRate(currentPlaybackRate)}
             </span>
             <button
               type="button"
               title={t.speedReset}
+              aria-label={t.speedReset}
               onClick={() => void onUpdateSettings({ playbackRate: 1.0 })}
-              className="ytai-ghost-btn flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[0.625rem] transition cursor-pointer"
+              className="ytai-ghost-btn flex h-7 items-center gap-1 rounded-lg px-2 text-[0.625rem] transition cursor-pointer"
             >
               <RotateCcw className="h-3 w-3" />
               <span>{t.resetBtn}</span>
@@ -460,6 +480,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
           <button
             type="button"
             title={t.speedStepDown}
+            aria-label={t.speedStepDown}
             disabled={currentPlaybackRate <= MIN_PLAYBACK_RATE}
             onClick={() =>
               void onUpdateSettings({
@@ -472,6 +493,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
             <Minus className="h-3.5 w-3.5" />
           </button>
           <input
+            id={speedSliderId}
             type="range"
             min={MIN_PLAYBACK_RATE}
             max={MAX_PLAYBACK_RATE}
@@ -487,6 +509,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
           <button
             type="button"
             title={t.speedStepUp}
+            aria-label={t.speedStepUp}
             disabled={currentPlaybackRate >= MAX_PLAYBACK_RATE}
             onClick={() =>
               void onUpdateSettings({
@@ -510,9 +533,10 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
               <button
                 key={preset}
                 type="button"
+                aria-pressed={active}
                 onClick={() => void onUpdateSettings({ playbackRate: preset })}
                 style={active ? activePillStyle : mutedTextStyle}
-                className={`rounded-lg py-1 font-mono text-[0.625rem] transition cursor-pointer ${
+                className={`h-7 rounded-lg font-mono text-[0.625rem] transition cursor-pointer ${
                   active ? 'font-bold shadow-sm' : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
                 }`}
               >
@@ -531,7 +555,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
             type="button"
             aria-expanded={advancedOpen}
             onClick={() => setAdvancedOpen((prev) => !prev)}
-            className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-[rgba(var(--ytai-accent-rgb),0.08)] cursor-pointer"
+            className="flex h-7 w-full items-center justify-between gap-2 rounded-lg px-1 text-left transition hover:bg-[rgba(var(--ytai-accent-rgb),0.08)] cursor-pointer"
           >
             <div className="flex items-center gap-2">
               <span className="text-[0.6875rem] font-semibold" style={primaryTextStyle}>
@@ -568,6 +592,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                     </p>
                   </div>
                   <ToggleSwitch
+                    ariaLabel={t.adaptivePause}
                     checked={Boolean(settings.adaptivePauseEnabled)}
                     onChange={(checked) => void onUpdateSettings({ adaptivePauseEnabled: checked })}
                   />
@@ -576,12 +601,15 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                 {settings.adaptivePauseEnabled && (
                   <div className="space-y-1.5 pt-1">
                     <div className="flex items-center justify-between text-[0.6875rem]">
-                      <span style={mutedTextStyle}>{t.adaptivePauseMultiplier}</span>
+                      <label htmlFor={adaptiveSliderId} style={mutedTextStyle}>
+                        {t.adaptivePauseMultiplier}
+                      </label>
                       <span className="font-mono font-semibold" style={{ color: 'var(--ytai-accent)' }}>
                         {currentAdaptiveMultiplier.toFixed(1)}×
                       </span>
                     </div>
                     <input
+                      id={adaptiveSliderId}
                       type="range"
                       min={0.5}
                       max={2.0}
@@ -600,11 +628,11 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                       style={mutedTextStyle}
                     >
                       <span>
-                        min {adaptiveMinSec}
+                        {t.minShort} {adaptiveMinSec}
                         {t.secShort}
                       </span>
                       <span>
-                        max {adaptiveMaxSec}
+                        {t.maxShort} {adaptiveMaxSec}
                         {t.secShort}
                       </span>
                     </div>
@@ -624,6 +652,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                     </p>
                   </div>
                   <ToggleSwitch
+                    ariaLabel={t.cueSlowdown}
                     checked={Boolean(settings.cueSlowdownEnabled)}
                     onChange={(checked) => void onUpdateSettings({ cueSlowdownEnabled: checked })}
                   />
@@ -634,7 +663,9 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                     {/* Base speed */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[0.6875rem]">
-                        <span style={mutedTextStyle}>{t.basePlaybackRate}</span>
+                        <label htmlFor={baseSpeedSliderId} style={mutedTextStyle}>
+                          {t.basePlaybackRate}
+                        </label>
                         <span className="font-mono font-semibold" style={primaryTextStyle}>
                           {formatPlaybackRate(currentBaseRate)}
                         </span>
@@ -642,6 +673,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
+                          aria-label={`${t.basePlaybackRate} -0.05×`}
                           disabled={currentBaseRate <= MIN_PLAYBACK_RATE}
                           onClick={() =>
                             void onUpdateSettings({
@@ -654,6 +686,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                           <Minus className="h-3 w-3" />
                         </button>
                         <input
+                          id={baseSpeedSliderId}
                           type="range"
                           min={MIN_PLAYBACK_RATE}
                           max={MAX_PLAYBACK_RATE}
@@ -668,6 +701,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                         />
                         <button
                           type="button"
+                          aria-label={`${t.basePlaybackRate} +0.05×`}
                           disabled={currentBaseRate >= MAX_PLAYBACK_RATE}
                           onClick={() =>
                             void onUpdateSettings({
@@ -685,7 +719,9 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                     {/* Cue speed */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[0.6875rem]">
-                        <span style={mutedTextStyle}>{t.cuePlaybackRate}</span>
+                        <label htmlFor={cueSpeedSliderId} style={mutedTextStyle}>
+                          {t.cuePlaybackRate}
+                        </label>
                         <span
                           className="font-mono font-semibold"
                           style={{ color: 'var(--ytai-accent)' }}
@@ -696,6 +732,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
+                          aria-label={`${t.cuePlaybackRate} -0.05×`}
                           disabled={currentCueRate <= MIN_PLAYBACK_RATE}
                           onClick={() =>
                             void onUpdateSettings({
@@ -708,6 +745,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                           <Minus className="h-3 w-3" />
                         </button>
                         <input
+                          id={cueSpeedSliderId}
                           type="range"
                           min={MIN_PLAYBACK_RATE}
                           max={MAX_PLAYBACK_RATE}
@@ -722,6 +760,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                         />
                         <button
                           type="button"
+                          aria-label={`${t.cuePlaybackRate} +0.05×`}
                           disabled={currentCueRate >= MAX_PLAYBACK_RATE}
                           onClick={() =>
                             void onUpdateSettings({
@@ -744,7 +783,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
       </section>
 
       {/* Player Interface Mode */}
-      <section className="space-y-2 rounded-2xl border p-3" style={sectionCardStyle}>
+      <section className="space-y-2 rounded-2xl border p-3.5" style={sectionCardStyle}>
         <div>
           <div className="text-[0.6875rem] font-semibold uppercase tracking-wider" style={mutedTextStyle}>
             {t.playerUiModeTitle}
@@ -769,9 +808,10 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
               <button
                 key={mode.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => void onUpdateSettings({ playerUiMode: mode.id })}
                 style={active ? activePillStyle : mutedTextStyle}
-                className={`ytai-marquee-btn flex min-w-0 items-center justify-center rounded-lg px-1.5 py-1.5 text-[0.625rem] transition cursor-pointer ${
+                className={`ytai-marquee-btn flex h-7 min-w-0 items-center justify-center rounded-lg px-1.5 text-[0.625rem] transition cursor-pointer ${
                   active ? 'font-semibold shadow-sm' : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
                 }`}
               >
@@ -783,7 +823,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
       </section>
 
       {/* Player Behavior Switches (flat single-container list with dividers) */}
-      <section className="rounded-2xl border px-3 py-2.5" style={sectionCardStyle}>
+      <section className="rounded-2xl border px-3.5 py-2.5" style={sectionCardStyle}>
         <div
           className="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wider"
           style={mutedTextStyle}
@@ -800,6 +840,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
               {t.toggleOverlay}
             </span>
             <ToggleSwitch
+              ariaLabel={t.toggleOverlay}
               checked={Boolean(settings.enabled)}
               onChange={(checked) => void onUpdateSettings({ enabled: checked })}
             />
@@ -813,6 +854,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
               {t.toggleDual}
             </span>
             <ToggleSwitch
+              ariaLabel={t.toggleDual}
               checked={dualSubtitlesEnabled}
               onChange={(checked) =>
                 void onUpdateSettings({ subtitleTrackMode: checked ? 'dual' : 'original' })
@@ -837,6 +879,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                 {item.label}
               </span>
               <ToggleSwitch
+                ariaLabel={item.label}
                 checked={Boolean(settings[item.key])}
                 onChange={(checked) => void onUpdateSettings({ [item.key]: checked })}
               />

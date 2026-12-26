@@ -465,13 +465,68 @@ export interface UiTranslationStrings {
   trainerHelpLevel1Desc: string;
   trainerHelpLevel2Desc: string;
   trainerHelpLevel3Desc: string;
+
+  // Wave 3 — Hardening, a11y, Undo, sort, guards & uk parity
+  stateNew: string;
+  stateLearning: string;
+  stateReview: string;
+  stateRelearning: string;
+  cardDeletedToast: (word: string) => string;
+  undoBtn: string;
+  loadWorkspaceError: string;
+  saveErrorBanner: string;
+  trainerRevealBtn: string;
+  trainerUndoBtn: string;
+  trainerHelpShortcutUndo: string;
+  clearSearchAria: string;
+  resetFiltersBtn: string;
+  emptyVocabListHint: string;
+  sortLabel: string;
+  sortNewest: string;
+  sortDueFirst: string;
+  sortAZ: string;
+  confirmActionBtn: string;
+  cancelBtn: string;
+  signOutLocalNote: string;
+  keyConflictWith: (actionTitle: string) => string;
+  recordingKeyAnnouncement: (actionTitle: string) => string;
+  moreIframes: (count: number) => string;
+  checkingSiteStatus: string;
+  disableSiteFailed: string;
+  minShort: string;
+  maxShort: string;
+  modelsFetchFailed: string;
+  llmConnectFailed: string;
+  connectionFailed: string;
+  authFailed: string;
+  primaryNavLabel: string;
+  settingsNavLabel: string;
+  sourceFilterNavLabel: string;
+  statusFilterNavLabel: string;
+}
+
+/**
+ * 3-form Ukrainian pluralization:
+ *  - 1, 21, 31... (excluding 11) -> one  ("1 слово")
+ *  - 2-4, 22-24... (excluding 12-14) -> few ("2 слова")
+ *  - 0, 5-20, 25-30... -> many ("5 слів")
+ */
+export function pluralizeUk(count: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(Math.trunc(count));
+  const mod100 = abs % 100;
+  const mod10 = abs % 10;
+  if (mod100 >= 11 && mod100 <= 14) return many;
+  if (mod10 === 1) return one;
+  if (mod10 >= 2 && mod10 <= 4) return few;
+  return many;
 }
 
 export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
   en: {
     // Popup navigation & header
     appTitle: 'YouTube Lang AI',
-    wordsDue: (words: number, due: number) => `${words} words · ${due} due for review`,
+    wordsDue: (words: number, due: number) =>
+      `${words} ${words === 1 ? 'word' : 'words'} · ${due} due for review`,
     fullscreen: 'Fullscreen',
     openFullscreenTrainer: 'Open fullscreen trainer',
     tallWindow: 'Tall',
@@ -946,12 +1001,52 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerHelpShortcutRate: 'Rate Again / Hard / Good / Easy',
     trainerHelpLevel1Desc: 'L1 · Recognition (multiple choice)',
     trainerHelpLevel2Desc: 'L2 · Partial recall (first & last letters)',
-    trainerHelpLevel3Desc: 'L3 · Active recall (full word)'
+    trainerHelpLevel3Desc: 'L3 · Active recall (full word)',
+
+    // Wave 3 — Hardening, a11y, Undo, sort, guards & uk parity
+    stateNew: 'New',
+    stateLearning: 'Learning',
+    stateReview: 'Review',
+    stateRelearning: 'Relearning',
+    cardDeletedToast: (word: string) => `Deleted “${word}”`,
+    undoBtn: 'Undo',
+    loadWorkspaceError: 'Could not load your workspace from local storage.',
+    saveErrorBanner: 'Could not save changes. Please try again.',
+    trainerRevealBtn: 'Reveal',
+    trainerUndoBtn: 'Undo',
+    trainerHelpShortcutUndo: 'Undo last graded card',
+    clearSearchAria: 'Clear search',
+    resetFiltersBtn: 'Reset filters',
+    emptyVocabListHint: 'Save words while watching videos to build your personal field notebook.',
+    sortLabel: 'Sort cards',
+    sortNewest: 'Newest',
+    sortDueFirst: 'Due first',
+    sortAZ: 'A–Z',
+    confirmActionBtn: 'Confirm',
+    cancelBtn: 'Cancel',
+    signOutLocalNote: 'Your saved vocabulary stays on this device.',
+    keyConflictWith: (actionTitle: string) => `Conflicts with: ${actionTitle}`,
+    recordingKeyAnnouncement: (actionTitle: string) =>
+      `Recording shortcut for ${actionTitle}. Press a key or Escape to cancel.`,
+    moreIframes: (count: number) => `+${count} more`,
+    checkingSiteStatus: 'Checking active tab…',
+    disableSiteFailed: 'Failed to disable site',
+    minShort: 'min',
+    maxShort: 'max',
+    modelsFetchFailed: 'Failed to load available models',
+    llmConnectFailed: 'LLM connection failed',
+    connectionFailed: 'Connection failed',
+    authFailed: 'Authentication failed',
+    primaryNavLabel: 'Primary sections',
+    settingsNavLabel: 'Settings sections',
+    sourceFilterNavLabel: 'Platform sources',
+    statusFilterNavLabel: 'Vocabulary status'
   },
   uk: {
     // Popup navigation & header
     appTitle: 'YouTube Lang AI',
-    wordsDue: (words: number, due: number) => `${words} слів · ${due} на повторення`,
+    wordsDue: (words: number, due: number) =>
+      `${words} ${pluralizeUk(words, 'слово', 'слова', 'слів')} · ${due} на повторення`,
     fullscreen: 'На весь екран',
     openFullscreenTrainer: 'Відкрити тренажер на весь екран',
     tallWindow: 'Високе вікно',
@@ -969,8 +1064,10 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     emptyVocabSaveBtn: 'У словник',
     emptyVocabOrPress: 'або натисніть',
     allCaughtUp: 'Усе повторено!',
-    completedReviews: (count: number) => `Повторено карток за сесію: ${count}. `,
-    savedCardsCount: (count: number) => `У цій колоді збережено карток: ${count}.`,
+    completedReviews: (count: number) =>
+      `Пройдено ${count} ${pluralizeUk(count, 'повторення', 'повторення', 'повторень')} за сесію. `,
+    savedCardsCount: (count: number) =>
+      `У цій колоді ${count} ${pluralizeUk(count, 'збережена картка', 'збережені картки', 'збережених карток')}.`,
     practiceAllAnyway: 'Повторити всі картки',
     freePractice: 'Вільна практика',
     dueQueue: 'Черга повторення',
@@ -1070,7 +1167,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     modeNormalDesc: 'Завжди видимі',
     modeBlur: 'Розмиття',
     modeBlurDesc: 'Наведення або Alt',
-    modeStealth: 'Скритий',
+    modeStealth: 'Прихований',
     modeStealthDesc: 'Лише клавіша Alt',
     controlsScaleTitle: 'Розмір верхньої панелі',
     controlsCompact: 'Компактний (S · 85%)',
@@ -1299,10 +1396,10 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerTypeAnswerPlaceholder: 'Введіть слово або фразу…',
     trainerFillMissingPlaceholder: 'Заповніть пропущені літери…',
     trainerExactFeedback: 'Правильно!',
-    trainerTypoFeedback: 'Майже вірно (опечатка) — рекомендовано «Важко»',
+    trainerTypoFeedback: 'Майже правильно (одрук) — рекомендовано «Важко»',
     trainerWrongFeedback: 'Неточно — картку додано ще раз у цю сесію',
     trainerSynonymFeedback: (synonym: string, firstLetter: string) =>
-      `«${synonym}» — вірний синонім! Спробуйте збережене слово на літеру «${firstLetter}…».`,
+      `«${synonym}» — правильний синонім! Спробуйте збережене слово на літеру «${firstLetter}…».`,
     trainerAcceptAlternativeBtn: 'Прийняти альтернативу',
     trainerTryAgainHint: 'Безкоштовна повторна спроба',
     trainerSynonymsLabel: 'Синоніми:',
@@ -1429,10 +1526,65 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerHelpShortcutRate: 'Оцінити: Знову / Важко / Добре / Легко',
     trainerHelpLevel1Desc: 'L1 · Впізнавання (вибір із 4 варіантів)',
     trainerHelpLevel2Desc: 'L2 · Частковий ввід (перша й остання літери)',
-    trainerHelpLevel3Desc: 'L3 · Активне пригадування (повне слово)'
+    trainerHelpLevel3Desc: 'L3 · Активне пригадування (повне слово)',
+
+    // Wave 3 — Hardening, a11y, Undo, sort, guards & uk parity
+    stateNew: 'Нове',
+    stateLearning: 'Вивчається',
+    stateReview: 'Повторення',
+    stateRelearning: 'Повторне вивчення',
+    cardDeletedToast: (word: string) => `Видалено «${word}»`,
+    undoBtn: 'Скасувати',
+    loadWorkspaceError: 'Не вдалося завантажити дані з локального сховища.',
+    saveErrorBanner: 'Не вдалося зберегти зміни. Спробуйте ще раз.',
+    trainerRevealBtn: 'Показати',
+    trainerUndoBtn: 'Назад',
+    trainerHelpShortcutUndo: 'Скасувати останню оцінку',
+    clearSearchAria: 'Очистити пошук',
+    resetFiltersBtn: 'Скинути фільтри',
+    emptyVocabListHint: 'Зберігайте слова під час перегляду відео, щоб наповнити свій словник.',
+    sortLabel: 'Сортування карток',
+    sortNewest: 'Найновіші',
+    sortDueFirst: 'Спочатку до повтору',
+    sortAZ: 'А–Я',
+    confirmActionBtn: 'Підтвердити',
+    cancelBtn: 'Скасувати',
+    signOutLocalNote: 'Збережений словник залишиться на цьому пристрої.',
+    keyConflictWith: (actionTitle: string) => `Конфлікт із: ${actionTitle}`,
+    recordingKeyAnnouncement: (actionTitle: string) =>
+      `Запис клавіші для «${actionTitle}». Натисніть клавішу або Escape для скасування.`,
+    moreIframes: (count: number) => `ще +${count}`,
+    checkingSiteStatus: 'Перевірка активної вкладки…',
+    disableSiteFailed: 'Не вдалося вимкнути сайт',
+    minShort: 'мін',
+    maxShort: 'макс',
+    modelsFetchFailed: 'Не вдалося завантажити список моделей',
+    llmConnectFailed: 'Помилка підключення до LLM',
+    connectionFailed: 'Помилка підключення',
+    authFailed: 'Помилка автентифікації',
+    primaryNavLabel: 'Основні розділи',
+    settingsNavLabel: 'Розділи налаштувань',
+    sourceFilterNavLabel: 'Джерела платформ',
+    statusFilterNavLabel: 'Статус словника'
   }
 };
 
 export function getUiStrings(lang?: UiLanguage): UiTranslationStrings {
   return lang === 'uk' ? UI_TRANSLATIONS.uk : UI_TRANSLATIONS.en;
+}
+
+export function getLocalizedCardStateLabel(state: number, lang?: UiLanguage): string {
+  const t = getUiStrings(lang);
+  switch (state) {
+    case 0:
+      return t.stateNew;
+    case 1:
+      return t.stateLearning;
+    case 2:
+      return t.stateReview;
+    case 3:
+      return t.stateRelearning;
+    default:
+      return t.stateNew;
+  }
 }

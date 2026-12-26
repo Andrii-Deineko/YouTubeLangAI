@@ -1,10 +1,23 @@
-import { convertSubtitleLnsToPlayerJs, unescapeString } from '@langai/subtitle-kit';
+import {
+  convertSubtitleLnsToPlayerJs,
+  detectLanguageFromLabel,
+  isSameBaseLang,
+  normalizeLanguageCode,
+  unescapeString
+} from '@langai/subtitle-kit';
 
 export interface CandidateCaptionTrack {
   url: string;
   label?: string;
   language?: string;
   kind?: string;
+  active?: boolean;
+  isDefault?: boolean;
+}
+
+interface CaptionTrackSelectionOptions {
+  activeUrl?: string | null;
+  preferredLang?: string | null;
 }
 
 type NetworkSubtitleEvent =
@@ -120,11 +133,103 @@ function isAccessibilityDescriptionTrack(track: CandidateCaptionTrack): boolean 
   );
 }
 
+function normalizeTrackUrlForCompare(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const base =
+      typeof window !== 'undefined' && window.location?.href
+        ? window.location.href
+        : 'https://example.invalid/';
+    const parsed = new URL(trimmed, base);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
+ * Checks whether two subtitle track URLs refer to the same track resource
+ * (exact normalized URL match or matching origin + pathname when signed query tokens rotate).
+ */
+export function urlsMatchCaptionTrack(urlA: string | null | undefined, urlB: string | null | undefined): boolean {
+  if (!urlA || !urlB) return false;
+  const normA = normalizeTrackUrlForCompare(urlA);
+  const normB = normalizeTrackUrlForCompare(urlB);
+  if (!normA || !normB) return false;
+  if (normA === normB) return true;
+
+  try {
+    const base =
+      typeof window !== 'undefined' && window.location?.href
+        ? window.location.href
+        : 'https://example.invalid/';
+    const parsedA = new URL(normA, base);
+    const parsedB = new URL(normB, base);
+    if (
+      parsedA.origin === parsedB.origin &&
+      parsedA.pathname === parsedB.pathname &&
+      parsedA.pathname.length > 1 &&
+      !parsedA.pathname.endsWith('/')
+    ) {
+      return true;
+    }
+  } catch {
+    // Ignore URL parse errors
+  }
+
+  return false;
+}
+
+/**
+ * Checks whether a caption track matches a target language code or label (e.g. 'en', 'eng', 'English').
+ */
+export function matchesLanguagePreference(
+  track: { label?: string; language?: string; url?: string },
+  preferredLang: string | null | undefined
+): boolean {
+  if (!preferredLang) return false;
+  const trimmedPref = preferredLang.trim();
+  if (!trimmedPref || trimmedPref.toLowerCase() === 'auto') return false;
+
+  const targetCode =
+    detectLanguageFromLabel(trimmedPref) || normalizeLanguageCode(trimmedPref);
+  if (!targetCode || targetCode === 'auto') return false;
+
+  const candidates = [track.language, track.label, track.url];
+  for (const field of candidates) {
+    if (!field || !field.trim()) continue;
+    const detected = detectLanguageFromLabel(field);
+    if (detected && isSameBaseLang(detected, targetCode)) {
+      return true;
+    }
+    const normalized = normalizeLanguageCode(field);
+    if (
+      normalized &&
+      normalized.length <= 5 &&
+      /^[a-z]{2,3}(?:-[a-z0-9]+)?$/.test(normalized) &&
+      isSameBaseLang(normalized, targetCode)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /**
  * Selects the best subtitle track from candidate caption entries.
+ * Priority:
+ * 1. Currently active track in player (`options.activeUrl` or `track.active`)
+ * 2. User's preferred source language (`options.preferredLang`)
+ * 3. Track explicitly marked default (`track.isDefault`)
+ * 4. Page language heuristic (e.g. Swedish on `.se` / `lang="sv"`, else English when available)
+ * 5. First standard track fallback
  */
 export function pickBestCaptionTrack(
-  tracks: readonly CandidateCaptionTrack[]
+  tracks: readonly CandidateCaptionTrack[],
+  options: CaptionTrackSelectionOptions = {}
 ): CandidateCaptionTrack | null {
   const valid = tracks.filter((t) => {
     if (!t.url || typeof t.url !== 'string') return false;
@@ -140,15 +245,35 @@ export function pickBestCaptionTrack(
       t.url.includes('.vtt') ||
       t.url.includes('.srt') ||
       t.url.includes('undertexter') ||
-      t.url.includes('subtitles')
+      t.url.includes('subtitles') ||
+      Boolean(t.active)
     );
   });
 
   if (valid.length === 0) return null;
 
+  // 1. Respect the player's currently active track above all else
+  if (options.activeUrl) {
+    const activeByUrl = valid.find((t) => urlsMatchCaptionTrack(t.url, options.activeUrl));
+    if (activeByUrl) return activeByUrl;
+  }
+  const activeFlagged = valid.find((t) => t.active);
+  if (activeFlagged) return activeFlagged;
+
   const standardTracks = valid.filter((t) => !isAccessibilityDescriptionTrack(t));
   const pool = standardTracks.length > 0 ? standardTracks : valid;
 
+  // 2. User's configured source language (e.g. 'en', 'eng', 'English')
+  if (options.preferredLang && options.preferredLang.toLowerCase() !== 'auto') {
+    const byUserPref = pool.find((t) => matchesLanguagePreference(t, options.preferredLang));
+    if (byUserPref) return byUserPref;
+  }
+
+  // 3. Explicit default track in playlist / <track default>
+  const explicitDefault = pool.find((t) => t.isDefault);
+  if (explicitDefault) return explicitDefault;
+
+  // 4. Page language heuristic (Swedish on .se / lang="sv", otherwise English if present)
   const pageLang =
     typeof document !== 'undefined'
       ? (document.documentElement?.lang || '').trim().toLowerCase().split(/[-_]/)[0]
@@ -157,11 +282,13 @@ export function pickBestCaptionTrack(
     pageLang === 'sv' ||
     (typeof window !== 'undefined' && /\.se$/i.test(window.location.hostname));
   if (prefersSwedish) {
-    const svTrack = pool.find((t) => {
-      const s = `${t.label ?? ''} ${t.language ?? ''}`.trim().toLowerCase();
-      return s.includes('svensk') || /\b(sv|swe|sve)(?:[-_][a-z0-9]+)?\b/.test(s);
-    });
+    const svTrack = pool.find((t) => matchesLanguagePreference(t, 'sv'));
     if (svTrack) return svTrack;
+  }
+
+  if (pool.length > 1) {
+    const enTrack = pool.find((t) => matchesLanguagePreference(t, 'en'));
+    if (enTrack) return enTrack;
   }
 
   return pool[0] ?? null;

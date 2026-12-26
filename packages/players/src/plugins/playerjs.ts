@@ -1038,6 +1038,11 @@ export const playerjsPlugin: PlayerPlugin = {
       }
 
       if (event.kind === 'subtitle-text') {
+        // Only handle raw network subtitle-text when PlayerJS is actually present on the page;
+        // otherwise let JW Player / Video.js / HTML5 active-track probes filter network subtitles.
+        if (!findPlayerJsApiInstance() && !detectPlayerJsContainer()) {
+          return;
+        }
         const cues = parseSubtitles(event.rawText);
         if (cues.length === 0) return;
         const detectedLang = detectLanguageFromLabelAndCues(event.url, cues, 'en');

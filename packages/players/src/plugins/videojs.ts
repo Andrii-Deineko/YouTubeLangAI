@@ -241,9 +241,12 @@ export const videojsPlugin: PlayerPlugin = {
       if (players.length === 0) return;
 
       const availableTracks: AvailableTrackOption[] = [];
-      let bestCues: SubtitleCue[] = [];
-      let bestTrack: VideoJsTextTrackLike | null = null;
-      let bestTrackUrl = '';
+      let showingTrack: VideoJsTextTrackLike | null = null;
+      let showingCues: SubtitleCue[] = [];
+      let showingUrl = '';
+      let fallbackCues: SubtitleCue[] = [];
+      let fallbackTrack: VideoJsTextTrackLike | null = null;
+      let fallbackUrl = '';
 
       for (const player of players) {
         const textTrackList = player.textTracks?.();
@@ -272,32 +275,51 @@ export const videojsPlugin: PlayerPlugin = {
             (tr.language ? detectLanguageFromLabel(tr.language) : '') ||
             detectLanguageFromLabel(label) ||
             'auto';
+          const isShowing = tr.mode === 'showing';
 
-          if (url && !availableTracks.some((item) => item.url === url)) {
-            availableTracks.push({
-              label,
-              language: lang,
-              url,
-              active: tr.mode === 'showing'
-            });
-          }
-
-          if (!bestTrackUrl && url) {
-            bestTrackUrl = url;
-            bestTrack = tr;
+          if (url) {
+            const existing = availableTracks.find((item) => item.url === url);
+            if (existing) {
+              if (isShowing) existing.active = true;
+            } else {
+              availableTracks.push({
+                label,
+                language: lang,
+                url,
+                active: isShowing
+              });
+            }
           }
 
           const cues = extractCuesFromTrack(tr);
-          if (cues.length > bestCues.length) {
-            bestCues = cues;
-            bestTrack = tr;
-            if (url) bestTrackUrl = url;
+
+          if (isShowing) {
+            if (!showingTrack || cues.length > showingCues.length || (!showingUrl && url)) {
+              showingTrack = tr;
+              if (cues.length > 0) showingCues = cues;
+              if (url) showingUrl = url;
+            }
+          } else {
+            if (!fallbackUrl && url) {
+              fallbackUrl = url;
+              fallbackTrack = tr;
+            }
+            if (cues.length > fallbackCues.length) {
+              fallbackCues = cues;
+              fallbackTrack = tr;
+              if (url) fallbackUrl = url;
+            }
           }
         }
       }
 
+      const bestTrack = showingTrack ?? fallbackTrack;
+      const bestCues = showingTrack ? showingCues : fallbackCues;
+      const bestTrackUrl = showingTrack ? showingUrl : fallbackUrl;
+      const isShowingSwitch = Boolean(showingTrack && lastSignature !== '');
+
       if (bestCues.length > 0 && bestTrack) {
-        const sig = `cues:${bestTrackUrl}:${bestCues.length}:${bestCues[0]?.text ?? ''}`;
+        const sig = `cues:${bestTrackUrl}:${bestTrack.label ?? ''}:${bestCues.length}:${bestCues[0]?.text ?? ''}`;
         if (sig === lastSignature) return;
         lastSignature = sig;
 
@@ -320,7 +342,8 @@ export const videojsPlugin: PlayerPlugin = {
             source: 'videojs',
             availableTracks: availableTracks.length > 0 ? availableTracks : undefined
           },
-          availableTracks: availableTracks.length > 0 ? availableTracks : undefined
+          availableTracks: availableTracks.length > 0 ? availableTracks : undefined,
+          ...(isShowingSwitch ? { resetPrimaryCues: true } : {})
         });
       } else if (bestTrackUrl && bestTrack) {
         const sig = `url:${bestTrackUrl}`;
@@ -337,7 +360,8 @@ export const videojsPlugin: PlayerPlugin = {
             source: 'videojs',
             availableTracks: availableTracks.length > 0 ? availableTracks : undefined
           },
-          availableTracks: availableTracks.length > 0 ? availableTracks : undefined
+          availableTracks: availableTracks.length > 0 ? availableTracks : undefined,
+          ...(isShowingSwitch ? { resetPrimaryCues: true } : {})
         });
       }
     };

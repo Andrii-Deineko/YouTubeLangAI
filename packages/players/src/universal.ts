@@ -1,4 +1,5 @@
 import {
+  POST_MESSAGE_SOURCE_ISOLATED,
   POST_MESSAGE_SOURCE_MAIN,
   type AvailableTrackOption,
   type CapturedTrackPayload,
@@ -17,6 +18,10 @@ import {
   parseSubtitles,
   tokenizeText
 } from '@langai/subtitle-kit';
+import {
+  matchesLanguagePreference,
+  urlsMatchCaptionTrack
+} from './probes/networkInterceptor';
 import { DEFAULT_PLAYER_PLUGINS, detectActivePlayer } from './resolve';
 import { selectHtml5TextTrack } from './shared/dom';
 
@@ -45,6 +50,14 @@ interface ChromeStorageLike {
   local?: {
     get?: (keys: string[], cb: (items: Record<string, unknown>) => void) => void;
   };
+  onChanged?: {
+    addListener?: (
+      cb: (changes: Record<string, { newValue?: unknown }>, areaName: string) => void
+    ) => void;
+    removeListener?: (
+      cb: (changes: Record<string, { newValue?: unknown }>, areaName: string) => void
+    ) => void;
+  };
 }
 
 function getChromeLike(): { runtime?: ChromeRuntimeLike; storage?: ChromeStorageLike } | undefined {
@@ -58,11 +71,11 @@ function getChromeLike(): { runtime?: ChromeRuntimeLike; storage?: ChromeStorage
 
 async function readSettingsSnapshot(): Promise<UniversalSettingsSnapshot> {
   try {
-    const getLocal = getChromeLike()?.storage?.local?.get;
-    if (typeof getLocal === 'function') {
+    const localApi = getChromeLike()?.storage?.local;
+    if (localApi && typeof localApi.get === 'function') {
       const raw = await new Promise<Record<string, unknown>>((resolve) => {
         try {
-          getLocal(['langai_settings'], (items) => resolve(items || {}));
+          localApi.get?.(['langai_settings'], (items) => resolve(items || {}));
         } catch {
           resolve({});
         }
@@ -85,6 +98,29 @@ async function readSettingsSnapshot(): Promise<UniversalSettingsSnapshot> {
     // Ignore storage read failures
   }
   return { ...DEFAULT_SNAPSHOT };
+}
+
+function publishPlayerPrefsToMainWorld(settings: UniversalSettingsSnapshot): void {
+  try {
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.dataset.langaiSourceLang = settings.sourceLang || 'auto';
+    }
+    if (typeof window !== 'undefined' && typeof window.postMessage === 'function') {
+      window.postMessage(
+        {
+          source: POST_MESSAGE_SOURCE_ISOLATED,
+          type: 'LANGAI_PLAYER_PREFS',
+          payload: {
+            sourceLang: settings.sourceLang,
+            nativeLang: settings.nativeLang
+          }
+        },
+        '*'
+      );
+    }
+  } catch {
+    // Ignore cross-realm publish errors
+  }
 }
 
 function resolveTrackUrl(rawUrl: string): string {
@@ -200,6 +236,7 @@ export class UniversalSessionController {
   private currentVideoKey = '';
   private currentMediaSrc = '';
   private lastSubtitleLoadMs = 0;
+  private activeNativeTrackUrl: string | null = null;
   private scannedTrackUrls = new Set<string>();
   private hookedVideos = new WeakSet<HTMLVideoElement>();
 
@@ -251,11 +288,17 @@ export class UniversalSessionController {
     tracks: readonly AvailableTrackOption[],
     settings: UniversalSettingsSnapshot
   ): AvailableTrackOption {
+    // 1. Explicit manual track choice from LangAI HUD
     if (this.userSelectedTrackUrl) {
-      const manual = tracks.find((t) => t.url === this.userSelectedTrackUrl);
+      const manual = tracks.find((t) => urlsMatchCaptionTrack(t.url, this.userSelectedTrackUrl));
       if (manual) return manual;
     }
 
+    // 2. Currently active track reported by the video player
+    const activeFromPlayer = tracks.find((t) => t.active);
+    if (activeFromPlayer) return activeFromPlayer;
+
+    // 3. User's configured source language (e.g. 'en', 'eng', 'English')
     const preferredLang =
       settings.sourceLang && settings.sourceLang !== 'auto'
         ? normalizeLanguageCode(settings.sourceLang)
@@ -263,12 +306,17 @@ export class UniversalSessionController {
     const nativeLang = normalizeLanguageCode(settings.nativeLang || 'uk');
 
     if (preferredLang) {
-      const exact = tracks.find(
-        (t) => t.language && t.language !== 'auto' && isSameBaseLang(t.language, preferredLang)
-      );
+      const exact = tracks.find((t) => matchesLanguagePreference(t, preferredLang));
       if (exact) return exact;
     }
 
+    // 4. Multi-language fallback: prefer English over arbitrary alphabetical tracks (e.g. Arabic)
+    if (tracks.length > 1 && nativeLang !== 'en') {
+      const english = tracks.find((t) => matchesLanguagePreference(t, 'en'));
+      if (english) return english;
+    }
+
+    // 5. First foreign track (different from user's native language)
     const foreign = tracks.find(
       (t) => t.language && t.language !== 'auto' && !isSameBaseLang(t.language, nativeLang)
     );
@@ -414,6 +462,7 @@ export class UniversalSessionController {
       this.availableTracks = [];
       this.selectedTrackUrl = null;
       this.userSelectedTrackUrl = null;
+      this.activeNativeTrackUrl = null;
       this.lastLoadedTrackSignature = '';
       this.scannedTrackUrls.clear();
       if (emitEmpty) {
@@ -457,7 +506,16 @@ export class UniversalSessionController {
       if (videos.length === 0) return;
 
       const discovered: AvailableTrackOption[] = [];
-      let liveCuesCandidate: { cues: SubtitleCue[]; track: TextTrack; url: string } | null = null;
+      interface LiveTextTrackEntry {
+        track: TextTrack;
+        url: string;
+        label: string;
+        lang: string;
+        isShowing: boolean;
+        cues: SubtitleCue[];
+      }
+      const liveTextTracks: LiveTextTrackEntry[] = [];
+      let showingDomTrack: AvailableTrackOption | null = null;
 
       for (const video of videos) {
         if (!this.hookedVideos.has(video)) {
@@ -474,7 +532,7 @@ export class UniversalSessionController {
           }
         }
 
-        // 1. Inspect <track src="..."> elements
+        // 1. Inspect <track src="..."> elements (prefer mode === 'showing')
         const trackEls = Array.from(video.querySelectorAll<HTMLTrackElement>('track'));
         for (const el of trackEls) {
           const kind = (el.kind || '').toLowerCase();
@@ -487,12 +545,20 @@ export class UniversalSessionController {
             (el.srclang ? detectLanguageFromLabel(el.srclang) : '') ||
             detectLanguageFromLabel(label) ||
             'auto';
-          if (!discovered.some((d) => d.url === url)) {
-            discovered.push({ label, language: lang, url });
+          const isShowing = el.track?.mode === 'showing';
+          const existing = discovered.find((d) => d.url === url);
+          if (existing) {
+            if (isShowing) existing.active = true;
+          } else {
+            const option: AvailableTrackOption = { label, language: lang, url, active: isShowing };
+            discovered.push(option);
+            if (isShowing && !showingDomTrack) {
+              showingDomTrack = option;
+            }
           }
         }
 
-        // 2. Inspect live video.textTracks VTTCues (covers Video.js, Plyr, HLS.js, addTextTrack)
+        // 2. Inspect live video.textTracks (prioritize mode === 'showing' over textTracks[0])
         if (video.textTracks && video.textTracks.length > 0) {
           for (let i = 0; i < video.textTracks.length; i++) {
             const tr = video.textTracks[i];
@@ -500,28 +566,30 @@ export class UniversalSessionController {
             const kind = (tr.kind || '').toLowerCase();
             if (kind && kind !== 'subtitles' && kind !== 'captions') continue;
 
-            // Ensure browser populates track.cues without showing native duplicate captions
-            if (tr.mode === 'disabled' && (!tr.cues || tr.cues.length === 0)) {
-              try {
-                tr.mode = 'hidden';
-              } catch {
-                // Ignore read-only mode
-              }
-            }
-
+            const pseudoUrl = `texttrack:${i}`;
+            const label = tr.label || tr.language || `Track ${i + 1}`;
+            const lang =
+              (tr.language ? detectLanguageFromLabel(tr.language) : '') ||
+              detectLanguageFromLabel(label) ||
+              'auto';
+            const isShowing = tr.mode === 'showing';
             const cues = extractCuesFromTextTrack(tr);
-            if (cues.length > 0) {
-              const pseudoUrl = `texttrack:${i}`;
-              const label = tr.label || tr.language || `Track ${i + 1}`;
-              const lang =
-                (tr.language ? detectLanguageFromLabel(tr.language) : '') ||
-                detectLanguageFromLabel(label) ||
-                'auto';
-              if (!discovered.some((d) => d.url === pseudoUrl)) {
-                discovered.push({ label, language: lang, url: pseudoUrl });
-              }
-              if (!liveCuesCandidate || cues.length > liveCuesCandidate.cues.length) {
-                liveCuesCandidate = { cues, track: tr, url: pseudoUrl };
+
+            liveTextTracks.push({
+              track: tr,
+              url: pseudoUrl,
+              label,
+              lang,
+              isShowing,
+              cues
+            });
+
+            if (cues.length > 0 || isShowing) {
+              const existing = discovered.find((d) => d.url === pseudoUrl);
+              if (existing) {
+                if (isShowing) existing.active = true;
+              } else {
+                discovered.push({ label, language: lang, url: pseudoUrl, active: isShowing });
               }
             }
           }
@@ -533,12 +601,76 @@ export class UniversalSessionController {
         this.availableTracks = merged;
       }
 
-      // If we haven't loaded cues yet, load from the best URL <track> or live TextTrack cues
+      // Priority A: Active `mode === 'showing'` HTML5 TextTrack with live cues
+      const showingLiveEntry = liveTextTracks.find((e) => e.isShowing && e.cues.length > 0);
+      if (showingLiveEntry) {
+        const isSwitch =
+          Boolean(this.activeNativeTrackUrl) && this.activeNativeTrackUrl !== showingLiveEntry.url;
+        if (!this.lastLoadedTrackSignature || isSwitch) {
+          const detectedLang =
+            detectLanguageFromLabel(showingLiveEntry.track.language || showingLiveEntry.track.label) ||
+            detectLanguageFromLabelAndCues(
+              showingLiveEntry.track.label || '',
+              showingLiveEntry.cues,
+              'en'
+            );
+          this.activeNativeTrackUrl = showingLiveEntry.url;
+          this.selectedTrackUrl = showingLiveEntry.url;
+          if (isSwitch) this.userSelectedTrackUrl = null;
+          this.emitCuesToRunner(callbacks, showingLiveEntry.cues, {
+            url: showingLiveEntry.url,
+            label: showingLiveEntry.label,
+            detectedLang,
+            source: 'texttrack',
+            resetPrimaryCues: isSwitch
+          });
+          return;
+        }
+      }
+
+      // Priority B: Active `mode === 'showing'` <track src="..."> element
+      if (showingDomTrack) {
+        const isSwitch =
+          Boolean(this.activeNativeTrackUrl) &&
+          !urlsMatchCaptionTrack(this.activeNativeTrackUrl, showingDomTrack.url);
+        if (!this.lastLoadedTrackSignature || isSwitch) {
+          const rawText = await fetchSubtitleContent(showingDomTrack.url);
+          if (requestGen !== this.sessionGeneration) return;
+          if (rawText) {
+            const cues = parseSubtitles(rawText);
+            if (cues.length > 0) {
+              const detectedLang =
+                (showingDomTrack.language !== 'auto'
+                  ? detectLanguageFromLabel(showingDomTrack.language)
+                  : '') ||
+                detectLanguageFromLabelAndCues(
+                  `${showingDomTrack.label} ${showingDomTrack.url}`,
+                  cues,
+                  'en'
+                );
+              this.activeNativeTrackUrl = showingDomTrack.url;
+              this.selectedTrackUrl = showingDomTrack.url;
+              if (isSwitch) this.userSelectedTrackUrl = null;
+              this.emitCuesToRunner(callbacks, cues, {
+                url: showingDomTrack.url,
+                label: showingDomTrack.label,
+                detectedLang,
+                source: 'track',
+                resetPrimaryCues: isSwitch
+              });
+              return;
+            }
+          }
+        }
+      }
+
+      // Fallback: if nothing is loaded yet and no showing track was ready, pick best by user sourceLang
       if (!this.lastLoadedTrackSignature) {
+        const settings = await readSettingsSnapshot();
+        if (requestGen !== this.sessionGeneration) return;
+
         const urlTracks = discovered.filter((d) => !d.url.startsWith('texttrack:'));
         if (urlTracks.length > 0) {
-          const settings = await readSettingsSnapshot();
-          if (requestGen !== this.sessionGeneration) return;
           const chosen = this.chooseBestTrack(urlTracks, settings);
           if (!this.scannedTrackUrls.has(chosen.url)) {
             this.scannedTrackUrls.add(chosen.url);
@@ -550,6 +682,7 @@ export class UniversalSessionController {
                 const detectedLang =
                   (chosen.language !== 'auto' ? detectLanguageFromLabel(chosen.language) : '') ||
                   detectLanguageFromLabelAndCues(`${chosen.label} ${chosen.url}`, cues, 'en');
+                this.activeNativeTrackUrl = chosen.url;
                 this.selectedTrackUrl = chosen.url;
                 this.emitCuesToRunner(callbacks, cues, {
                   url: chosen.url,
@@ -563,18 +696,42 @@ export class UniversalSessionController {
           }
         }
 
-        if (liveCuesCandidate) {
-          const { cues, track, url } = liveCuesCandidate;
-          const detectedLang =
-            detectLanguageFromLabel(track.language || track.label) ||
-            detectLanguageFromLabelAndCues(track.label || '', cues, 'en');
-          this.selectedTrackUrl = url;
-          this.emitCuesToRunner(callbacks, cues, {
-            url,
-            label: track.label || 'HTML5 Subtitles',
-            detectedLang,
-            source: 'texttrack'
-          });
+        if (liveTextTracks.length > 0) {
+          const trackOptions: AvailableTrackOption[] = liveTextTracks.map((e) => ({
+            label: e.label,
+            language: e.lang,
+            url: e.url,
+            active: e.isShowing
+          }));
+          const bestOption = this.chooseBestTrack(trackOptions, settings);
+          const chosenEntry =
+            liveTextTracks.find((e) => e.url === bestOption.url) ?? liveTextTracks[0];
+          if (chosenEntry) {
+            if (chosenEntry.track.mode === 'disabled' && chosenEntry.cues.length === 0) {
+              try {
+                chosenEntry.track.mode = 'hidden';
+              } catch {
+                // Ignore read-only mode
+              }
+            }
+            const cues =
+              chosenEntry.cues.length > 0
+                ? chosenEntry.cues
+                : extractCuesFromTextTrack(chosenEntry.track);
+            if (cues.length > 0) {
+              const detectedLang =
+                detectLanguageFromLabel(chosenEntry.track.language || chosenEntry.track.label) ||
+                detectLanguageFromLabelAndCues(chosenEntry.track.label || '', cues, 'en');
+              this.activeNativeTrackUrl = chosenEntry.url;
+              this.selectedTrackUrl = chosenEntry.url;
+              this.emitCuesToRunner(callbacks, cues, {
+                url: chosenEntry.url,
+                label: chosenEntry.label || 'HTML5 Subtitles',
+                detectedLang,
+                source: 'texttrack'
+              });
+            }
+          }
         }
       }
     };
@@ -624,7 +781,25 @@ export class UniversalSessionController {
 
       if (payload.primaryCues && payload.primaryCues.length > 0) {
         const meta = payload.primaryMeta;
+        const source = meta?.source || 'network';
         const trackUrl = meta?.url ? resolveTrackUrl(meta.url) : undefined;
+
+        // Guard against stray network .vtt/.srt responses overwriting the player's active track
+        if (source === 'fetch' || source === 'xhr' || source === 'network') {
+          const activeExpectedUrl =
+            this.selectedTrackUrl ||
+            this.availableTracks.find((t) => t.active)?.url ||
+            null;
+          if (activeExpectedUrl && trackUrl && !urlsMatchCaptionTrack(trackUrl, activeExpectedUrl)) {
+            return;
+          }
+        }
+
+        if (payload.resetPrimaryCues && trackUrl) {
+          this.userSelectedTrackUrl = null;
+          this.selectedTrackUrl = trackUrl;
+        }
+
         const label = meta?.label || 'Subtitles';
         const explicitRaw = meta?.lang || meta?.language || '';
         const explicitLang = explicitRaw ? detectLanguageFromLabel(explicitRaw) : '';
@@ -640,7 +815,7 @@ export class UniversalSessionController {
           url: trackUrl,
           label,
           detectedLang,
-          source: meta?.source || 'network',
+          source,
           resetPrimaryCues: payload.resetPrimaryCues
         });
         return;
@@ -727,6 +902,29 @@ export class UniversalSessionController {
       void scanNativeHtml5Tracks();
     }, 1500);
 
+    const syncPrefsToMainWorld = (): void => {
+      void readSettingsSnapshot().then((snapshot) => {
+        publishPlayerPrefsToMainWorld(snapshot);
+      });
+    };
+    syncPrefsToMainWorld();
+
+    const handleStorageChanged = (
+      changes: Record<string, { newValue?: unknown }>,
+      areaName: string
+    ): void => {
+      if (areaName !== 'local' || !changes.langai_settings) return;
+      syncPrefsToMainWorld();
+    };
+    const storageOnChanged = getChromeLike()?.storage?.onChanged;
+    if (storageOnChanged && typeof storageOnChanged.addListener === 'function') {
+      try {
+        storageOnChanged.addListener(handleStorageChanged);
+      } catch {
+        // Ignore storage change listener error
+      }
+    }
+
     // Ensure MAIN-world universal interceptor is injected in this frame if not already running
     try {
       const runtime = getChromeLike()?.runtime;
@@ -753,6 +951,13 @@ export class UniversalSessionController {
       window.removeEventListener('popstate', checkUrlChanged);
       document.removeEventListener('loadedmetadata', handleMediaEvent, true);
       document.removeEventListener('play', handleMediaEvent, true);
+      if (storageOnChanged && typeof storageOnChanged.removeListener === 'function') {
+        try {
+          storageOnChanged.removeListener(handleStorageChanged);
+        } catch {
+          // Ignore listener removal error
+        }
+      }
       observer?.disconnect();
       if (mutationTimer !== null) {
         window.clearTimeout(mutationTimer);

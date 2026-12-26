@@ -189,8 +189,35 @@ export function CurrentSiteBanner({
       void refreshStatus(tab);
     });
 
+    const storageOnChanged = getChromeUiGlobal()?.storage?.onChanged;
+    const handleStorageChanged = (
+      changes: Record<string, { newValue?: unknown }>,
+      areaName: string
+    ): void => {
+      if (!active || areaName !== 'local' || !changes.customDomains) return;
+      queryActiveBrowserTab((tab) => {
+        if (active && tab) {
+          void refreshStatus(tab);
+        }
+      });
+    };
+    if (storageOnChanged && typeof storageOnChanged.addListener === 'function') {
+      try {
+        storageOnChanged.addListener(handleStorageChanged);
+      } catch {
+        // Ignore storage change listener error
+      }
+    }
+
     return () => {
       active = false;
+      if (storageOnChanged && typeof storageOnChanged.removeListener === 'function') {
+        try {
+          storageOnChanged.removeListener(handleStorageChanged);
+        } catch {
+          // Ignore storage listener removal error
+        }
+      }
     };
   }, [refreshStatus, services]);
 

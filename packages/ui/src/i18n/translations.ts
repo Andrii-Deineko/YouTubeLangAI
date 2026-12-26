@@ -52,9 +52,15 @@ export interface UiTranslationStrings {
   ankiExportSuccess: (added: number, skipped: number) => string;
   ankiExportFailed: string;
 
-  // Settings — Platform Modules
-  platformModules: string;
-  modularSystem: string;
+  // Settings — Platforms & Sites
+  platformsAndSites: string;
+  universalEngineTitle: string;
+  universalEngineDesc: string;
+  enabledSitesTitle: string;
+  removeSiteBtn: string;
+  removeSiteAria: (hostname: string) => string;
+  noCustomSitesHint: string;
+  removeSiteFailed: (hostname: string) => string;
   builtInBadge: string;
   activeBadge: string;
   disabledBadge: string;
@@ -482,9 +488,15 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
       `Anki export complete: ${added} added, ${skipped} duplicates skipped.`,
     ankiExportFailed: 'AnkiConnect export failed',
 
-    // Settings — Platform Modules
-    platformModules: 'Platform Modules',
-    modularSystem: 'Modular system',
+    // Settings — Platforms & Sites
+    platformsAndSites: 'Platforms & Sites',
+    universalEngineTitle: 'Universal Player Engine',
+    universalEngineDesc: 'PlayerJS · JW Player · Video.js · Plyr · HTML5',
+    enabledSitesTitle: 'Enabled Sites',
+    removeSiteBtn: 'Remove',
+    removeSiteAria: (hostname: string) => `Remove ${hostname}`,
+    noCustomSitesHint: 'No custom sites yet — open any site with video and click Enable above.',
+    removeSiteFailed: (hostname: string) => `Failed to remove ${hostname}`,
     builtInBadge: 'Built-in',
     activeBadge: 'Active',
     disabledBadge: 'Disabled',
@@ -919,9 +931,16 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
       `Експорт до Anki завершено: додано ${added}, пропущено дублікатів ${skipped}.`,
     ankiExportFailed: 'Помилка експорту AnkiConnect',
 
-    // Settings — Platform Modules
-    platformModules: 'Модулі платформ',
-    modularSystem: 'Модульна система',
+    // Settings — Platforms & Sites
+    platformsAndSites: 'Платформи та сайти',
+    universalEngineTitle: 'Universal Player Engine',
+    universalEngineDesc: 'PlayerJS · JW Player · Video.js · Plyr · HTML5',
+    enabledSitesTitle: 'Підключені сайти',
+    removeSiteBtn: 'Видалити',
+    removeSiteAria: (hostname: string) => `Видалити ${hostname}`,
+    noCustomSitesHint:
+      'Ще немає підключених сайтів — відкрийте будь-який сайт із відео та натисніть «Увімкнути» зверху.',
+    removeSiteFailed: (hostname: string) => `Не вдалося видалити ${hostname}`,
     builtInBadge: 'Вбудовано',
     activeBadge: 'Активний',
     disabledBadge: 'Вимкнено',

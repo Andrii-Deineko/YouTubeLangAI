@@ -20,6 +20,14 @@ export interface ChromeUiGlobalLike {
       get: (keys?: string | string[] | null) => Promise<Record<string, unknown>>;
       remove: (keys: string | string[]) => Promise<void>;
     };
+    onChanged?: {
+      addListener?: (
+        callback: (changes: Record<string, { newValue?: unknown }>, areaName: string) => void
+      ) => void;
+      removeListener?: (
+        callback: (changes: Record<string, { newValue?: unknown }>, areaName: string) => void
+      ) => void;
+    };
   };
   tabs?: {
     create?: (createProperties: { url?: string }) => Promise<unknown>;

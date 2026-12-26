@@ -1,8 +1,11 @@
-import { useEffect, useState, type ReactElement } from 'react';
-import { AlertCircle, Film, Globe, Play } from 'lucide-react';
+import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { AlertCircle, Film, Globe, Layers, Loader2, Play, X } from 'lucide-react';
 import {
   POPUP_SCALE_OPTIONS,
   type AllServiceStatusesResponse,
+  type CustomDomainActionResponse,
+  type CustomDomainEntry,
+  type CustomDomainsListResponse,
   type RuntimeRequest,
   type RuntimeResponse,
   type ServiceDescriptor,
@@ -81,6 +84,39 @@ export function GeneralTab({
   const [serviceStatuses, setServiceStatuses] = useState<Record<string, ServiceModuleStatus>>({});
   const [busyServiceId, setBusyServiceId] = useState<string | null>(null);
   const [serviceErrors, setServiceErrors] = useState<Record<string, string>>({});
+  const [customDomains, setCustomDomains] = useState<CustomDomainEntry[]>([]);
+  const [removingDomain, setRemovingDomain] = useState<string | null>(null);
+  const [domainError, setDomainError] = useState<string | null>(null);
+
+  const loadCustomDomains = useCallback(async (): Promise<CustomDomainEntry[]> => {
+    if (hasChromeRuntime()) {
+      try {
+        const res = await sendRuntime<CustomDomainsListResponse>({ type: 'GET_CUSTOM_DOMAINS' });
+        if (res.ok && Array.isArray(res.data)) {
+          return res.data.filter((d) => d.enabled !== false);
+        }
+      } catch {
+        // Fall through to storage fallback
+      }
+    }
+
+    const chromeLocal = getChromeUiGlobal()?.storage?.local;
+    if (chromeLocal && typeof chromeLocal.get === 'function') {
+      try {
+        const stored = await chromeLocal.get('customDomains');
+        const raw = stored.customDomains;
+        if (Array.isArray(raw)) {
+          return (raw as CustomDomainEntry[]).filter(
+            (d) => d && typeof d.hostname === 'string' && d.enabled !== false
+          );
+        }
+      } catch {
+        // Ignore storage read failure
+      }
+    }
+
+    return [];
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -95,10 +131,64 @@ export function GeneralTab({
         .catch(() => undefined);
     }
 
+    void loadCustomDomains().then((domains) => {
+      if (active) {
+        setCustomDomains(domains);
+      }
+    });
+
+    const storageOnChanged = getChromeUiGlobal()?.storage?.onChanged;
+    const handleStorageChanged = (
+      changes: Record<string, { newValue?: unknown }>,
+      areaName: string
+    ): void => {
+      if (!active || areaName !== 'local' || !changes.customDomains) return;
+      void loadCustomDomains().then((domains) => {
+        if (active) {
+          setCustomDomains(domains);
+        }
+      });
+    };
+    if (storageOnChanged && typeof storageOnChanged.addListener === 'function') {
+      try {
+        storageOnChanged.addListener(handleStorageChanged);
+      } catch {
+        // Ignore storage listener error
+      }
+    }
+
     return () => {
       active = false;
+      if (storageOnChanged && typeof storageOnChanged.removeListener === 'function') {
+        try {
+          storageOnChanged.removeListener(handleStorageChanged);
+        } catch {
+          // Ignore storage listener removal error
+        }
+      }
     };
-  }, []);
+  }, [loadCustomDomains]);
+
+  const handleRemoveCustomDomain = async (hostname: string): Promise<void> => {
+    if (removingDomain) return;
+    setRemovingDomain(hostname);
+    setDomainError(null);
+    try {
+      const res = await sendRuntime<CustomDomainActionResponse>({
+        type: 'DISABLE_CUSTOM_DOMAIN',
+        payload: { hostname }
+      });
+      if (!res.ok) {
+        setDomainError(res.error || t.removeSiteFailed(hostname));
+        return;
+      }
+      setCustomDomains(res.data.domains.filter((d) => d.enabled !== false));
+    } catch (err: unknown) {
+      setDomainError(err instanceof Error ? err.message : t.removeSiteFailed(hostname));
+    } finally {
+      setRemovingDomain(null);
+    }
+  };
 
   const handleToggleService = async (
     svc: ServiceDescriptor,
@@ -274,17 +364,14 @@ export function GeneralTab({
         </div>
       </section>
 
-      {/* Dynamic Platform Modules */}
+      {/* Platforms & Sites */}
       <section className="space-y-2 rounded-2xl border p-3" style={sectionCardStyle}>
         <div className="flex items-center justify-between">
           <span
             className="text-[0.6875rem] font-semibold uppercase tracking-wider"
             style={mutedTextStyle}
           >
-            {t.platformModules}
-          </span>
-          <span className="text-[0.625rem]" style={mutedTextStyle}>
-            {t.modularSystem}
+            {t.platformsAndSites}
           </span>
         </div>
 
@@ -366,6 +453,112 @@ export function GeneralTab({
             </div>
           );
         })}
+
+        {/* Universal Player Engine */}
+        <div className="rounded-xl border p-2.5" style={innerCardStyle}>
+          <div className="flex items-center gap-2.5">
+            <div
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
+              style={{
+                backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.16)',
+                borderColor: 'rgba(var(--ytai-accent-rgb), 0.35)',
+                color: 'var(--ytai-accent)'
+              }}
+            >
+              <Layers className="h-4 w-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate font-semibold" style={primaryTextStyle}>
+                  {t.universalEngineTitle}
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-emerald-400">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                  {t.activeBadge}
+                </span>
+              </div>
+              <p className="truncate text-[0.625rem]" style={mutedTextStyle}>
+                {t.universalEngineDesc}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Enabled Custom Sites */}
+        <div className="space-y-1.5 border-t pt-2" style={{ borderColor: 'var(--ytai-border)' }}>
+          <div className="flex items-center justify-between">
+            <span
+              className="text-[0.625rem] font-semibold uppercase tracking-wider"
+              style={mutedTextStyle}
+            >
+              {t.enabledSitesTitle}
+            </span>
+            {customDomains.length > 0 && (
+              <span className="font-mono text-[0.625rem]" style={mutedTextStyle}>
+                {customDomains.length}
+              </span>
+            )}
+          </div>
+
+          {customDomains.length === 0 ? (
+            <p className="text-[0.6875rem] leading-snug" style={mutedTextStyle}>
+              {t.noCustomSitesHint}
+            </p>
+          ) : (
+            <div className="space-y-1">
+              {customDomains.map((entry) => {
+                const isRemoving = removingDomain === entry.hostname;
+                return (
+                  <div
+                    key={entry.hostname}
+                    className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5"
+                    style={innerCardStyle}
+                  >
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <Globe
+                        className="h-3.5 w-3.5 shrink-0"
+                        style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+                      />
+                      <span
+                        title={entry.originPattern}
+                        className="truncate font-mono text-[0.6875rem] font-medium"
+                        style={primaryTextStyle}
+                      >
+                        {entry.hostname}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={removingDomain !== null}
+                      aria-label={t.removeSiteAria(entry.hostname)}
+                      onClick={() => void handleRemoveCustomDomain(entry.hostname)}
+                      style={{
+                        borderColor: 'var(--ytai-border)',
+                        color: 'var(--ytai-text-secondary)'
+                      }}
+                      className="flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[0.625rem] font-medium transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isRemoving ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <X className="h-3 w-3" />
+                      )}
+                      <span>{t.removeSiteBtn}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {domainError && (
+            <div className="flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-[0.625rem] text-rose-300">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{domainError}</span>
+            </div>
+          )}
+        </div>
       </section>
     </>
   );

@@ -22,7 +22,9 @@ import {
   mutedTextStyle,
   primaryTextStyle,
   sectionCardStyle,
-  segmentedTrackStyle
+  segmentedTrackStyle,
+  statusErrorStyle,
+  statusSuccessStyle
 } from './styles';
 
 export interface GeneralTabProps {
@@ -411,9 +413,13 @@ export function GeneralTab({
                       {isEnabled ? (
                         <span
                           title={status?.registered ? `${svc.name} registered` : undefined}
-                          className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-emerald-400"
+                          style={statusSuccessStyle}
+                          className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold"
                         >
-                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ backgroundColor: 'var(--ytai-trainer-correct)' }}
+                          />
                           {isDynamic ? t.activeBadge : t.builtInBadge}
                         </span>
                       ) : (
@@ -445,7 +451,10 @@ export function GeneralTab({
               </div>
 
               {svcError && (
-                <div className="flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-[0.625rem] text-rose-300">
+                <div
+                  style={statusErrorStyle}
+                  className="flex items-center gap-1.5 rounded-lg border p-2 text-[0.625rem]"
+                >
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                   <span>{svcError}</span>
                 </div>
@@ -472,8 +481,14 @@ export function GeneralTab({
                 <span className="truncate font-semibold" style={primaryTextStyle}>
                   {t.universalEngineTitle}
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[0.625rem] font-semibold text-emerald-400">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                <span
+                  style={statusSuccessStyle}
+                  className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold"
+                >
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: 'var(--ytai-trainer-correct)' }}
+                  />
                   {t.activeBadge}
                 </span>
               </div>
@@ -537,7 +552,7 @@ export function GeneralTab({
                         borderColor: 'var(--ytai-border)',
                         color: 'var(--ytai-text-secondary)'
                       }}
-                      className="flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[0.625rem] font-medium transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-50 cursor-pointer"
+                      className="ytai-danger-hover flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[0.625rem] font-medium transition disabled:opacity-50 cursor-pointer"
                     >
                       {isRemoving ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -553,7 +568,10 @@ export function GeneralTab({
           )}
 
           {domainError && (
-            <div className="flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-[0.625rem] text-rose-300">
+            <div
+              style={statusErrorStyle}
+              className="flex items-center gap-1.5 rounded-lg border p-2 text-[0.625rem]"
+            >
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
               <span>{domainError}</span>
             </div>

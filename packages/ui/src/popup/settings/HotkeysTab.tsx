@@ -17,7 +17,8 @@ import {
   innerCardStyle,
   mutedTextStyle,
   primaryTextStyle,
-  sectionCardStyle
+  sectionCardStyle,
+  statusWarnStyle
 } from './styles';
 
 export interface HotkeysTabProps {
@@ -144,7 +145,10 @@ export function HotkeysTab({ settings, onUpdateSettings }: HotkeysTabProps): Rea
                     {meta.title}
                   </span>
                   {conflictAction && (
-                    <span className="flex items-center gap-0.5 rounded border border-amber-500/30 bg-amber-500/20 px-1.5 py-0.5 text-[0.625rem] font-semibold text-amber-300">
+                    <span
+                      style={statusWarnStyle}
+                      className="flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold"
+                    >
                       <AlertTriangle className="h-2.5 w-2.5" />
                       {t.keyConflict}
                     </span>

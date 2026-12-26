@@ -25,10 +25,28 @@ export const primaryTextStyle: CSSProperties = {
 
 export const accentBtnStyle: CSSProperties = {
   backgroundColor: 'var(--ytai-accent)',
-  color: 'var(--ytai-accent-fg, #ffffff)'
+  color: 'var(--ytai-accent-fg, #0f1117)'
 };
 
 export const activePillStyle: CSSProperties = {
   backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.2)',
   color: 'var(--ytai-accent)'
+};
+
+export const statusSuccessStyle: CSSProperties = {
+  backgroundColor: 'rgba(var(--ytai-trainer-correct-rgb), 0.14)',
+  borderColor: 'rgba(var(--ytai-trainer-correct-rgb), 0.34)',
+  color: 'var(--ytai-trainer-correct)'
+};
+
+export const statusWarnStyle: CSSProperties = {
+  backgroundColor: 'rgba(var(--ytai-trainer-warn-rgb), 0.14)',
+  borderColor: 'rgba(var(--ytai-trainer-warn-rgb), 0.34)',
+  color: 'var(--ytai-trainer-warn)'
+};
+
+export const statusErrorStyle: CSSProperties = {
+  backgroundColor: 'rgba(var(--ytai-trainer-error-rgb), 0.14)',
+  borderColor: 'rgba(var(--ytai-trainer-error-rgb), 0.34)',
+  color: 'var(--ytai-trainer-error)'
 };

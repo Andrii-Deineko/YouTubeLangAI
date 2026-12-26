@@ -10,9 +10,10 @@
   --ytai-control-track: rgba(148, 163, 184, 0.3);
   --ytai-text-primary: #f8fafc;
   --ytai-text-secondary: #94a3b8;
+  --ytai-subtitle-secondary: #94a3b8;
   --ytai-text-muted: #94a3b8;
   --ytai-accent: #818cf8;
-  --ytai-accent-fg: #ffffff;
+  --ytai-accent-fg: #0f1117;
   --ytai-accent-rgb: 129, 140, 248;
   --ytai-border: rgba(255, 255, 255, 0.14);
   --ytai-text-shadow: 0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95);
@@ -25,9 +26,13 @@
   --ytai-vocab-lvl-3: #34d399;
   --ytai-vocab-lvl-3-rgb: 52, 211, 153;
   --ytai-trainer-correct: #34d399;
+  --ytai-trainer-correct-rgb: 52, 211, 153;
   --ytai-trainer-warn: #fbbf24;
+  --ytai-trainer-warn-rgb: 251, 191, 36;
   --ytai-trainer-error: #fb7185;
+  --ytai-trainer-error-rgb: 251, 113, 133;
   --ytai-trainer-synonym: #38bdf8;
+  --ytai-trainer-synonym-rgb: 56, 189, 248;
 }
 
 /* Cinema Minimal Theme */
@@ -38,7 +43,8 @@
   --ytai-control-bg: rgba(255, 255, 255, 0.08);
   --ytai-control-track: rgba(255, 255, 255, 0.2);
   --ytai-text-primary: #ffffff;
-  --ytai-text-secondary: #fde047;
+  --ytai-text-secondary: #b8b2a6;
+  --ytai-subtitle-secondary: #fde047;
   --ytai-text-muted: #b8b2a6;
   --ytai-accent: #f59e0b;
   --ytai-accent-fg: #111827;
@@ -54,9 +60,13 @@
   --ytai-vocab-lvl-3: #4ade80;
   --ytai-vocab-lvl-3-rgb: 74, 222, 128;
   --ytai-trainer-correct: #4ade80;
+  --ytai-trainer-correct-rgb: 74, 222, 128;
   --ytai-trainer-warn: #fbbf24;
+  --ytai-trainer-warn-rgb: 251, 191, 36;
   --ytai-trainer-error: #fb7185;
+  --ytai-trainer-error-rgb: 251, 113, 133;
   --ytai-trainer-synonym: #38bdf8;
+  --ytai-trainer-synonym-rgb: 56, 189, 248;
 }
 
 /* Nordic Frost Theme */
@@ -67,11 +77,12 @@
   --ytai-control-bg: rgba(136, 192, 208, 0.1);
   --ytai-control-track: rgba(136, 192, 208, 0.28);
   --ytai-text-primary: #eceff4;
-  --ytai-text-secondary: #88c0d0;
-  --ytai-text-muted: #93b4c5;
-  --ytai-accent: #5e81ac;
-  --ytai-accent-fg: #ffffff;
-  --ytai-accent-rgb: 94, 129, 172;
+  --ytai-text-secondary: #a7c5d3;
+  --ytai-subtitle-secondary: #88c0d0;
+  --ytai-text-muted: #9bb8c8;
+  --ytai-accent: #88c0d0;
+  --ytai-accent-fg: #1e2430;
+  --ytai-accent-rgb: 136, 192, 208;
   --ytai-border: rgba(136, 192, 208, 0.24);
   --ytai-text-shadow: 0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95);
   --ytai-text-stroke: 1.5px #000000;
@@ -83,9 +94,13 @@
   --ytai-vocab-lvl-3: #a3be8c;
   --ytai-vocab-lvl-3-rgb: 163, 190, 140;
   --ytai-trainer-correct: #a3be8c;
+  --ytai-trainer-correct-rgb: 163, 190, 140;
   --ytai-trainer-warn: #ebcb8b;
-  --ytai-trainer-error: #bf616a;
+  --ytai-trainer-warn-rgb: 235, 203, 139;
+  --ytai-trainer-error: #e07a83;
+  --ytai-trainer-error-rgb: 224, 122, 131;
   --ytai-trainer-synonym: #88c0d0;
+  --ytai-trainer-synonym-rgb: 136, 192, 208;
 }
 
 /* Warm Espresso Theme */
@@ -97,6 +112,7 @@
   --ytai-control-track: rgba(214, 211, 209, 0.24);
   --ytai-text-primary: #f5f5f4;
   --ytai-text-secondary: #d6d3d1;
+  --ytai-subtitle-secondary: #d6d3d1;
   --ytai-text-muted: #a8a29e;
   --ytai-accent: #f97316;
   --ytai-accent-fg: #1c1917;
@@ -112,9 +128,13 @@
   --ytai-vocab-lvl-3: #a3be8c;
   --ytai-vocab-lvl-3-rgb: 163, 190, 140;
   --ytai-trainer-correct: #a3be8c;
+  --ytai-trainer-correct-rgb: 163, 190, 140;
   --ytai-trainer-warn: #ebcb8b;
-  --ytai-trainer-error: #bf616a;
+  --ytai-trainer-warn-rgb: 235, 203, 139;
+  --ytai-trainer-error: #e07a83;
+  --ytai-trainer-error-rgb: 224, 122, 131;
   --ytai-trainer-synonym: #88c0d0;
+  --ytai-trainer-synonym-rgb: 136, 192, 208;
 }
 
 /* Emerald Noir Theme */
@@ -122,15 +142,16 @@
 [data-theme='emerald-noir'] {
   --ytai-bg-rgb: 8, 12, 10;
   --ytai-surface: rgba(13, 38, 30, 0.72);
-  --ytai-control-bg: rgba(45, 138, 107, 0.1);
+  --ytai-control-bg: rgba(52, 179, 136, 0.1);
   --ytai-control-track: rgba(122, 184, 159, 0.22);
   --ytai-text-primary: #e6f4ee;
-  --ytai-text-secondary: #7ab89f;
-  --ytai-text-muted: #659b85;
-  --ytai-accent: #2d8a6b;
-  --ytai-accent-fg: #f0fdf4;
-  --ytai-accent-rgb: 45, 138, 107;
-  --ytai-border: rgba(62, 138, 112, 0.26);
+  --ytai-text-secondary: #86c4ab;
+  --ytai-subtitle-secondary: #7ab89f;
+  --ytai-text-muted: #7eb39d;
+  --ytai-accent: #34b388;
+  --ytai-accent-fg: #08100d;
+  --ytai-accent-rgb: 52, 179, 136;
+  --ytai-border: rgba(62, 158, 126, 0.28);
   --ytai-text-shadow: 0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95);
   --ytai-text-stroke: 1.6px #000000;
   --ytai-backdrop-blur: 10px;
@@ -141,9 +162,13 @@
   --ytai-vocab-lvl-3: #34d399;
   --ytai-vocab-lvl-3-rgb: 52, 211, 153;
   --ytai-trainer-correct: #34d399;
-  --ytai-trainer-warn: #f59e0b;
+  --ytai-trainer-correct-rgb: 52, 211, 153;
+  --ytai-trainer-warn: #fbbf24;
+  --ytai-trainer-warn-rgb: 251, 191, 36;
   --ytai-trainer-error: #f87171;
+  --ytai-trainer-error-rgb: 248, 113, 113;
   --ytai-trainer-synonym: #38bdf8;
+  --ytai-trainer-synonym-rgb: 56, 189, 248;
 }
 
 /* OLED Black Theme */
@@ -155,7 +180,8 @@
   --ytai-control-track: rgba(214, 211, 203, 0.16);
   --ytai-text-primary: #f4f4f5;
   --ytai-text-secondary: #a1a1aa;
-  --ytai-text-muted: #71717a;
+  --ytai-subtitle-secondary: #a1a1aa;
+  --ytai-text-muted: #9ca3af;
   --ytai-accent: #d6d3cb;
   --ytai-accent-fg: #09090b;
   --ytai-accent-rgb: 214, 211, 203;
@@ -170,9 +196,13 @@
   --ytai-vocab-lvl-3: #34d399;
   --ytai-vocab-lvl-3-rgb: 52, 211, 153;
   --ytai-trainer-correct: #34d399;
+  --ytai-trainer-correct-rgb: 52, 211, 153;
   --ytai-trainer-warn: #fbbf24;
+  --ytai-trainer-warn-rgb: 251, 191, 36;
   --ytai-trainer-error: #fb7185;
+  --ytai-trainer-error-rgb: 251, 113, 133;
   --ytai-trainer-synonym: #38bdf8;
+  --ytai-trainer-synonym-rgb: 56, 189, 248;
 }
 
 /* Theme-aware range slider styling */
@@ -229,6 +259,53 @@ input[type='range'].ytai-range::-moz-range-thumb {
 .ytai-ghost-btn:hover {
   background-color: rgba(var(--ytai-accent-rgb), 0.15);
   color: var(--ytai-text-primary);
+}
+
+.ytai-danger-hover:hover:not(:disabled) {
+  background-color: rgba(var(--ytai-trainer-error-rgb), 0.14);
+  border-color: rgba(var(--ytai-trainer-error-rgb), 0.42);
+  color: var(--ytai-trainer-error);
+}
+
+/* Semantic FSRS rating buttons */
+.ytai-rating-again {
+  background-color: rgba(var(--ytai-trainer-error-rgb), 0.14);
+  border-color: rgba(var(--ytai-trainer-error-rgb), 0.34);
+  color: var(--ytai-trainer-error);
+}
+
+.ytai-rating-again:hover:not(:disabled) {
+  background-color: rgba(var(--ytai-trainer-error-rgb), 0.24);
+}
+
+.ytai-rating-hard {
+  background-color: rgba(var(--ytai-trainer-warn-rgb), 0.14);
+  border-color: rgba(var(--ytai-trainer-warn-rgb), 0.34);
+  color: var(--ytai-trainer-warn);
+}
+
+.ytai-rating-hard:hover:not(:disabled) {
+  background-color: rgba(var(--ytai-trainer-warn-rgb), 0.24);
+}
+
+.ytai-rating-good {
+  background-color: rgba(var(--ytai-trainer-correct-rgb), 0.14);
+  border-color: rgba(var(--ytai-trainer-correct-rgb), 0.34);
+  color: var(--ytai-trainer-correct);
+}
+
+.ytai-rating-good:hover:not(:disabled) {
+  background-color: rgba(var(--ytai-trainer-correct-rgb), 0.24);
+}
+
+.ytai-rating-easy {
+  background-color: rgba(var(--ytai-trainer-synonym-rgb), 0.14);
+  border-color: rgba(var(--ytai-trainer-synonym-rgb), 0.34);
+  color: var(--ytai-trainer-synonym);
+}
+
+.ytai-rating-easy:hover:not(:disabled) {
+  background-color: rgba(var(--ytai-trainer-synonym-rgb), 0.24);
 }
 
 .ytai-input {

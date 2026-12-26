@@ -30,7 +30,9 @@ import {
   mutedTextStyle,
   primaryTextStyle,
   sectionCardStyle,
-  segmentedTrackStyle
+  segmentedTrackStyle,
+  statusErrorStyle,
+  statusSuccessStyle
 } from './styles';
 
 export interface CloudAccountTabProps {
@@ -347,7 +349,7 @@ export function CloudAccountTab({
               disabled={logoutLoading}
               onClick={() => void handleSignOut()}
               style={{ borderColor: 'var(--ytai-border)' }}
-              className="ytai-control-btn flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[0.6875rem] font-medium transition hover:border-rose-500/40 hover:text-rose-300 disabled:opacity-50 cursor-pointer"
+              className="ytai-control-btn ytai-danger-hover flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[0.6875rem] font-medium transition disabled:opacity-50 cursor-pointer"
             >
               {logoutLoading ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -505,11 +507,8 @@ export function CloudAccountTab({
 
         {statusMessage && (
           <div
-            className={`rounded-xl border px-2.5 py-1.5 text-[0.6875rem] ${
-              statusMessage.type === 'success'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-            }`}
+            style={statusMessage.type === 'success' ? statusSuccessStyle : statusErrorStyle}
+            className="rounded-xl border px-2.5 py-1.5 text-[0.6875rem]"
           >
             {statusMessage.text}
           </div>

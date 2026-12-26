@@ -1,0 +1,438 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T18:59:40+01:00",
+  "title": "Design System: LangAI UI",
+  "extensions": {
+    "colorMeta": {
+      "electric-iris": {
+        "role": "primary",
+        "displayName": "Electric Iris",
+        "canonical": "#818cf8",
+        "tonalRamp": [
+          "#1e1f4b",
+          "#2e3375",
+          "#434ba1",
+          "#5b64cc",
+          "#818cf8",
+          "#a5aefb",
+          "#cad0fd",
+          "#eef0ff"
+        ]
+      },
+      "theater-black": {
+        "role": "primary",
+        "displayName": "Theater Black",
+        "canonical": "#0f1117",
+        "tonalRamp": [
+          "#0f1117",
+          "#191d28",
+          "#272d3d",
+          "#3d465c",
+          "#5c6782",
+          "#8793ad",
+          "#b9c2d4",
+          "#e8ecf4"
+        ]
+      },
+      "frosted-graphite": {
+        "role": "neutral",
+        "displayName": "Frosted Graphite",
+        "canonical": "rgba(30, 41, 59, 0.78)",
+        "tonalRamp": [
+          "#131a27",
+          "#1e293b",
+          "#2d3c54",
+          "#425573",
+          "#607596",
+          "#889cb8",
+          "#bac7da",
+          "#e9eff7"
+        ]
+      },
+      "control-tint": {
+        "role": "neutral",
+        "displayName": "Control Tint",
+        "canonical": "rgba(255, 255, 255, 0.07)",
+        "tonalRamp": [
+          "#1c1e24",
+          "#2b2e37",
+          "#414552",
+          "#5d6272",
+          "#7e8496",
+          "#a4a9b8",
+          "#cdd1dc",
+          "#f1f3f7"
+        ]
+      },
+      "track-slate": {
+        "role": "neutral",
+        "displayName": "Track Slate",
+        "canonical": "rgba(148, 163, 184, 0.3)",
+        "tonalRamp": [
+          "#1d232c",
+          "#2d3644",
+          "#445063",
+          "#607087",
+          "#8192ab",
+          "#94a3b8",
+          "#c2ccd9",
+          "#edf1f6"
+        ]
+      },
+      "ghost-ink": {
+        "role": "neutral",
+        "displayName": "Ghost Ink",
+        "canonical": "#f8fafc",
+        "tonalRamp": [
+          "#1d2229",
+          "#333a45",
+          "#515b69",
+          "#748091",
+          "#9ca8b8",
+          "#c4cdd9",
+          "#e3e9f0",
+          "#f8fafc"
+        ]
+      },
+      "slate-mist": {
+        "role": "neutral",
+        "displayName": "Slate Mist",
+        "canonical": "#94a3b8",
+        "tonalRamp": [
+          "#1b212a",
+          "#2b3544",
+          "#425065",
+          "#5e7089",
+          "#7b8ea8",
+          "#94a3b8",
+          "#c2ccd9",
+          "#edf1f6"
+        ]
+      },
+      "hairline-veil": {
+        "role": "neutral",
+        "displayName": "Hairline Veil",
+        "canonical": "rgba(255, 255, 255, 0.14)",
+        "tonalRamp": [
+          "#1e2128",
+          "#313641",
+          "#4a5160",
+          "#687082",
+          "#8a92a4",
+          "#afb6c5",
+          "#d4d8e2",
+          "#f2f4f8"
+        ]
+      },
+      "mastery-coral": {
+        "role": "secondary",
+        "displayName": "Mastery Coral",
+        "canonical": "#fb923c",
+        "tonalRamp": [
+          "#3b1d09",
+          "#63310f",
+          "#944917",
+          "#c96620",
+          "#fb923c",
+          "#fdb474",
+          "#fed6b2",
+          "#fff3e6"
+        ]
+      },
+      "mastery-cyan": {
+        "role": "secondary",
+        "displayName": "Mastery Cyan",
+        "canonical": "#38bdf8",
+        "tonalRamp": [
+          "#0a293a",
+          "#104561",
+          "#176891",
+          "#2090c7",
+          "#38bdf8",
+          "#74d2fa",
+          "#b3e6fd",
+          "#eaf8ff"
+        ]
+      },
+      "mastery-sage": {
+        "role": "secondary",
+        "displayName": "Mastery Sage",
+        "canonical": "#34d399",
+        "tonalRamp": [
+          "#092e22",
+          "#104f3b",
+          "#187658",
+          "#22a279",
+          "#34d399",
+          "#6ee3b7",
+          "#b0f1d8",
+          "#e9fbf4"
+        ]
+      },
+      "feedback-amber": {
+        "role": "secondary",
+        "displayName": "Feedback Amber",
+        "canonical": "#fbbf24",
+        "tonalRamp": [
+          "#3b2a06",
+          "#63470a",
+          "#946a0f",
+          "#c99216",
+          "#fbbf24",
+          "#fcd466",
+          "#fde8ad",
+          "#fff8e5"
+        ]
+      },
+      "feedback-rose": {
+        "role": "secondary",
+        "displayName": "Feedback Rose",
+        "canonical": "#fb7185",
+        "tonalRamp": [
+          "#3d111a",
+          "#681d2c",
+          "#9c2b42",
+          "#d1415d",
+          "#fb7185",
+          "#fd9caa",
+          "#fec8d0",
+          "#ffeff1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Inspected WordPopup headwords, revealed card headwords, and completion titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Workspace header title, primary translation callouts, and cloze sentence copy."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default scale for tabs, settings rows, buttons, inputs, context quotes, and AI notes."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Word/due counters, utility buttons, alternative chips, and mastery strips."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Settings mini-tabs, section kickers, POS tags, and due-count pills."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Language badges (EN, SV, UK), auto-pause countdowns, and typo diffs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating-overlay",
+        "value": "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+        "purpose": "SubtitleOverlay (hidden when bgAlpha <= 0), WordPopup, and fullscreen workspace frame."
+      },
+      {
+        "name": "brand-halo",
+        "value": "0 4px 14px rgba(129, 140, 248, 0.35)",
+        "purpose": "32x32 header emblem in PopupApp."
+      },
+      {
+        "name": "autopause-glow",
+        "value": "0 0 10px rgba(129, 140, 248, 0.38)",
+        "purpose": "Active countdown pill in SubtitleOverlay."
+      },
+      {
+        "name": "slider-thumb",
+        "value": "0 1px 4px rgba(0, 0, 0, 0.45)",
+        "purpose": ".ytai-range slider thumbs."
+      },
+      {
+        "name": "control-lift",
+        "value": "0 1px 2px 0 rgba(0, 0, 0, 0.05)",
+        "purpose": "Active nav pills and ToggleSwitch knobs."
+      }
+    ],
+    "motion": [
+      {
+        "name": "thumb-hover",
+        "value": "120ms ease",
+        "purpose": "Range slider thumb scale feedback (1.12x) on hover."
+      },
+      {
+        "name": "hud-blur-toggle",
+        "value": "150ms ease",
+        "purpose": "Active Listening blur/opacity reveal, ToggleSwitch knob slide, and countdown fade-in."
+      },
+      {
+        "name": "overlay-reposition",
+        "value": "200ms cubic-bezier(0, 0, 0.2, 1)",
+        "purpose": "SubtitleOverlay bottom offset and height transitions when player chrome shows or hides."
+      },
+      {
+        "name": "osd-pop",
+        "value": "700ms ease forwards",
+        "purpose": "UnifiedPlayerChrome on-screen feedback badge scale-in and dissolve."
+      },
+      {
+        "name": "hover-marquee",
+        "value": "2.8s ease-in-out infinite alternate",
+        "purpose": "Slow horizontal pan on clipped button/tab labels (disabled under prefers-reduced-motion: reduce)."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "popup-min",
+        "value": "420px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "popup-max",
+        "value": "760px"
+      },
+      {
+        "name": "fullscreen-container",
+        "value": "768px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Accent Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary focal action in popup panels, trainer prompts, and WordPopup footers.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg class=\"ds-btn-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z\"/></svg><span>Explain in Context</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #818cf8; color: #ffffff; border: none; border-radius: 12px; padding: 8px 16px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; font-weight: 600; line-height: 1.5; cursor: pointer; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: opacity 150ms ease, transform 120ms ease; } .ds-btn-primary:hover { opacity: 0.9; } .ds-btn-primary:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-icon { width: 14px; height: 14px; flex-shrink: 0; }"
+    },
+    {
+      "name": "Control & Ghost Buttons",
+      "kind": "button",
+      "refersTo": "button-control",
+      "description": "Low-glare secondary surface control and quiet ghost icon action.",
+      "html": "<div class=\"ds-btn-row\"><button type=\"button\" class=\"ds-btn-control\">Fullscreen</button><button type=\"button\" class=\"ds-btn-ghost\" aria-label=\"Pronounce\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polygon points=\"11 5 6 9 2 9 2 15 6 15 11 19 11 5\"/><path d=\"M15.54 8.46a5 5 0 0 1 0 7.07\"/></svg></button></div>",
+      "css": ".ds-btn-row { display: inline-flex; align-items: center; gap: 8px; } .ds-btn-control { display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, 0.07); color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 6px 10px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 11px; font-weight: 500; cursor: pointer; transition: background-color 150ms ease; } .ds-btn-control:hover { background: rgba(129, 140, 248, 0.18); } .ds-btn-control:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; } .ds-btn-control:active { opacity: 0.85; } .ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; background: transparent; color: #94a3b8; border: none; border-radius: 8px; padding: 6px; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; } .ds-btn-ghost:hover { background: rgba(129, 140, 248, 0.15); color: #f8fafc; } .ds-btn-ghost:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; } .ds-btn-ghost:active { opacity: 0.8; }"
+    },
+    {
+      "name": "Segmented Workspace Navigation",
+      "kind": "nav",
+      "refersTo": "nav-tab-active",
+      "description": "Sticky 3-tab popup switcher with due-review badge and active Electric Iris pill.",
+      "html": "<nav class=\"ds-nav\"><button type=\"button\" class=\"ds-nav-tab ds-nav-tab-active\"><span>Trainer</span><span class=\"ds-nav-badge\">12</span></button><button type=\"button\" class=\"ds-nav-tab\"><span>Vocabulary</span></button><button type=\"button\" class=\"ds-nav-tab\"><span>Settings</span></button></nav>",
+      "css": ".ds-nav { display: flex; align-items: center; gap: 4px; background: rgba(30, 41, 59, 0.78); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 4px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; } .ds-nav-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: transparent; color: #94a3b8; border: none; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; } .ds-nav-tab:hover { background: rgba(129, 140, 248, 0.14); color: #f8fafc; } .ds-nav-tab:focus-visible { outline: 2px solid #818cf8; outline-offset: 1px; } .ds-nav-tab-active { background: #818cf8; color: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); } .ds-nav-tab-active:hover { background: #818cf8; opacity: 0.92; color: #ffffff; } .ds-nav-tab:active { opacity: 0.85; } .ds-nav-badge { border-radius: 9999px; padding: 2px 6px; font-size: 10px; line-height: 1; background: rgba(0, 0, 0, 0.2); }"
+    },
+    {
+      "name": "Theme-Aware Input & Slider",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Low-glare text input with Electric Iris focus border and compact range control.",
+      "html": "<div class=\"ds-field-stack\"><input type=\"text\" class=\"ds-input\" placeholder=\"Search saved vocabulary...\" /><input type=\"range\" class=\"ds-range\" min=\"14\" max=\"48\" value=\"22\" aria-label=\"Subtitle font size\" /></div>",
+      "css": ".ds-field-stack { display: flex; flex-direction: column; gap: 10px; width: 260px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; } .ds-input { width: 100%; box-sizing: border-box; background: rgba(15, 17, 23, 0.85); color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 7px 10px; font-size: 12px; transition: border-color 150ms ease; } .ds-input::placeholder { color: #94a3b8; opacity: 0.7; } .ds-input:hover { border-color: rgba(255, 255, 255, 0.26); } .ds-input:focus-visible { border-color: #818cf8; outline: none; } .ds-range { width: 100%; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 9999px; background: rgba(148, 163, 184, 0.3); cursor: pointer; } .ds-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 9999px; background: #818cf8; border: 2px solid rgb(15, 17, 23); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); transition: transform 120ms ease; } .ds-range::-webkit-slider-thumb:hover { transform: scale(1.12); }"
+    },
+    {
+      "name": "Toggle Switch",
+      "kind": "input",
+      "refersTo": "toggle-switch",
+      "description": "Compact 36x20 binary switch for dense settings rows.",
+      "html": "<div class=\"ds-toggle-row\"><span class=\"ds-toggle-label\">Auto-pause after cue</span><button type=\"button\" role=\"switch\" aria-checked=\"true\" class=\"ds-toggle ds-toggle-on\"><span class=\"ds-toggle-knob\"></span></button></div>",
+      "css": ".ds-toggle-row { display: inline-flex; align-items: center; gap: 12px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; } .ds-toggle-label { font-size: 12px; color: #f8fafc; font-weight: 500; } .ds-toggle { position: relative; display: inline-flex; align-items: center; width: 36px; height: 20px; padding: 2px; box-sizing: border-box; border-radius: 9999px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(148, 163, 184, 0.3); cursor: pointer; transition: background-color 150ms ease; } .ds-toggle-on { background: #818cf8; } .ds-toggle:hover { opacity: 0.92; } .ds-toggle:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; } .ds-toggle:active .ds-toggle-knob { transform: translateX(16px) scale(0.94); } .ds-toggle-knob { display: inline-block; width: 14px; height: 14px; border-radius: 9999px; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transform: translateX(16px); transition: transform 150ms ease; }"
+    },
+    {
+      "name": "Frosted Section & Nested Well Card",
+      "kind": "card",
+      "refersTo": "card-section",
+      "description": "Two-tier dark glass hierarchy pairing Frosted Graphite panels with recessed Theater Black wells.",
+      "html": "<div class=\"ds-card-section\"><div class=\"ds-card-kicker\">SUBTITLE CONTEXT</div><div class=\"ds-card-well\"><p class=\"ds-card-quote\">&ldquo;We need to <span class=\"ds-card-hit\">bridge</span> the gap before launch.&rdquo;</p><p class=\"ds-card-trans\">Нам потрібно подолати цей розрив до запуску.</p></div></div>",
+      "css": ".ds-card-section { width: 320px; background: rgba(30, 41, 59, 0.78); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 12px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #f8fafc; } .ds-card-kicker { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; color: #94a3b8; margin-bottom: 8px; } .ds-card-well { background: rgba(15, 17, 23, 0.65); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 10px 12px; } .ds-card-quote { margin: 0; font-size: 12px; line-height: 1.5; color: #f8fafc; } .ds-card-hit { color: #818cf8; font-weight: 700; } .ds-card-trans { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.14); font-size: 12px; font-style: italic; color: #94a3b8; }"
+    },
+    {
+      "name": "Dual Subtitle HUD & Mastery Tokens",
+      "kind": "custom",
+      "refersTo": "subtitle-hud",
+      "description": "Shadow DOM cinema subtitle plane with 3-tier saved-word mastery coding and active-token selection.",
+      "html": "<div class=\"ds-hud\"><div class=\"ds-hud-bar\"><span class=\"ds-hud-pill\">2.4s &#9654;</span></div><div class=\"ds-hud-primary\">She <span class=\"ds-tok ds-tok-l1\">reckoned</span> it was <span class=\"ds-tok ds-tok-l2\">worthwhile</span> to <span class=\"ds-tok ds-tok-selected\">persevere</span> until <span class=\"ds-tok ds-tok-l3\">dawn</span>.</div><div class=\"ds-hud-secondary\">Вона вважала, що варто наполягати до світанку.</div></div>",
+      "css": ".ds-hud { max-width: 460px; background: rgba(15, 17, 23, 0.72); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 10px 18px; backdrop-filter: blur(12px); box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.45); text-align: center; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; } .ds-hud-bar { display: flex; justify-content: flex-start; margin-bottom: 6px; } .ds-hud-pill { display: inline-flex; align-items: center; gap: 4px; border-radius: 9999px; border: 1px solid #818cf8; background: rgba(129, 140, 248, 0.24); color: #818cf8; box-shadow: 0 0 10px rgba(129, 140, 248, 0.38); padding: 2px 8px; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 10px; font-weight: 700; } .ds-hud-primary { font-size: 18px; font-weight: 600; line-height: 1.45; color: #f8fafc; text-shadow: 0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95); } .ds-hud-secondary { margin-top: 4px; font-size: 14px; color: #94a3b8; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95); } .ds-tok { display: inline; border-radius: 4px; padding: 0 3px; cursor: pointer; transition: background-color 140ms ease; } .ds-tok:hover { background: rgba(129, 140, 248, 0.35); } .ds-tok-l1 { border-bottom: 2px solid #fb923c; background: rgba(251, 146, 60, 0.16); } .ds-tok-l2 { border-bottom: 2px solid #38bdf8; background: rgba(56, 189, 248, 0.13); } .ds-tok-l3 { border-bottom: 2px solid #34d399; background: rgba(52, 211, 153, 0.1); } .ds-tok-selected { background: rgba(129, 140, 248, 0.75); color: #ffffff; }"
+    },
+    {
+      "name": "Floating Word Inspector",
+      "kind": "custom",
+      "refersTo": "word-popup",
+      "description": "Dismissible dark glass popover combining instant translation, alternative chips, and save action.",
+      "html": "<div class=\"ds-wpop\"><div class=\"ds-wpop-head\"><div class=\"ds-wpop-title-row\"><strong class=\"ds-wpop-word\">persevere</strong><span class=\"ds-wpop-pos\">verb</span></div><span class=\"ds-wpop-close\">Esc</span></div><div class=\"ds-wpop-card\"><div class=\"ds-wpop-meaning\">наполягати, не здаватися</div><div class=\"ds-wpop-chips\"><span class=\"ds-wpop-chip\">витримати</span><span class=\"ds-wpop-chip\">продовжувати</span><span class=\"ds-wpop-chip\">триматися</span></div></div></div>",
+      "css": ".ds-wpop { width: 340px; background: rgba(15, 17, 23, 0.96); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 16px; padding: 14px; backdrop-filter: blur(12px); box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55); font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #f8fafc; } .ds-wpop-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.14); } .ds-wpop-title-row { display: flex; align-items: center; gap: 8px; } .ds-wpop-word { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; } .ds-wpop-pos { font-size: 10px; font-weight: 600; color: #94a3b8; background: rgba(30, 41, 59, 0.78); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; padding: 2px 6px; } .ds-wpop-close { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 10px; color: #94a3b8; } .ds-wpop-card { margin-top: 10px; background: rgba(30, 41, 59, 0.78); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 10px; } .ds-wpop-meaning { font-size: 14px; font-weight: 600; color: #818cf8; } .ds-wpop-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; } .ds-wpop-chip { background: rgba(15, 17, 23, 0.75); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px; padding: 2px 6px; font-size: 11px; color: #94a3b8; }"
+    },
+    {
+      "name": "FSRS 4-Grade Rating Bar",
+      "kind": "chip",
+      "refersTo": "card-well",
+      "description": "Four semantic spaced-repetition recall buttons with scheduled interval hints.",
+      "html": "<div class=\"ds-fsrs-grid\"><button type=\"button\" class=\"ds-fsrs-btn ds-fsrs-again\"><span>Again</span><small>1m</small></button><button type=\"button\" class=\"ds-fsrs-btn ds-fsrs-hard\"><span>Hard</span><small>10m</small></button><button type=\"button\" class=\"ds-fsrs-btn ds-fsrs-good\"><span>Good</span><small>3d</small></button><button type=\"button\" class=\"ds-fsrs-btn ds-fsrs-easy\"><span>Easy</span><small>7d</small></button></div>",
+      "css": ".ds-fsrs-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 340px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; } .ds-fsrs-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 10px; padding: 8px 6px; font-size: 12px; font-weight: 600; cursor: pointer; border-width: 1px; border-style: solid; transition: background-color 150ms ease, transform 120ms ease; } .ds-fsrs-btn small { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 10px; opacity: 0.85; } .ds-fsrs-btn:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; } .ds-fsrs-btn:active { transform: translateY(1px); } .ds-fsrs-again { background: rgba(244, 63, 94, 0.15); border-color: rgba(244, 63, 94, 0.3); color: #fecdd3; } .ds-fsrs-again:hover { background: rgba(244, 63, 94, 0.25); } .ds-fsrs-hard { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.3); color: #fde68a; } .ds-fsrs-hard:hover { background: rgba(245, 158, 11, 0.25); } .ds-fsrs-good { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3); color: #a7f3d0; } .ds-fsrs-good:hover { background: rgba(16, 185, 129, 0.25); } .ds-fsrs-easy { background: rgba(14, 165, 233, 0.15); border-color: rgba(14, 165, 233, 0.3); color: #bae6fd; } .ds-fsrs-easy:hover { background: rgba(14, 165, 233, 0.25); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Cinema Study Booth",
+    "overview": "LangAI UI pairs low-glare screening-room glass with a calm, focused study desk. Surfaces recede over moving video so subtitles and word lookups never interrupt playback, then settle into a dense, keyboard-drivable workspace inside the browser popup, detached window, or fullscreen trainer.\n\nThe system is strictly dark (`color-scheme: dark`), built from quiet cinema planes, `1px` hairlines, and minimal HUD restraint. It explicitly rejects bright white chrome that glares against video, gamified cartoon clutter (mascots, confetti, arcade badges), opaque blocking modals over playback, and decorative rainbow accents. One theme accent leads focus; semantic hues appear strictly for vocabulary mastery tiers and FSRS recall outcomes.",
+    "keyCharacteristics": [
+      "Quiet cinema planes built on frosted dark glass (`backdrop-filter: blur(6px–12px)`) and `1px` hairlines",
+      "Single-source `--ytai-*` tokens (`src/styles/themes.css`) driving 6 dark themes led by Midnight Glass",
+      "Strict semantic color discipline: one focus accent, three mastery hues (Coral, Cyan, Sage), four FSRS grades",
+      "Compact density for Chrome's `800x600` popup cap with `popupScale` scaling and hover-marquee text protection"
+    ],
+    "rules": [
+      {
+        "name": "The One-Accent Focus Rule",
+        "body": "Only `--ytai-accent` marks active navigation, primary actions, and focus states per theme; never introduce competing hues. Audit test: confirm interactive chrome uses `--ytai-accent` rather than hardcoded Tailwind indigo/violet utilities.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cinema-Safe Darkness Rule",
+        "body": "Every theme preserves `color-scheme: dark` with low-glare backgrounds (`bgRgb` luminance below 20%). Audit test: verify `src/styles/themes.css` contains no light-mode canvas.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Mastery Coding Rule",
+        "body": "Coral, Cyan, Sage, Amber, and Rose appear strictly on vocabulary mastery marks, outcome banners, and FSRS grade controls—never decorative chrome.",
+        "section": "colors"
+      },
+      {
+        "name": "The Video-Over-Chrome Legibility Rule",
+        "body": "Subtitles stay readable even at `0%` backdrop opacity via `paint-order: stroke fill`, `--ytai-text-stroke` (`1.4px–2.2px #000000`), and multi-directional `#000` `--ytai-text-shadow`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hover-Marquee Overflow Rule",
+        "body": "Clipped labels (especially longer `uk` strings) wrap in `.ytai-marquee-wrap` with an edge fade and slow hover/focus pan (disabled under `prefers-reduced-motion: reduce`).",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Glass Plane Rule",
+        "body": "Use translucent tonal stepping (`bg-rgb` wells inside `surface` cards) and `1px` hairlines for hierarchy; reserve `shadow-2xl` strictly for overlays over video or fullscreen frames, and never add decorative glows to cards or buttons.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use `--ytai-*` custom properties from `src/styles/themes.css` across all backgrounds, surfaces, borders, text, and accents so all six dark themes stay synchronized.",
+      "Do step hierarchy with recessed `rgba(var(--ytai-bg-rgb), 0.55–0.72)` wells inside `--ytai-surface` cards and `1px` `--ytai-border` hairlines instead of heavy drop shadows.",
+      "Do wrap constrained button, tab, and header labels in `MarqueeText` so longer `uk` translations stay readable inside the popup.",
+      "Do preserve `--ytai-text-stroke` and multi-directional `#000` `--ytai-text-shadow` on live subtitle text across all backdrop opacities.",
+      "Do honor `prefers-reduced-motion: reduce` and keep HUD transitions crisp (`120ms–200ms`).",
+      "Do reserve `--ytai-vocab-lvl-1..3` and `--ytai-trainer-*` colors strictly for vocabulary mastery states and FSRS outcomes."
+    ],
+    "donts": [
+      "Don't introduce bright white backgrounds, light-mode chrome, or high-glare panels over dark video playback.",
+      "Don't add gamified clutter (mascots, confetti, streak badges, or arcade visual effects) to the trainer or HUD.",
+      "Don't block the video player with opaque modals; keep overlays translucent, compact, and dismissible via `Esc` or outside click.",
+      "Don't hardcode raw Tailwind palette colors where a `--ytai-*` token exists, or hardcode user-facing copy outside `src/i18n/translations.ts`.",
+      "Don't exceed Chrome MV3's `800x600` popup ceiling or introduce unscaled fixed widths that overflow at higher `popupScale` values."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "2b1088f214507898c036dc675af8f253e2570f38e77c02a4a8fddc869b13f0b0"
+  }
+}

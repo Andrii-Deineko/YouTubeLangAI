@@ -28,7 +28,10 @@ import {
   accentBtnStyle,
   mutedTextStyle,
   primaryTextStyle,
-  sectionCardStyle
+  sectionCardStyle,
+  statusErrorStyle,
+  statusSuccessStyle,
+  statusWarnStyle
 } from './styles';
 
 export interface IntegrationsTabProps {
@@ -485,9 +488,12 @@ export function IntegrationsTab({
           {availableModels.length > 0 &&
             settings.llm.model.trim() !== '' &&
             !availableModels.includes(settings.llm.model.trim()) && (
-              <div className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[0.6875rem] text-amber-200">
+              <div
+                style={statusWarnStyle}
+                className="mt-2 flex items-start justify-between gap-2 rounded-xl border px-2.5 py-2 text-[0.6875rem]"
+              >
                 <div className="flex items-start gap-1.5">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>
                     <code className="font-mono">{settings.llm.model}</code> ({t.notInList})
                   </span>
@@ -503,7 +509,11 @@ export function IntegrationsTab({
                       });
                     }
                   }}
-                  className="shrink-0 rounded-lg bg-amber-500/20 px-2 py-1 text-[0.625rem] font-semibold text-amber-100 hover:bg-amber-500/30 cursor-pointer"
+                  style={{
+                    backgroundColor: 'rgba(var(--ytai-trainer-warn-rgb), 0.22)',
+                    color: 'var(--ytai-trainer-warn)'
+                  }}
+                  className="shrink-0 rounded-lg px-2 py-1 text-[0.625rem] font-semibold transition hover:opacity-90 cursor-pointer"
                 >
                   {t.chooseBtn}
                 </button>
@@ -511,7 +521,12 @@ export function IntegrationsTab({
             )}
 
           {modelsError && (
-            <div className="mt-1.5 break-all text-[0.6875rem] text-rose-400">{modelsError}</div>
+            <div
+              className="mt-1.5 break-all text-[0.6875rem]"
+              style={{ color: 'var(--ytai-trainer-error)' }}
+            >
+              {modelsError}
+            </div>
           )}
         </div>
 
@@ -597,11 +612,8 @@ export function IntegrationsTab({
 
         {llmStatus && (
           <div
-            className={`flex items-start gap-2 break-all rounded-xl border px-3 py-2 text-xs ${
-              llmStatus.ok
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-            }`}
+            style={llmStatus.ok ? statusSuccessStyle : statusErrorStyle}
+            className="flex items-start gap-2 break-all rounded-xl border px-3 py-2 text-xs"
           >
             {llmStatus.ok ? (
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
@@ -676,11 +688,8 @@ export function IntegrationsTab({
 
         {ankiStatus && (
           <div
-            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
-              ankiStatus.ok
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-            }`}
+            style={ankiStatus.ok ? statusSuccessStyle : statusErrorStyle}
+            className="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs"
           >
             {ankiStatus.ok ? (
               <CheckCircle2 className="h-4 w-4 shrink-0" />

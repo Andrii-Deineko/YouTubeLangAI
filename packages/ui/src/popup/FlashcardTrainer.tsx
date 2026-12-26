@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
   Eye,
   RotateCcw,
-  Sparkles
+  SlidersHorizontal,
+  Subtitles
 } from 'lucide-react';
 import type { UiLanguage, UserSettings, VocabularyCard } from '@langai/contracts';
 import {
@@ -113,6 +114,28 @@ export function FlashcardTrainer({
   const [pendingExtraSynonym, setPendingExtraSynonym] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const handlePointerDown = (event: MouseEvent): void => {
+      if (filtersRef.current && !filtersRef.current.contains(event.target as Node)) {
+        setFiltersOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setFiltersOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [filtersOpen]);
   const [roundNonce, setRoundNonce] = useState(0);
 
   // Sync activeTrainerLang from settings when loaded
@@ -384,7 +407,7 @@ export function FlashcardTrainer({
           borderColor: 'var(--ytai-border)'
         }}
       >
-        <Sparkles className="h-10 w-10" style={{ color: 'var(--ytai-accent)' }} />
+        <Subtitles className="h-10 w-10" style={{ color: 'var(--ytai-accent)' }} />
         <h2 className="mt-3 text-base font-semibold" style={{ color: 'var(--ytai-text-primary)' }}>
           {t.emptyVocabTitle}
         </h2>
@@ -413,86 +436,172 @@ export function FlashcardTrainer({
     );
   }
 
-  const topControls = (
-    <div className="space-y-2">
-      {/* Dynamic Language Dropdown + Trainer Mode Selector */}
-      <div className="flex items-center gap-2">
-        <select
-          value={effectiveLangFilter}
-          onChange={(e) => handleLangChange(e.target.value)}
-          style={{
-            backgroundColor: 'var(--ytai-surface)',
-            borderColor: 'var(--ytai-border)',
-            color: 'var(--ytai-text-primary)'
-          }}
-          className="min-w-0 flex-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium focus:outline-none cursor-pointer"
-        >
-          {langOptions.map((opt) => (
-            <option key={opt.code} value={opt.code}>
-              {opt.label} ({opt.totalCount} · {opt.dueCount} {t.filterDue.toLowerCase()})
-            </option>
-          ))}
-        </select>
+  const activeLangSummary =
+    effectiveLangFilter === 'mix' ? t.langFilterMix : formatShortLangCode(effectiveLangFilter);
+  const modeShortLabel =
+    trainerMode === 'auto'
+      ? 'Auto'
+      : trainerMode === 'level1'
+        ? 'L1'
+        : trainerMode === 'level2'
+          ? 'L2'
+          : trainerMode === 'level3'
+            ? 'L3'
+            : t.trainerClassicBadge;
+  const activeFilterCount =
+    (effectiveLangFilter !== 'mix' ? 1 : 0) +
+    (trainerMode !== 'auto' ? 1 : 0) +
+    (sourceFilter !== 'all' ? 1 : 0);
 
-        <select
-          value={trainerMode}
-          onChange={(e) => {
-            setTrainerMode(e.target.value as TrainerMode);
-            resetCardInteraction();
-          }}
-          style={{
-            backgroundColor: 'var(--ytai-surface)',
-            borderColor: 'var(--ytai-border)',
-            color: 'var(--ytai-text-primary)'
-          }}
-          className="shrink-0 rounded-xl border px-2 py-1.5 text-xs font-medium focus:outline-none cursor-pointer"
-        >
-          <option value="auto">{t.trainerModeAuto}</option>
-          <option value="level1">{t.trainerModeLevel1}</option>
-          <option value="level2">{t.trainerModeLevel2}</option>
-          <option value="level3">{t.trainerModeLevel3}</option>
-          <option value="classic">{t.trainerModeClassic}</option>
-        </select>
-      </div>
+  const filterPopoverControl = (
+    <div ref={filtersRef} className="relative shrink-0">
+      <button
+        type="button"
+        aria-expanded={filtersOpen}
+        aria-haspopup="dialog"
+        title={t.trainerFiltersBtn}
+        onClick={() => setFiltersOpen((prev) => !prev)}
+        style={
+          filtersOpen || activeFilterCount > 0
+            ? {
+                backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.18)',
+                borderColor: 'rgba(var(--ytai-accent-rgb), 0.42)',
+                color: 'var(--ytai-accent)'
+              }
+            : {
+                backgroundColor: 'var(--ytai-surface)',
+                borderColor: 'var(--ytai-border)',
+                color: 'var(--ytai-text-secondary)'
+              }
+        }
+        className="flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition hover:opacity-90 cursor-pointer"
+      >
+        <SlidersHorizontal className="h-3 w-3 shrink-0" />
+        <span className="max-w-[8.5rem] truncate">
+          {activeLangSummary} · {modeShortLabel}
+        </span>
+        {activeFilterCount > 0 && (
+          <span
+            className="rounded-full px-1 font-mono text-[10px] font-bold leading-tight"
+            style={{
+              backgroundColor: 'var(--ytai-accent)',
+              color: 'var(--ytai-accent-fg, #0f1117)'
+            }}
+          >
+            {activeFilterCount}
+          </span>
+        )}
+      </button>
 
-      {/* Platform Source Tabs */}
-      {sourceTabs.length > 2 && (
+      {filtersOpen && (
         <div
-          className="flex items-center gap-1 overflow-x-auto rounded-xl border p-1 text-xs"
+          className="absolute right-0 top-full z-20 mt-1.5 w-64 space-y-2.5 rounded-xl border p-3 shadow-2xl"
           style={{
-            backgroundColor: 'var(--ytai-surface)',
-            borderColor: 'var(--ytai-border)'
+            backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.96)',
+            borderColor: 'var(--ytai-border)',
+            backdropFilter: 'blur(var(--ytai-backdrop-blur, 12px))'
           }}
         >
-          {sourceTabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              title={tab.label}
-              onClick={() => {
-                setSourceFilter(tab.id);
-                setPracticeAllMode(false);
-                setPracticeQueueIds([]);
-                setRetryQueue([]);
+          <div className="space-y-1">
+            <label
+              className="block text-[10px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+            >
+              {t.trainerFiltersLangLabel}
+            </label>
+            <select
+              value={effectiveLangFilter}
+              onChange={(e) => handleLangChange(e.target.value)}
+              style={{
+                backgroundColor: 'var(--ytai-surface)',
+                borderColor: 'var(--ytai-border)',
+                color: 'var(--ytai-text-primary)'
+              }}
+              className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer"
+            >
+              {langOptions.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.label} ({opt.totalCount} · {opt.dueCount} {t.filterDue.toLowerCase()})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label
+              className="block text-[10px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+            >
+              {t.trainerFiltersModeLabel}
+            </label>
+            <select
+              value={trainerMode}
+              onChange={(e) => {
+                setTrainerMode(e.target.value as TrainerMode);
                 resetCardInteraction();
               }}
-              style={
-                sourceFilter === tab.id
-                  ? {
-                      backgroundColor: 'var(--ytai-accent)',
-                      color: 'var(--ytai-accent-fg, #ffffff)'
-                    }
-                  : { color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }
-              }
-              className={`ytai-marquee-btn flex min-w-0 flex-1 items-center justify-center rounded-lg px-2 py-1 text-center font-medium transition cursor-pointer ${
-                sourceFilter === tab.id
-                  ? 'shadow'
-                  : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
-              }`}
+              style={{
+                backgroundColor: 'var(--ytai-surface)',
+                borderColor: 'var(--ytai-border)',
+                color: 'var(--ytai-text-primary)'
+              }}
+              className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer"
             >
-              <MarqueeText>{tab.label}</MarqueeText>
-            </button>
-          ))}
+              <option value="auto">{t.trainerModeAuto}</option>
+              <option value="level1">{t.trainerModeLevel1}</option>
+              <option value="level2">{t.trainerModeLevel2}</option>
+              <option value="level3">{t.trainerModeLevel3}</option>
+              <option value="classic">{t.trainerModeClassic}</option>
+            </select>
+          </div>
+
+          {sourceTabs.length > 2 && (
+            <div className="space-y-1">
+              <div
+                className="text-[10px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+              >
+                {t.trainerFiltersSourceLabel}
+              </div>
+              <div
+                className="flex flex-wrap items-center gap-1 rounded-lg border p-1 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--ytai-surface)',
+                  borderColor: 'var(--ytai-border)'
+                }}
+              >
+                {sourceTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    title={tab.label}
+                    onClick={() => {
+                      setSourceFilter(tab.id);
+                      setPracticeAllMode(false);
+                      setPracticeQueueIds([]);
+                      setRetryQueue([]);
+                      resetCardInteraction();
+                    }}
+                    style={
+                      sourceFilter === tab.id
+                        ? {
+                            backgroundColor: 'var(--ytai-accent)',
+                            color: 'var(--ytai-accent-fg, #0f1117)'
+                          }
+                        : { color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }
+                    }
+                    className={`ytai-marquee-btn flex min-w-0 flex-1 items-center justify-center rounded-md px-2 py-1 text-center font-medium transition cursor-pointer ${
+                      sourceFilter === tab.id
+                        ? 'shadow-sm'
+                        : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
+                    }`}
+                  >
+                    <MarqueeText>{tab.label}</MarqueeText>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -500,8 +609,8 @@ export function FlashcardTrainer({
 
   if (!activeCard) {
     return (
-      <div className="space-y-3">
-        {topControls}
+      <div className="space-y-2">
+        <div className="flex items-center justify-end">{filterPopoverControl}</div>
         <div
           className="flex flex-col items-center justify-center rounded-2xl border p-8 text-center"
           style={{
@@ -509,7 +618,7 @@ export function FlashcardTrainer({
             borderColor: 'var(--ytai-border)'
           }}
         >
-          <CheckCircle2 className="h-11 w-11 text-emerald-400" />
+          <CheckCircle2 className="h-11 w-11" style={{ color: 'var(--ytai-trainer-correct)' }} />
           <h2 className="mt-3 text-lg font-semibold" style={{ color: 'var(--ytai-text-primary)' }}>
             {t.allCaughtUp}
           </h2>
@@ -526,7 +635,7 @@ export function FlashcardTrainer({
               onClick={startPracticeAll}
               style={{
                 backgroundColor: 'var(--ytai-accent)',
-                color: 'var(--ytai-accent-fg, #ffffff)'
+                color: 'var(--ytai-accent-fg, #0f1117)'
               }}
               className="mt-4 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold shadow transition hover:opacity-90 cursor-pointer"
             >
@@ -557,15 +666,13 @@ export function FlashcardTrainer({
     activeCard.aiExplanation?.contextualTranslation || activeCard.translation;
 
   return (
-    <div className="space-y-3">
-      {topControls}
-
-      {/* Progress Bar */}
+    <div className="space-y-2">
+      {/* Unified Compact Study Header + Filters Popover */}
       <div
-        className="flex items-center justify-between text-xs"
+        className="flex items-center justify-between gap-2 text-xs"
         style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
       >
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span
             className="rounded-full px-2 py-0.5 font-medium"
             style={{
@@ -595,26 +702,27 @@ export function FlashcardTrainer({
           >
             {getCardStateLabel(activeCard.fsrsState.state)}
           </span>
+          {practiceAllMode && (
+            <button
+              type="button"
+              onClick={() => {
+                setPracticeAllMode(false);
+                setRetryQueue([]);
+                resetCardInteraction();
+              }}
+              className="text-[11px] font-medium transition hover:opacity-80 cursor-pointer"
+              style={{ color: 'var(--ytai-accent)' }}
+            >
+              {t.exitFreePractice}
+            </button>
+          )}
         </div>
-        {practiceAllMode && (
-          <button
-            type="button"
-            onClick={() => {
-              setPracticeAllMode(false);
-              setRetryQueue([]);
-              resetCardInteraction();
-            }}
-            className="transition hover:opacity-80 cursor-pointer"
-            style={{ color: 'var(--ytai-accent)' }}
-          >
-            {t.exitFreePractice}
-          </button>
-        )}
+        {filterPopoverControl}
       </div>
 
       {/* Card Surface */}
       <div
-        className="overflow-hidden rounded-2xl border shadow-xl transition-colors"
+        className="overflow-hidden rounded-2xl border transition-colors"
         style={{
           backgroundColor: 'var(--ytai-surface)',
           borderColor: 'var(--ytai-border)'
@@ -633,7 +741,7 @@ export function FlashcardTrainer({
                 style={{
                   backgroundColor: 'var(--ytai-accent)',
                   borderColor: 'rgba(255,255,255,0.25)',
-                  color: 'var(--ytai-accent-fg, #ffffff)'
+                  color: 'var(--ytai-accent-fg, #0f1117)'
                 }}
               >
                 {cardLangBadge}
@@ -680,7 +788,7 @@ export function FlashcardTrainer({
                     className="inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 font-mono text-[11px] font-extrabold tracking-wider"
                     style={{
                       backgroundColor: 'var(--ytai-accent)',
-                      color: 'var(--ytai-accent-fg, #ffffff)'
+                      color: 'var(--ytai-accent-fg, #0f1117)'
                     }}
                   >
                     {cardLangBadge}
@@ -786,7 +894,7 @@ export function FlashcardTrainer({
                 onClick={() => setRevealed(true)}
                 style={{
                   backgroundColor: 'var(--ytai-accent)',
-                  color: 'var(--ytai-accent-fg, #ffffff)'
+                  color: 'var(--ytai-accent-fg, #0f1117)'
                 }}
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold shadow transition hover:opacity-90 cursor-pointer"
               >

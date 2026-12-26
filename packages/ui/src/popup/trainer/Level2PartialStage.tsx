@@ -226,7 +226,7 @@ export function Level2PartialStage({
           disabled={!inputValue.trim()}
           style={{
             backgroundColor: 'var(--ytai-accent)',
-            color: 'var(--ytai-accent-fg, #ffffff)'
+            color: 'var(--ytai-accent-fg, #0f1117)'
           }}
           className="flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold shadow transition hover:opacity-90 disabled:opacity-40 cursor-pointer"
         >

@@ -365,7 +365,10 @@ export function CurrentSiteBanner({
       {status.customDomainEnabled ? (
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+            <span
+              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{ backgroundColor: 'var(--ytai-trainer-correct)' }}
+            />
             <span
               className="truncate font-mono text-[0.6875rem] font-medium"
               style={{ color: 'var(--ytai-text-primary)' }}
@@ -401,7 +404,10 @@ export function CurrentSiteBanner({
       ) : isLegacyModuleActive ? (
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+            <span
+              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{ backgroundColor: 'var(--ytai-trainer-correct)' }}
+            />
             <span
               className="truncate font-mono text-[0.6875rem] font-medium"
               style={{ color: 'var(--ytai-text-primary)' }}
@@ -464,7 +470,10 @@ export function CurrentSiteBanner({
               className="flex min-w-0 items-center gap-1 text-[0.625rem]"
               style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
             >
-              <ShieldAlert className="h-3 w-3 shrink-0 text-amber-400" />
+              <ShieldAlert
+                className="h-3 w-3 shrink-0"
+                style={{ color: 'var(--ytai-trainer-warn)' }}
+              />
               <span className="truncate">
                 {t.iframeDetectedHint(status.crossOriginIframeHosts[0] ?? '')}
               </span>
@@ -491,7 +500,14 @@ export function CurrentSiteBanner({
         )}
 
       {errorMsg && (
-        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[0.625rem] text-rose-300">
+        <div
+          style={{
+            backgroundColor: 'rgba(var(--ytai-trainer-error-rgb), 0.14)',
+            borderColor: 'rgba(var(--ytai-trainer-error-rgb), 0.34)',
+            color: 'var(--ytai-trainer-error)'
+          }}
+          className="rounded-lg border px-2 py-1 text-[0.625rem]"
+        >
           {errorMsg}
         </div>
       )}

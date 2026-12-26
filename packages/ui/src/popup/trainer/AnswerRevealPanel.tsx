@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { ArrowRight, Volume2 } from 'lucide-react';
+import { Volume2 } from 'lucide-react';
 import type { UiLanguage, VocabularyCard } from '@langai/contracts';
 import type { Grade, GradePreview } from '@langai/storage';
 import type { TypoDiffChar } from '@langai/subtitle-kit';
@@ -40,11 +40,11 @@ export function AnswerRevealPanel({
     Easy: t.ratingEasy
   };
 
-  const buttonStyleByLabel: Record<'Again' | 'Hard' | 'Good' | 'Easy', string> = {
-    Again: 'border-rose-500/30 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25',
-    Hard: 'border-amber-500/30 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25',
-    Good: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25',
-    Easy: 'border-sky-500/30 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+  const buttonClassByLabel: Record<'Again' | 'Hard' | 'Good' | 'Easy', string> = {
+    Again: 'ytai-rating-again',
+    Hard: 'ytai-rating-hard',
+    Good: 'ytai-rating-good',
+    Easy: 'ytai-rating-easy'
   };
 
   return (
@@ -56,18 +56,18 @@ export function AnswerRevealPanel({
           style={
             outcome.kind === 'exact'
               ? {
-                  backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                  backgroundColor: 'rgba(var(--ytai-trainer-correct-rgb), 0.14)',
                   borderColor: 'var(--ytai-trainer-correct)',
                   color: 'var(--ytai-trainer-correct)'
                 }
               : outcome.kind === 'typo'
                 ? {
-                    backgroundColor: 'rgba(251, 191, 36, 0.14)',
+                    backgroundColor: 'rgba(var(--ytai-trainer-warn-rgb), 0.14)',
                     borderColor: 'var(--ytai-trainer-warn)',
                     color: 'var(--ytai-trainer-warn)'
                   }
                 : {
-                    backgroundColor: 'rgba(244, 63, 94, 0.14)',
+                    backgroundColor: 'rgba(var(--ytai-trainer-error-rgb), 0.14)',
                     borderColor: 'var(--ytai-trainer-error)',
                     color: 'var(--ytai-trainer-error)'
                   }
@@ -220,24 +220,7 @@ export function AnswerRevealPanel({
           </div>
         )}
 
-      {/* Quick Continue Button for Recommended Grade */}
-      {recommendedGrade !== null && (
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={() => onGrade(recommendedGrade)}
-          style={{
-            backgroundColor: 'var(--ytai-accent)',
-            color: 'var(--ytai-accent-fg, #ffffff)'
-          }}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
-        >
-          <span>{t.trainerNextCardBtn}</span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </button>
-      )}
-
-      {/* 4 Manual FSRS Rating Buttons */}
+      {/* 4 Manual FSRS Rating Buttons (Recommended highlighted with [Enter]) */}
       <div className="grid grid-cols-4 gap-2 pt-0.5">
         {gradePreviews.map((item: GradePreview, idx: number) => {
           const isRecommended = recommendedGrade === item.grade;
@@ -248,22 +231,22 @@ export function AnswerRevealPanel({
               disabled={submitting}
               onClick={() => onGrade(item.grade)}
               className={`relative flex flex-col items-center rounded-xl border px-2 py-2 transition disabled:opacity-50 cursor-pointer ${
-                buttonStyleByLabel[item.label]
+                buttonClassByLabel[item.label]
               } ${isRecommended ? 'ring-2 ring-[var(--ytai-accent)]' : ''}`}
             >
               <span className="text-xs font-semibold">{ratingLabelMap[item.label]}</span>
-              <span className="mt-0.5 text-[10px] opacity-80">
+              <span className="mt-0.5 text-[10px] opacity-85">
                 {item.interval} · [{idx + 1}]
               </span>
               {isRecommended && (
                 <span
-                  className="mt-0.5 rounded px-1 text-[9px] font-bold uppercase"
+                  className="mt-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none"
                   style={{
-                    backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.28)',
-                    color: 'var(--ytai-text-primary)'
+                    backgroundColor: 'var(--ytai-accent)',
+                    color: 'var(--ytai-accent-fg, #0f1117)'
                   }}
                 >
-                  {t.trainerRecommendedTag}
+                  [Enter]
                 </span>
               )}
             </button>

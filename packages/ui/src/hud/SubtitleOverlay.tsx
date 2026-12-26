@@ -924,7 +924,7 @@ export function SubtitleOverlay({
                     style={{
                       color: isTranslationOnly
                         ? 'var(--ytai-text-primary)'
-                        : 'var(--ytai-text-secondary)',
+                        : 'var(--ytai-subtitle-secondary, var(--ytai-text-secondary))',
                       fontSize: `${translatedFontSize}px`,
                       lineHeight: 1.22,
                       marginTop: primaryCue && (!isTranslationOnly || isAltRevealed) ? '4px' : '0px',

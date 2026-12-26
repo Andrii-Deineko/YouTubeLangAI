@@ -203,7 +203,7 @@ export function VocabularyList({
                   filter === tab
                     ? {
                         backgroundColor: 'var(--ytai-accent)',
-                        color: 'var(--ytai-accent-fg, #ffffff)'
+                        color: 'var(--ytai-accent-fg, #0f1117)'
                       }
                     : {
                         color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
@@ -221,8 +221,12 @@ export function VocabularyList({
           </div>
 
           <span
-            className="hidden shrink-0 whitespace-nowrap text-[11px] tabular-nums sm:inline"
-            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+            className="shrink-0 whitespace-nowrap rounded-md border px-1.5 py-1 font-mono text-[10px] font-semibold tabular-nums"
+            style={{
+              backgroundColor: 'var(--ytai-control-bg)',
+              borderColor: 'var(--ytai-border)',
+              color: 'var(--ytai-text-secondary)'
+            }}
           >
             {filteredCards.length}/{cards.length}
           </span>
@@ -247,7 +251,7 @@ export function VocabularyList({
                   sourceFilter === tab.id
                     ? {
                         backgroundColor: 'var(--ytai-accent)',
-                        color: 'var(--ytai-accent-fg, #ffffff)'
+                        color: 'var(--ytai-accent-fg, #0f1117)'
                       }
                     : { color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }
                 }
@@ -398,7 +402,7 @@ export function VocabularyList({
                           void onDeleteCard(card.id);
                         }}
                         style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-                        className="rounded-lg p-1 hover:bg-rose-500/15 hover:text-rose-400"
+                        className="ytai-danger-hover rounded-lg p-1 transition cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

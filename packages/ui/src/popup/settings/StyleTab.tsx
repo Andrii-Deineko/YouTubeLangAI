@@ -62,14 +62,17 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
           borderColor: 'var(--ytai-border)',
           minHeight: '5.75rem',
           background:
-            'radial-gradient(circle at 22% 28%, rgba(var(--ytai-accent-rgb), 0.16), transparent 52%), linear-gradient(180deg, #11131a 0%, #090a0e 100%)'
+            'radial-gradient(circle at 22% 28%, rgba(var(--ytai-accent-rgb), 0.16), transparent 52%), linear-gradient(180deg, rgba(var(--ytai-bg-rgb), 0.96) 0%, rgba(0, 0, 0, 0.98) 100%)'
         }}
       >
-        <span className="absolute left-2.5 top-2 font-mono text-[0.5625rem] uppercase tracking-wider text-white/55">
+        <span
+          className="absolute left-2.5 top-2 font-mono text-[0.625rem] uppercase tracking-wider"
+          style={mutedTextStyle}
+        >
           {t.livePreviewLabel}
         </span>
         <span
-          className="absolute right-2.5 top-2 rounded-full border px-1.5 py-0.5 font-mono text-[0.5625rem]"
+          className="absolute right-2.5 top-2 rounded-full border px-1.5 py-0.5 font-mono text-[0.625rem]"
           style={{
             backgroundColor: 'var(--ytai-control-bg)',
             borderColor: 'var(--ytai-border)',
@@ -104,7 +107,7 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
           <div
             className="mt-0.5 leading-snug opacity-95"
             style={{
-              color: currentTheme.textSecondary,
+              color: currentTheme.subtitleSecondary,
               fontSize: `${Math.min(18, Math.max(10, Math.round(currentTransFontSize * 0.72)))}px`,
               ...previewOutlineStyle
             }}

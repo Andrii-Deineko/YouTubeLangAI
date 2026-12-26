@@ -1,0 +1,22 @@
+{
+  "buildPath": "code",
+  "hook": {
+    "enabled": true,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "sans",
+        "createdAt": "2026-12-26T18:27:57.577Z",
+        "reason": "Agent: false positive on UserSettings fontFamily enum key sans in StyleTab reset handler"
+      }
+    ]
+  }
+}

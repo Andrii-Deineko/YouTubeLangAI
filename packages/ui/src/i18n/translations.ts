@@ -80,6 +80,15 @@ export interface UiTranslationStrings {
   subTabPlayer: string;
   subTabKeys: string;
   subTabIntegrations: string;
+  subTabAppearance: string;
+  subTabAiSync: string;
+  addLanguageBtn: string;
+  removeLanguageAria: (label: string) => string;
+  advancedPlaybackTitle: string;
+  trainerFiltersBtn: string;
+  trainerFiltersLangLabel: string;
+  trainerFiltersModeLabel: string;
+  trainerFiltersSourceLabel: string;
   livePreviewLabel: string;
   trackSizesTitle: string;
   typographyTitle: string;
@@ -517,6 +526,15 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     subTabPlayer: 'Player',
     subTabKeys: 'Hotkeys',
     subTabIntegrations: 'AI · Anki',
+    subTabAppearance: 'Style & Keys',
+    subTabAiSync: 'AI & Sync',
+    addLanguageBtn: '+ Add language',
+    removeLanguageAria: (label: string) => `Remove ${label}`,
+    advancedPlaybackTitle: 'Advanced playback',
+    trainerFiltersBtn: 'Filters',
+    trainerFiltersLangLabel: 'Deck language',
+    trainerFiltersModeLabel: 'Review mode',
+    trainerFiltersSourceLabel: 'Platform source',
     livePreviewLabel: 'Live Preview',
     trackSizesTitle: 'Track Sizes (px)',
     typographyTitle: 'Typography & Backdrop',
@@ -961,6 +979,15 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     subTabPlayer: 'Плеєр',
     subTabKeys: 'Клавіші',
     subTabIntegrations: 'AI · Anki',
+    subTabAppearance: 'Стиль і клавіші',
+    subTabAiSync: 'AI і хмара',
+    addLanguageBtn: '+ Додати мову',
+    removeLanguageAria: (label: string) => `Видалити ${label}`,
+    advancedPlaybackTitle: 'Розширене відтворення',
+    trainerFiltersBtn: 'Фільтри',
+    trainerFiltersLangLabel: 'Мова колоди',
+    trainerFiltersModeLabel: 'Режим тренування',
+    trainerFiltersSourceLabel: 'Джерело',
     livePreviewLabel: 'Живий перегляд',
     trackSizesTitle: 'Розмір доріжок (px)',
     typographyTitle: 'Типографіка та підкладка',

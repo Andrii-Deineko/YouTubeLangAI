@@ -7,6 +7,7 @@ export interface ThemeDefinition {
   bgRgb: string;
   textPrimary: string;
   textSecondary: string;
+  subtitleSecondary: string;
   accent: string;
   accentRgb: string;
   accentFg: string;
@@ -27,9 +28,10 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     bgRgb: '15, 17, 23',
     textPrimary: '#F8FAFC',
     textSecondary: '#94A3B8',
+    subtitleSecondary: '#94A3B8',
     accent: '#818CF8',
     accentRgb: '129, 140, 248',
-    accentFg: '#FFFFFF',
+    accentFg: '#0F1117',
     border: 'rgba(255, 255, 255, 0.14)',
     surface: 'rgba(30, 41, 59, 0.78)',
     textShadow:
@@ -45,7 +47,8 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     tagline: 'Cinema yellow translation & deep shadows for video',
     bgRgb: '10, 10, 10',
     textPrimary: '#FFFFFF',
-    textSecondary: '#FDE047',
+    textSecondary: '#B8B2A6',
+    subtitleSecondary: '#FDE047',
     accent: '#F59E0B',
     accentRgb: '245, 158, 11',
     accentFg: '#111827',
@@ -64,10 +67,11 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     tagline: 'Cool Scandinavian slate and arctic ice',
     bgRgb: '30, 36, 48',
     textPrimary: '#ECEFF4',
-    textSecondary: '#88C0D0',
-    accent: '#5E81AC',
-    accentRgb: '94, 129, 172',
-    accentFg: '#FFFFFF',
+    textSecondary: '#A7C5D3',
+    subtitleSecondary: '#88C0D0',
+    accent: '#88C0D0',
+    accentRgb: '136, 192, 208',
+    accentFg: '#1E2430',
     border: 'rgba(136, 192, 208, 0.24)',
     surface: 'rgba(46, 52, 64, 0.86)',
     textShadow:
@@ -84,6 +88,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     bgRgb: '28, 25, 23',
     textPrimary: '#F5F5F4',
     textSecondary: '#D6D3D1',
+    subtitleSecondary: '#D6D3D1',
     accent: '#F97316',
     accentRgb: '249, 115, 22',
     accentFg: '#1C1917',
@@ -102,11 +107,12 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     tagline: 'Deep obsidian with muted dark forest emerald',
     bgRgb: '8, 12, 10',
     textPrimary: '#E6F4EE',
-    textSecondary: '#7AB89F',
-    accent: '#2D8A6B',
-    accentRgb: '45, 138, 107',
-    accentFg: '#F0FDF4',
-    border: 'rgba(62, 138, 112, 0.26)',
+    textSecondary: '#86C4AB',
+    subtitleSecondary: '#7AB89F',
+    accent: '#34B388',
+    accentRgb: '52, 179, 136',
+    accentFg: '#08100D',
+    border: 'rgba(62, 158, 126, 0.28)',
     surface: 'rgba(13, 38, 30, 0.72)',
     textShadow:
       '0 0 2px #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.95)',
@@ -122,6 +128,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
     bgRgb: '0, 0, 0',
     textPrimary: '#F4F4F5',
     textSecondary: '#A1A1AA',
+    subtitleSecondary: '#A1A1AA',
     accent: '#D6D3CB',
     accentRgb: '214, 211, 203',
     accentFg: '#09090B',

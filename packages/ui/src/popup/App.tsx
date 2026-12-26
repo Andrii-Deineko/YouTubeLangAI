@@ -4,8 +4,7 @@ import {
   ExternalLink,
   GraduationCap,
   Maximize2,
-  Settings as SettingsIcon,
-  Sparkles
+  Settings as SettingsIcon
 } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
@@ -25,6 +24,7 @@ import {
 } from '@langai/storage';
 import { getUiStrings } from '../i18n/translations';
 import { getChromeUiGlobal } from '../utils/chromeGlobal';
+import { BrandMark } from './BrandMark';
 import { CurrentSiteBanner } from './CurrentSiteBanner';
 import { FlashcardTrainer } from './FlashcardTrainer';
 import { MarqueeText } from './MarqueeText';
@@ -289,7 +289,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
       className={`transition-colors duration-200 ${
         isFullscreen
           ? 'min-h-screen w-full px-6 py-8'
-          : 'flex h-full w-full flex-col overflow-hidden p-3'
+          : 'flex h-full w-full flex-col overflow-hidden p-2.5'
       }`}
     >
       <div
@@ -308,29 +308,18 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
         }
       >
         {/* Header */}
-        <header className="mb-2.5 flex shrink-0 items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl shadow-lg transition-colors"
-              style={{
-                backgroundColor: 'var(--ytai-accent)',
-                boxShadow: '0 4px 14px rgba(var(--ytai-accent-rgb), 0.35)'
-              }}
-            >
-              <Sparkles
-                className="h-4 w-4"
-                style={{ color: 'var(--ytai-accent-fg, #ffffff)' }}
-              />
-            </div>
+        <header className="mb-2 flex shrink-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <BrandMark className="h-8 w-8 shrink-0" />
             <div className="min-w-0">
               <h1
-                className="truncate text-sm font-bold tracking-tight"
+                className="truncate text-sm font-bold leading-tight tracking-tight"
                 style={{ color: 'var(--ytai-text-primary)' }}
               >
                 {t.appTitle}
               </h1>
               <p
-                className="truncate text-[0.6875rem]"
+                className="truncate text-[0.6875rem] leading-tight"
                 style={{ color: 'var(--ytai-text-secondary)' }}
               >
                 {t.wordsDue(cards.length, dueCount)}
@@ -339,36 +328,38 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
           </div>
 
           {!isFullscreen && (
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               {!isDetachedWindow && (
                 <button
                   type="button"
                   title={t.openTallWindow}
+                  aria-label={t.openTallWindow}
                   onClick={openTallWindow}
                   style={{
                     backgroundColor: 'var(--ytai-surface)',
                     borderColor: 'var(--ytai-border)',
                     color: 'var(--ytai-text-secondary)'
                   }}
-                  className="ytai-marquee-btn flex max-w-[7rem] shrink-0 items-center gap-1 rounded-xl border px-2 py-1.5 text-[0.6875rem] font-medium transition hover:opacity-85 cursor-pointer"
+                  className="ytai-marquee-btn flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border px-2 text-[0.6875rem] font-medium transition hover:opacity-85 cursor-pointer"
                 >
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                  <MarqueeText>{t.tallWindow}</MarqueeText>
+                  <span className="hidden sm:inline">{t.tallWindow}</span>
                 </button>
               )}
               <button
                 type="button"
                 title={t.openFullscreenTrainer}
+                aria-label={t.openFullscreenTrainer}
                 onClick={openFullscreenTrainer}
                 style={{
                   backgroundColor: 'var(--ytai-surface)',
                   borderColor: 'var(--ytai-border)',
                   color: 'var(--ytai-text-secondary)'
                 }}
-                className="ytai-marquee-btn flex max-w-[9rem] shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[0.6875rem] font-medium transition hover:opacity-85 cursor-pointer"
+                className="ytai-marquee-btn flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border px-2 text-[0.6875rem] font-medium transition hover:opacity-85 cursor-pointer"
               >
                 <Maximize2 className="h-3.5 w-3.5 shrink-0" />
-                <MarqueeText>{t.fullscreen}</MarqueeText>
+                <span className="hidden sm:inline">{t.fullscreen}</span>
               </button>
             </div>
           )}
@@ -381,7 +372,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
 
         {/* Navigation Tabs */}
         <nav
-          className="mb-2.5 flex shrink-0 items-center gap-1 rounded-xl border p-1"
+          className="mb-2 flex shrink-0 items-center gap-1 rounded-xl border p-1"
           style={{
             backgroundColor: 'var(--ytai-surface)',
             borderColor: 'var(--ytai-border)'
@@ -395,7 +386,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
               activeTab === 'trainer'
                 ? {
                     backgroundColor: 'var(--ytai-accent)',
-                    color: 'var(--ytai-accent-fg, #ffffff)'
+                    color: 'var(--ytai-accent-fg, #0f1117)'
                   }
                 : {
                     color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
@@ -432,7 +423,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
               activeTab === 'vocabulary'
                 ? {
                     backgroundColor: 'var(--ytai-accent)',
-                    color: 'var(--ytai-accent-fg, #ffffff)'
+                    color: 'var(--ytai-accent-fg, #0f1117)'
                   }
                 : {
                     color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
@@ -456,7 +447,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
               activeTab === 'settings'
                 ? {
                     backgroundColor: 'var(--ytai-accent)',
-                    color: 'var(--ytai-accent-fg, #ffffff)'
+                    color: 'var(--ytai-accent-fg, #0f1117)'
                   }
                 : {
                     color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'

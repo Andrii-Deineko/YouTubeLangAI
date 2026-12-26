@@ -24,11 +24,6 @@ const SERVICE_ENTRIES: readonly ServiceEntrySpec[] = [
     interceptorEntry: 'src/entries/interceptor-youtube.ts'
   },
   {
-    id: 'urplay',
-    contentEntry: 'src/entries/content-urplay.ts',
-    interceptorEntry: 'src/entries/interceptor-urplay.ts'
-  },
-  {
     id: 'universal',
     contentEntry: 'src/entries/content-universal.ts',
     interceptorEntry: 'src/entries/interceptor-universal.ts'

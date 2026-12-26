@@ -22,7 +22,6 @@
     "@langai/ui": "workspace:*",
     "@langai/core": "workspace:*",
     "@langai/service-youtube": "workspace:*",
-    "@langai/service-urplay": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   }

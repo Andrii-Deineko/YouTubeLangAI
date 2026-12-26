@@ -100,9 +100,6 @@ importers:
       '@langai/players':
         specifier: workspace:*
         version: link:../players
-      '@langai/service-urplay':
-        specifier: workspace:*
-        version: link:../services/urplay
       '@langai/service-youtube':
         specifier: workspace:*
         version: link:../services/youtube
@@ -169,18 +166,6 @@ importers:
       zod:
         specifier: ^3.24.2
         version: 3.25.76
-
-  packages/services/urplay:
-    dependencies:
-      '@langai/contracts':
-        specifier: workspace:*
-        version: link:../../contracts
-      '@langai/players':
-        specifier: workspace:*
-        version: link:../../players
-      '@langai/subtitle-kit':
-        specifier: workspace:*
-        version: link:../../subtitle-kit
 
   packages/services/youtube:
     dependencies:

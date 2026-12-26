@@ -259,7 +259,12 @@ export const jwplayerPlugin: PlayerPlugin = {
     const scannedTrackSrcs = new Set<string>();
     let latestAvailableTracks: AvailableTrackOption[] = [];
 
-    const isUrPlay = /(?:^|\.)ur(?:play)?\.se$/i.test(window.location.hostname);
+    const pageLang =
+      typeof document !== 'undefined'
+        ? (document.documentElement?.lang || '').trim().toLowerCase().split(/[-_]/)[0]
+        : '';
+    const prefersSwedish =
+      pageLang === 'sv' || /\.se$/i.test(window.location.hostname);
     const nativeFetch = getNativeFetch();
 
     const fetchAndEmitTrack = (
@@ -280,7 +285,7 @@ export const jwplayerPlugin: PlayerPlugin = {
             if (isValidCueBody(rawText)) {
               const cues = parseSubtitles(rawText);
               if (cues.length > 0) {
-                const defaultLang = isUrPlay ? 'sv' : 'en';
+                const defaultLang = prefersSwedish ? 'sv' : 'en';
                 const explicitLang = track.language
                   ? detectLanguageFromLabel(track.language)
                   : '';
@@ -400,7 +405,7 @@ export const jwplayerPlugin: PlayerPlugin = {
                 }
               }
 
-              // Auto-enable captions on JWPlayer (e.g. UR Play HLS/DASH) so subtitles load without manual click
+              // Auto-enable captions on JWPlayer (e.g. HLS/DASH streams) so subtitles load without manual click
               if (
                 !autoEnabledJwCaptions &&
                 list.length > 1 &&
@@ -429,7 +434,7 @@ export const jwplayerPlugin: PlayerPlugin = {
                   const pool = standardEntries.length > 0 ? standardEntries : validEntries;
                   if (pool.length > 0) {
                     let chosen = pool[0];
-                    if (isUrPlay) {
+                    if (prefersSwedish) {
                       const svEntry = pool.find(({ item }) => {
                         const s = `${item?.label ?? ''} ${item?.language ?? ''}`.toLowerCase();
                         return s.includes('svensk') || /\b(sv|swe|sve)(?:[-_][a-z0-9]+)?\b/.test(s);
@@ -512,7 +517,7 @@ export const jwplayerPlugin: PlayerPlugin = {
       const cues = parseSubtitles(event.rawText);
       if (cues.length === 0) return;
 
-      const defaultLang = isUrPlay ? 'sv' : 'en';
+      const defaultLang = prefersSwedish ? 'sv' : 'en';
       const detectedLang = detectLanguageFromLabelAndCues(event.url, cues, defaultLang);
       lastPostedSubUrl = event.url;
       hasAuthoritativeTrack = true;

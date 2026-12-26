@@ -1,10 +1,8 @@
 import type { ServiceDescriptor, ServicePlugin } from '@langai/contracts';
-import { urplayService } from '@langai/service-urplay';
 import { youtubeService } from '@langai/service-youtube';
 
 export const REGISTERED_SERVICES: readonly ServicePlugin[] = [
-  youtubeService,
-  urplayService
+  youtubeService
 ];
 
 export const SERVICE_DESCRIPTORS: readonly ServiceDescriptor[] = REGISTERED_SERVICES.map(

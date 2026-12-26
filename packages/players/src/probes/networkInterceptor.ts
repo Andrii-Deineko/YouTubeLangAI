@@ -149,10 +149,14 @@ export function pickBestCaptionTrack(
   const standardTracks = valid.filter((t) => !isAccessibilityDescriptionTrack(t));
   const pool = standardTracks.length > 0 ? standardTracks : valid;
 
-  const isUrPlay =
-    typeof window !== 'undefined' &&
-    /(?:^|\.)ur(?:play)?\.se$/i.test(window.location.hostname);
-  if (isUrPlay) {
+  const pageLang =
+    typeof document !== 'undefined'
+      ? (document.documentElement?.lang || '').trim().toLowerCase().split(/[-_]/)[0]
+      : '';
+  const prefersSwedish =
+    pageLang === 'sv' ||
+    (typeof window !== 'undefined' && /\.se$/i.test(window.location.hostname));
+  if (prefersSwedish) {
     const svTrack = pool.find((t) => {
       const s = `${t.label ?? ''} ${t.language ?? ''}`.trim().toLowerCase();
       return s.includes('svensk') || /\b(sv|swe|sve)(?:[-_][a-z0-9]+)?\b/.test(s);

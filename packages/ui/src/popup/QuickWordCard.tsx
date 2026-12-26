@@ -187,8 +187,8 @@ export function QuickWordCard({
   const fullLexiconHref = `${cleanPortalUrl}/words/${encodeURIComponent(card.id)}`;
 
   const stabilityDisplay = Number.isFinite(card.fsrsState.stability)
-    ? `${card.fsrsState.stability.toFixed(1)}d`
-    : '0.0d';
+    ? `${card.fsrsState.stability.toFixed(1)}${t.daysShort}`
+    : `0.0${t.daysShort}`;
   const difficultyDisplay = Number.isFinite(card.fsrsState.difficulty)
     ? card.fsrsState.difficulty.toFixed(1)
     : '0.0';
@@ -200,10 +200,9 @@ export function QuickWordCard({
       style={{
         backgroundColor: 'var(--ytai-bg, rgb(var(--ytai-bg-rgb)))',
         borderColor: 'var(--ytai-border)',
-        color: 'var(--ytai-text, var(--ytai-text-primary))',
-        borderRadius: '2px'
+        color: 'var(--ytai-text, var(--ytai-text-primary))'
       }}
-      className="flex flex-col border shadow-xl"
+      className="flex flex-col overflow-hidden rounded-xl border"
     >
       {/* Top Bar: LANG · POS | LVL 1..4 · STAGE · NEXT REVIEW + Close */}
       <div
@@ -248,11 +247,11 @@ export function QuickWordCard({
             type="button"
             onClick={onClose}
             title={t.closeEsc}
+            aria-label={t.closeEsc}
             style={{
-              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))',
-              borderRadius: '2px'
+              color: 'var(--ytai-muted, var(--ytai-text-muted, var(--ytai-text-secondary)))'
             }}
-            className="ytai-ghost-btn flex h-5 w-5 items-center justify-center transition cursor-pointer"
+            className="ytai-ghost-btn flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -286,13 +285,13 @@ export function QuickWordCard({
             type="button"
             onClick={handlePlayAudio}
             title={t.pronunciation}
+            aria-label={t.pronunciation}
             style={{
               backgroundColor: 'var(--ytai-surface)',
               borderColor: 'var(--ytai-border)',
-              color: 'var(--ytai-accent)',
-              borderRadius: '2px'
+              color: 'var(--ytai-accent)'
             }}
-            className="flex h-7 w-7 shrink-0 items-center justify-center border transition hover:opacity-85 cursor-pointer"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition hover:opacity-85 cursor-pointer"
           >
             <Volume2 className="h-3.5 w-3.5" />
           </button>
@@ -379,7 +378,7 @@ export function QuickWordCard({
           </div>
         )}
 
-        {/* Compact FSRS Metrics Line */}
+        {/* Compact Memory Metrics Line */}
         <div
           className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t pt-2 font-mono text-[10px]"
           style={{
@@ -389,11 +388,17 @@ export function QuickWordCard({
         >
           <span className="font-semibold uppercase">{t.fsrsMetrics}</span>
           <span>·</span>
-          <span>reps {card.fsrsState.reps}</span>
+          <span>
+            {t.reviewsMetricLabel} {card.fsrsState.reps}
+          </span>
           <span>·</span>
-          <span>stability {stabilityDisplay}</span>
+          <span>
+            {t.retentionMetricLabel} {stabilityDisplay}
+          </span>
           <span>·</span>
-          <span>difficulty {difficultyDisplay}</span>
+          <span>
+            {t.difficultyMetricLabel} {difficultyDisplay}
+          </span>
         </div>
       </div>
 

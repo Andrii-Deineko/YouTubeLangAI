@@ -18,7 +18,6 @@ import { ToggleSwitch } from '../ToggleSwitch';
 import {
   accentBtnStyle,
   activePillStyle,
-  innerCardStyle,
   mutedTextStyle,
   primaryTextStyle,
   sectionCardStyle,
@@ -366,9 +365,9 @@ export function GeneralTab({
         </div>
       </section>
 
-      {/* Platforms & Sites */}
-      <section className="space-y-2 rounded-2xl border p-3" style={sectionCardStyle}>
-        <div className="flex items-center justify-between">
+      {/* Platforms & Sites (flat single-container list with hairline dividers) */}
+      <section className="rounded-2xl border px-3 py-2.5" style={sectionCardStyle}>
+        <div className="mb-1.5 flex items-center justify-between">
           <span
             className="text-[0.6875rem] font-semibold uppercase tracking-wider"
             style={mutedTextStyle}
@@ -377,205 +376,209 @@ export function GeneralTab({
           </span>
         </div>
 
-        {services.map((svc) => {
-          const status = serviceStatuses[svc.id];
-          const isDynamic = svc.capabilities.dynamicModule;
-          const isEnabled = isDynamic
-            ? Boolean(settings.enabledServices?.[svc.id] ?? status?.enabled ?? false)
-            : true;
-          const isBusy = busyServiceId === svc.id;
-          const svcError = serviceErrors[svc.id];
-          const hostSummary = formatServiceHosts(svc);
+        <div className="divide-y" style={{ borderColor: 'var(--ytai-border)' }}>
+          {services.map((svc) => {
+            const status = serviceStatuses[svc.id];
+            const isDynamic = svc.capabilities.dynamicModule;
+            const isEnabled = isDynamic
+              ? Boolean(settings.enabledServices?.[svc.id] ?? status?.enabled ?? false)
+              : true;
+            const isBusy = busyServiceId === svc.id;
+            const svcError = serviceErrors[svc.id];
+            const hostSummary = formatServiceHosts(svc);
 
-          return (
-            <div key={svc.id} className="space-y-2 rounded-xl border p-2.5" style={innerCardStyle}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <div
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
-                    style={{
-                      backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.16)',
-                      borderColor: 'rgba(var(--ytai-accent-rgb), 0.35)',
-                      color: 'var(--ytai-accent)'
-                    }}
-                  >
-                    {isDynamic ? (
-                      <Film className="h-4 w-4" />
-                    ) : (
-                      <Play className="h-4 w-4 fill-current" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate font-semibold" style={primaryTextStyle}>
-                        {svc.name}
-                      </span>
-                      {isEnabled ? (
-                        <span
-                          title={status?.registered ? `${svc.name} registered` : undefined}
-                          style={statusSuccessStyle}
-                          className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold"
-                        >
-                          <span
-                            className="h-1.5 w-1.5 rounded-full"
-                            style={{ backgroundColor: 'var(--ytai-trainer-correct)' }}
-                          />
-                          {isDynamic ? t.activeBadge : t.builtInBadge}
-                        </span>
+            return (
+              <div
+                key={svc.id}
+                className="space-y-1.5 py-2 first:pt-1"
+                style={{ borderColor: 'var(--ytai-border)' }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                      style={{
+                        backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.14)',
+                        color: 'var(--ytai-accent)'
+                      }}
+                    >
+                      {isDynamic ? (
+                        <Film className="h-3.5 w-3.5" />
                       ) : (
-                        <span
-                          className="shrink-0 rounded border px-1.5 py-0.5 text-[0.625rem]"
-                          style={{
-                            backgroundColor: 'var(--ytai-control-bg)',
-                            borderColor: 'var(--ytai-border)',
-                            color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
-                          }}
-                        >
-                          {t.disabledBadge}
-                        </span>
+                        <Play className="h-3.5 w-3.5 fill-current" />
                       )}
                     </div>
-                    <p className="truncate text-[0.625rem]" style={mutedTextStyle}>
-                      {isDynamic ? t.dynamicServiceDesc(hostSummary) : t.builtInServiceDesc}
-                    </p>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate font-semibold" style={primaryTextStyle}>
+                          {svc.name}
+                        </span>
+                        {isEnabled ? (
+                          <span
+                            title={status?.registered ? `${svc.name} registered` : undefined}
+                            style={statusSuccessStyle}
+                            className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold"
+                          >
+                            <span
+                              className="h-1.5 w-1.5 rounded-full"
+                              style={{ backgroundColor: 'var(--ytai-trainer-correct)' }}
+                            />
+                            {isDynamic ? t.activeBadge : t.builtInBadge}
+                          </span>
+                        ) : (
+                          <span
+                            className="shrink-0 rounded border px-1.5 py-0.5 text-[0.625rem]"
+                            style={{
+                              backgroundColor: 'var(--ytai-control-bg)',
+                              borderColor: 'var(--ytai-border)',
+                              color: 'var(--ytai-text-muted, var(--ytai-text-secondary))'
+                            }}
+                          >
+                            {t.disabledBadge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="truncate text-[0.625rem]" style={mutedTextStyle}>
+                        {isDynamic ? t.dynamicServiceDesc(hostSummary) : t.builtInServiceDesc}
+                      </p>
+                    </div>
                   </div>
+
+                  {isDynamic && (
+                    <ToggleSwitch
+                      checked={isEnabled}
+                      disabled={isBusy}
+                      onChange={(checked) => void handleToggleService(svc, checked)}
+                    />
+                  )}
                 </div>
 
-                {isDynamic && (
-                  <ToggleSwitch
-                    checked={isEnabled}
-                    disabled={isBusy}
-                    onChange={(checked) => void handleToggleService(svc, checked)}
-                  />
+                {svcError && (
+                  <div
+                    style={statusErrorStyle}
+                    className="flex items-center gap-1.5 rounded-lg border p-2 text-[0.625rem]"
+                  >
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>{svcError}</span>
+                  </div>
                 )}
               </div>
+            );
+          })}
 
-              {svcError && (
-                <div
-                  style={statusErrorStyle}
-                  className="flex items-center gap-1.5 rounded-lg border p-2 text-[0.625rem]"
-                >
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span>{svcError}</span>
+          {/* Universal Player Engine */}
+          <div className="py-2" style={{ borderColor: 'var(--ytai-border)' }}>
+            <div className="flex items-center gap-2.5">
+              <div
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                style={{
+                  backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.14)',
+                  color: 'var(--ytai-accent)'
+                }}
+              >
+                <Layers className="h-3.5 w-3.5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate font-semibold" style={primaryTextStyle}>
+                    {t.universalEngineTitle}
+                  </span>
+                  <span
+                    style={statusSuccessStyle}
+                    className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold"
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: 'var(--ytai-trainer-correct)' }}
+                    />
+                    {t.activeBadge}
+                  </span>
                 </div>
+                <p className="truncate text-[0.625rem]" style={mutedTextStyle}>
+                  {t.universalEngineDesc}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Enabled Custom Sites */}
+          <div className="pt-2.5" style={{ borderColor: 'var(--ytai-border)' }}>
+            <div className="mb-1.5 flex items-center justify-between">
+              <span
+                className="text-[0.625rem] font-semibold uppercase tracking-wider"
+                style={mutedTextStyle}
+              >
+                {t.enabledSitesTitle}
+              </span>
+              {customDomains.length > 0 && (
+                <span className="font-mono text-[0.625rem]" style={mutedTextStyle}>
+                  {customDomains.length}
+                </span>
               )}
             </div>
-          );
-        })}
 
-        {/* Universal Player Engine */}
-        <div className="rounded-xl border p-2.5" style={innerCardStyle}>
-          <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
-              style={{
-                backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.16)',
-                borderColor: 'rgba(var(--ytai-accent-rgb), 0.35)',
-                color: 'var(--ytai-accent)'
-              }}
-            >
-              <Layers className="h-4 w-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate font-semibold" style={primaryTextStyle}>
-                  {t.universalEngineTitle}
-                </span>
-                <span
-                  style={statusSuccessStyle}
-                  className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[0.625rem] font-semibold"
-                >
-                  <span
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: 'var(--ytai-trainer-correct)' }}
-                  />
-                  {t.activeBadge}
-                </span>
-              </div>
-              <p className="truncate text-[0.625rem]" style={mutedTextStyle}>
-                {t.universalEngineDesc}
+            {customDomains.length === 0 ? (
+              <p className="text-[0.6875rem] leading-snug" style={mutedTextStyle}>
+                {t.noCustomSitesHint}
               </p>
-            </div>
-          </div>
-        </div>
+            ) : (
+              <div className="divide-y" style={{ borderColor: 'var(--ytai-border)' }}>
+                {customDomains.map((entry) => {
+                  const isRemoving = removingDomain === entry.hostname;
+                  return (
+                    <div
+                      key={entry.hostname}
+                      className="flex items-center justify-between gap-2 py-1.5 first:pt-0.5 last:pb-0"
+                      style={{ borderColor: 'var(--ytai-border)' }}
+                    >
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Globe
+                          className="h-3.5 w-3.5 shrink-0"
+                          style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+                        />
+                        <span
+                          title={entry.originPattern}
+                          className="truncate font-mono text-[0.6875rem] font-medium"
+                          style={primaryTextStyle}
+                        >
+                          {entry.hostname}
+                        </span>
+                      </div>
 
-        {/* Enabled Custom Sites */}
-        <div className="space-y-1.5 border-t pt-2" style={{ borderColor: 'var(--ytai-border)' }}>
-          <div className="flex items-center justify-between">
-            <span
-              className="text-[0.625rem] font-semibold uppercase tracking-wider"
-              style={mutedTextStyle}
-            >
-              {t.enabledSitesTitle}
-            </span>
-            {customDomains.length > 0 && (
-              <span className="font-mono text-[0.625rem]" style={mutedTextStyle}>
-                {customDomains.length}
-              </span>
+                      <button
+                        type="button"
+                        disabled={removingDomain !== null}
+                        aria-label={t.removeSiteAria(entry.hostname)}
+                        onClick={() => void handleRemoveCustomDomain(entry.hostname)}
+                        style={{
+                          borderColor: 'var(--ytai-border)',
+                          color: 'var(--ytai-text-secondary)'
+                        }}
+                        className="ytai-danger-hover flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-[0.6875rem] font-medium transition disabled:opacity-50 cursor-pointer"
+                      >
+                        {isRemoving ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <X className="h-3 w-3" />
+                        )}
+                        <span>{t.removeSiteBtn}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {domainError && (
+              <div
+                style={statusErrorStyle}
+                className="mt-1.5 flex items-center gap-1.5 rounded-lg border p-2 text-[0.625rem]"
+              >
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>{domainError}</span>
+              </div>
             )}
           </div>
-
-          {customDomains.length === 0 ? (
-            <p className="text-[0.6875rem] leading-snug" style={mutedTextStyle}>
-              {t.noCustomSitesHint}
-            </p>
-          ) : (
-            <div className="space-y-1">
-              {customDomains.map((entry) => {
-                const isRemoving = removingDomain === entry.hostname;
-                return (
-                  <div
-                    key={entry.hostname}
-                    className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5"
-                    style={innerCardStyle}
-                  >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <Globe
-                        className="h-3.5 w-3.5 shrink-0"
-                        style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-                      />
-                      <span
-                        title={entry.originPattern}
-                        className="truncate font-mono text-[0.6875rem] font-medium"
-                        style={primaryTextStyle}
-                      >
-                        {entry.hostname}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={removingDomain !== null}
-                      aria-label={t.removeSiteAria(entry.hostname)}
-                      onClick={() => void handleRemoveCustomDomain(entry.hostname)}
-                      style={{
-                        borderColor: 'var(--ytai-border)',
-                        color: 'var(--ytai-text-secondary)'
-                      }}
-                      className="ytai-danger-hover flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[0.625rem] font-medium transition disabled:opacity-50 cursor-pointer"
-                    >
-                      {isRemoving ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <X className="h-3 w-3" />
-                      )}
-                      <span>{t.removeSiteBtn}</span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {domainError && (
-            <div
-              style={statusErrorStyle}
-              className="flex items-center gap-1.5 rounded-lg border p-2 text-[0.625rem]"
-            >
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{domainError}</span>
-            </div>
-          )}
         </div>
       </section>
     </>

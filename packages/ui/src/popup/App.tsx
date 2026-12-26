@@ -485,6 +485,7 @@ export function PopupApp({ services = [], fullscreenUrl }: PopupAppProps): React
                 uiLanguage={settings.uiLanguage}
                 onUpdateCard={handleUpdateCard}
                 onUpdateSettings={handleUpdateSettings}
+                onOpenSettings={() => setActiveTab('settings')}
               />
             </div>
           ) : activeTab === 'vocabulary' ? (

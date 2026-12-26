@@ -515,36 +515,51 @@ export function CloudAccountTab({
         )}
       </section>
 
-      {/* Server & Web Portal Endpoints */}
-      <section className="space-y-2 rounded-2xl border p-3" style={sectionCardStyle}>
-        <div>
-          <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
-            {t.serverUrlLabel}
-          </label>
-          <input
-            type="url"
-            value={serverUrlDraft}
-            onChange={(e) => setServerUrlDraft(e.target.value)}
-            onBlur={() => void commitServerUrl()}
-            placeholder="http://localhost:4000"
-            className="ytai-input w-full rounded-xl border px-3 py-1.5 font-mono text-xs transition"
-          />
-        </div>
+      {/* Self-Hosted Server & Web Portal Endpoints (collapsed by default) */}
+      <details
+        className="group rounded-2xl border px-3 py-2.5"
+        style={sectionCardStyle}
+      >
+        <summary
+          className="flex list-none items-center justify-between gap-2 text-[0.6875rem] font-semibold cursor-pointer select-none"
+          style={mutedTextStyle}
+        >
+          <span>{t.selfHostedServerTitle}</span>
+          <span className="font-mono text-[0.625rem] opacity-75">▾</span>
+        </summary>
+        <div
+          className="mt-2.5 space-y-2 border-t pt-2.5"
+          style={{ borderColor: 'var(--ytai-border)' }}
+        >
+          <div>
+            <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+              {t.serverUrlLabel}
+            </label>
+            <input
+              type="url"
+              value={serverUrlDraft}
+              onChange={(e) => setServerUrlDraft(e.target.value)}
+              onBlur={() => void commitServerUrl()}
+              placeholder="http://localhost:4000"
+              className="ytai-input w-full rounded-xl border px-3 py-1.5 font-mono text-xs transition"
+            />
+          </div>
 
-        <div>
-          <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
-            {t.portalUrlLabel}
-          </label>
-          <input
-            type="url"
-            value={portalUrlDraft}
-            onChange={(e) => setPortalUrlDraft(e.target.value)}
-            onBlur={() => void commitPortalUrl()}
-            placeholder="http://localhost:4173"
-            className="ytai-input w-full rounded-xl border px-3 py-1.5 font-mono text-xs transition"
-          />
+          <div>
+            <label className="mb-1 block text-[0.6875rem]" style={mutedTextStyle}>
+              {t.portalUrlLabel}
+            </label>
+            <input
+              type="url"
+              value={portalUrlDraft}
+              onChange={(e) => setPortalUrlDraft(e.target.value)}
+              onBlur={() => void commitPortalUrl()}
+              placeholder="http://localhost:4173"
+              className="ytai-input w-full rounded-xl border px-3 py-1.5 font-mono text-xs transition"
+            />
+          </div>
         </div>
-      </section>
+      </details>
     </>
   );
 }

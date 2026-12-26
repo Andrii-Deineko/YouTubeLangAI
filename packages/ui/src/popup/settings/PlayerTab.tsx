@@ -555,9 +555,9 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
           </button>
 
           {advancedOpen && (
-            <div className="mt-2 space-y-3">
+            <div className="mt-2 divide-y" style={{ borderColor: 'var(--ytai-border)' }}>
               {/* Adaptive Pause Timer */}
-              <div className="space-y-2 rounded-xl border p-2.5" style={innerCardStyle}>
+              <div className="space-y-2 py-2 first:pt-1" style={{ borderColor: 'var(--ytai-border)' }}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-[0.6875rem] font-medium" style={primaryTextStyle}>
@@ -574,7 +574,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                 </div>
 
                 {settings.adaptivePauseEnabled && (
-                  <div className="space-y-1.5 border-t pt-2" style={{ borderColor: 'var(--ytai-border)' }}>
+                  <div className="space-y-1.5 pt-1">
                     <div className="flex items-center justify-between text-[0.6875rem]">
                       <span style={mutedTextStyle}>{t.adaptivePauseMultiplier}</span>
                       <span className="font-mono font-semibold" style={{ color: 'var(--ytai-accent)' }}>
@@ -613,7 +613,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
               </div>
 
               {/* Cue Slowdown */}
-              <div className="space-y-2 rounded-xl border p-2.5" style={innerCardStyle}>
+              <div className="space-y-2 pt-2.5" style={{ borderColor: 'var(--ytai-border)' }}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-[0.6875rem] font-medium" style={primaryTextStyle}>
@@ -630,7 +630,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                 </div>
 
                 {settings.cueSlowdownEnabled && (
-                  <div className="space-y-2 border-t pt-2" style={{ borderColor: 'var(--ytai-border)' }}>
+                  <div className="space-y-2 pt-1">
                     {/* Base speed */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[0.6875rem]">
@@ -649,7 +649,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                             })
                           }
                           style={{ borderColor: 'var(--ytai-border)' }}
-                          className="ytai-control-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
+                          className="ytai-control-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
                         >
                           <Minus className="h-3 w-3" />
                         </button>
@@ -675,7 +675,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                             })
                           }
                           style={{ borderColor: 'var(--ytai-border)' }}
-                          className="ytai-control-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
+                          className="ytai-control-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
                         >
                           <Plus className="h-3 w-3" />
                         </button>
@@ -703,7 +703,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                             })
                           }
                           style={{ borderColor: 'var(--ytai-border)' }}
-                          className="ytai-control-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
+                          className="ytai-control-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
                         >
                           <Minus className="h-3 w-3" />
                         </button>
@@ -729,7 +729,7 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
                             })
                           }
                           style={{ borderColor: 'var(--ytai-border)' }}
-                          className="ytai-control-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
+                          className="ytai-control-btn flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-35 cursor-pointer"
                         >
                           <Plus className="h-3 w-3" />
                         </button>
@@ -782,8 +782,8 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
         </div>
       </section>
 
-      {/* Player Behavior Switches */}
-      <section className="space-y-1.5 rounded-2xl border p-3" style={sectionCardStyle}>
+      {/* Player Behavior Switches (flat single-container list with dividers) */}
+      <section className="rounded-2xl border px-3 py-2.5" style={sectionCardStyle}>
         <div
           className="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wider"
           style={mutedTextStyle}
@@ -791,56 +791,58 @@ export function PlayerTab({ settings, onUpdateSettings }: PlayerTabProps): React
           {t.behaviorTogglesTitle}
         </div>
 
-        <div
-          className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2"
-          style={innerCardStyle}
-        >
-          <span className="text-[0.6875rem]" style={primaryTextStyle}>
-            {t.toggleOverlay}
-          </span>
-          <ToggleSwitch
-            checked={Boolean(settings.enabled)}
-            onChange={(checked) => void onUpdateSettings({ enabled: checked })}
-          />
-        </div>
-
-        <div
-          className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2"
-          style={innerCardStyle}
-        >
-          <span className="text-[0.6875rem]" style={primaryTextStyle}>
-            {t.toggleDual}
-          </span>
-          <ToggleSwitch
-            checked={dualSubtitlesEnabled}
-            onChange={(checked) =>
-              void onUpdateSettings({ subtitleTrackMode: checked ? 'dual' : 'original' })
-            }
-          />
-        </div>
-
-        {(
-          [
-            { key: 'highlightSavedWords' as const, label: t.toggleHighlightSavedWords },
-            { key: 'autoHideControls' as const, label: t.toggleAutoHide },
-            { key: 'pauseOnAltHold' as const, label: t.toggleAltHold },
-            { key: 'autoPauseOnWordClick' as const, label: t.togglePauseOnWord }
-          ] as const
-        ).map((item) => (
+        <div className="divide-y" style={{ borderColor: 'var(--ytai-border)' }}>
           <div
-            key={item.key}
-            className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2"
-            style={innerCardStyle}
+            className="flex items-center justify-between gap-2 py-2 first:pt-1"
+            style={{ borderColor: 'var(--ytai-border)' }}
           >
             <span className="text-[0.6875rem]" style={primaryTextStyle}>
-              {item.label}
+              {t.toggleOverlay}
             </span>
             <ToggleSwitch
-              checked={Boolean(settings[item.key])}
-              onChange={(checked) => void onUpdateSettings({ [item.key]: checked })}
+              checked={Boolean(settings.enabled)}
+              onChange={(checked) => void onUpdateSettings({ enabled: checked })}
             />
           </div>
-        ))}
+
+          <div
+            className="flex items-center justify-between gap-2 py-2"
+            style={{ borderColor: 'var(--ytai-border)' }}
+          >
+            <span className="text-[0.6875rem]" style={primaryTextStyle}>
+              {t.toggleDual}
+            </span>
+            <ToggleSwitch
+              checked={dualSubtitlesEnabled}
+              onChange={(checked) =>
+                void onUpdateSettings({ subtitleTrackMode: checked ? 'dual' : 'original' })
+              }
+            />
+          </div>
+
+          {(
+            [
+              { key: 'highlightSavedWords' as const, label: t.toggleHighlightSavedWords },
+              { key: 'autoHideControls' as const, label: t.toggleAutoHide },
+              { key: 'pauseOnAltHold' as const, label: t.toggleAltHold },
+              { key: 'autoPauseOnWordClick' as const, label: t.togglePauseOnWord }
+            ] as const
+          ).map((item) => (
+            <div
+              key={item.key}
+              className="flex items-center justify-between gap-2 py-2 last:pb-0"
+              style={{ borderColor: 'var(--ytai-border)' }}
+            >
+              <span className="text-[0.6875rem]" style={primaryTextStyle}>
+                {item.label}
+              </span>
+              <ToggleSwitch
+                checked={Boolean(settings[item.key])}
+                onChange={(checked) => void onUpdateSettings({ [item.key]: checked })}
+              />
+            </div>
+          ))}
+        </div>
       </section>
     </>
   );

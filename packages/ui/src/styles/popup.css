@@ -76,6 +76,20 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ytai-marquee-wrap.is-clipped,
+  .ytai-marquee-btn:hover .ytai-marquee-wrap.is-clipped,
+  .ytai-marquee-btn:focus-visible .ytai-marquee-wrap.is-clipped,
+  .ytai-marquee-wrap.is-clipped:hover {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .ytai-marquee-wrap.is-clipped .ytai-marquee-track {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .ytai-marquee-btn:hover .ytai-marquee-wrap.is-clipped .ytai-marquee-track,
   .ytai-marquee-btn:focus-visible .ytai-marquee-wrap.is-clipped .ytai-marquee-track,
   .ytai-marquee-wrap.is-clipped:hover .ytai-marquee-track {

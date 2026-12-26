@@ -178,7 +178,7 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
                   const next = Math.max(12, currentFontSize - 2);
                   void onUpdateSettings({ subtitleFontSize: next });
                 }}
-                className="ytai-control-btn flex h-6 w-6 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
+                className="ytai-control-btn flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
               >
                 <Minus className="h-3 w-3" />
               </button>
@@ -198,7 +198,7 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
                   const next = Math.min(56, currentFontSize + 2);
                   void onUpdateSettings({ subtitleFontSize: next });
                 }}
-                className="ytai-control-btn flex h-6 w-6 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
+                className="ytai-control-btn flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
               >
                 <Plus className="h-3 w-3" />
               </button>
@@ -220,7 +220,7 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
                   const next = Math.max(12, currentTransFontSize - 2);
                   void onUpdateSettings({ translationFontSize: next });
                 }}
-                className="ytai-control-btn flex h-6 w-6 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
+                className="ytai-control-btn flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
               >
                 <Minus className="h-3 w-3" />
               </button>
@@ -240,7 +240,7 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
                   const next = Math.min(48, currentTransFontSize + 2);
                   void onUpdateSettings({ translationFontSize: next });
                 }}
-                className="ytai-control-btn flex h-6 w-6 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
+                className="ytai-control-btn flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
               >
                 <Plus className="h-3 w-3" />
               </button>

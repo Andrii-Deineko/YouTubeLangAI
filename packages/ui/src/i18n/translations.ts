@@ -438,6 +438,33 @@ export interface UiTranslationStrings {
   iframeDetectedHint: (iframeHost: string) => string;
   allowIframeBtn: (iframeHost: string) => string;
   toggleSiteDomainLabel: (hostname: string) => string;
+
+  // Wave 2 — Export dropdown, plain-language metrics, onboarding & Trainer help
+  exportBtn: string;
+  exportMenuLabel: string;
+  exportingLabel: string;
+  selfHostedServerTitle: string;
+  reviewsMetricLabel: string;
+  retentionMetricLabel: string;
+  difficultyMetricLabel: string;
+  daysShort: string;
+  emptyLangDeckTitle: (lang: string) => string;
+  emptyLangDeckDesc: string;
+  switchToMixBtn: string;
+  quickStartStep1: string;
+  quickStartStep2: string;
+  quickStartStep3: string;
+  quickStartOpenVideoBtn: string;
+  quickStartSettingsBtn: string;
+  trainerHelpTitle: string;
+  trainerHelpShortcutsHeading: string;
+  trainerHelpLevelsHeading: string;
+  trainerHelpShortcutReveal: string;
+  trainerHelpShortcutRecommend: string;
+  trainerHelpShortcutRate: string;
+  trainerHelpLevel1Desc: string;
+  trainerHelpLevel2Desc: string;
+  trainerHelpLevel3Desc: string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
@@ -626,12 +653,12 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     notInList: 'not in list',
     refreshModels: 'Refresh models list (GET /models)',
     chooseBtn: 'Select',
-    fallbackModelLabel: 'Fallback Model (on 503 / 429)',
+    fallbackModelLabel: 'Backup Model',
     doNotUse: 'Do not use',
     currentTag: 'current',
     fallbackPlaceholder: 'Optional (e.g. gemini-3.8-flash-lite / gpt-4o)',
     fallbackHint:
-      'If the primary model is overloaded (503/429), requests automatically route to this model.',
+      'Used automatically if the primary model is temporarily busy or rate-limited.',
     resolvedEndpoint: 'Resolved endpoint:',
     testLlmBtn: 'Test LLM Connection',
     llmPermissionDenied: (origin: string) => `Host permission for ${origin} was denied.`,
@@ -641,7 +668,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     testAnkiBtn: 'Test AnkiConnect',
     ankiConnected: (version: number) => `Connected · AnkiConnect v${version}`,
     cacheCleared: 'Cache Cleared ✓',
-    clearCacheBtn: 'Clear IDB Cache',
+    clearCacheBtn: 'Clear Translation Cache',
 
     // PlayerControls
     disableExt: 'Disable Lang AI',
@@ -821,7 +848,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     pronunciation: 'Pronunciation',
     wordForms: 'Forms',
     synonymsLabel: 'Synonyms',
-    fsrsMetrics: 'FSRS',
+    fsrsMetrics: 'Memory',
     masteryLevel: 'LVL',
     nextReview: 'Next review',
     noAcademicEntry: 'Offline or no lexicon entry found',
@@ -890,9 +917,36 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerWaitingLabel: 'Active · waiting for video player',
     builtInPlatformActive: (serviceName: string) => `${serviceName} active`,
     iframeDetectedHint: (iframeHost: string) =>
-      `Cross-origin player iframe detected (${iframeHost})`,
+      `Embedded video player found on ${iframeHost}`,
     allowIframeBtn: (iframeHost: string) => `Allow ${iframeHost}`,
-    toggleSiteDomainLabel: (hostname: string) => `Toggle universal player on ${hostname}`
+    toggleSiteDomainLabel: (hostname: string) => `Toggle universal player on ${hostname}`,
+
+    // Wave 2 — Export dropdown, plain-language metrics, onboarding & Trainer help
+    exportBtn: 'Export',
+    exportMenuLabel: 'Export vocabulary',
+    exportingLabel: 'Exporting...',
+    selfHostedServerTitle: 'Self-hosted server (Advanced)',
+    reviewsMetricLabel: 'reviews',
+    retentionMetricLabel: 'retention',
+    difficultyMetricLabel: 'difficulty',
+    daysShort: 'd',
+    emptyLangDeckTitle: (lang: string) => `No cards in ${lang} yet`,
+    emptyLangDeckDesc: 'Switch back to all languages or save words while watching in this language.',
+    switchToMixBtn: 'Switch to Mix',
+    quickStartStep1: 'Open any video with subtitles',
+    quickStartStep2: 'Click an unfamiliar word or phrase to inspect it',
+    quickStartStep3: 'Save with S to build your spaced-repetition queue',
+    quickStartOpenVideoBtn: 'Open YouTube',
+    quickStartSettingsBtn: 'Set languages',
+    trainerHelpTitle: 'Trainer guide',
+    trainerHelpShortcutsHeading: 'Keyboard shortcuts',
+    trainerHelpLevelsHeading: 'Mastery stages (Auto)',
+    trainerHelpShortcutReveal: 'Reveal answer',
+    trainerHelpShortcutRecommend: 'Accept recommended rating',
+    trainerHelpShortcutRate: 'Rate Again / Hard / Good / Easy',
+    trainerHelpLevel1Desc: 'L1 · Recognition (multiple choice)',
+    trainerHelpLevel2Desc: 'L2 · Partial recall (first & last letters)',
+    trainerHelpLevel3Desc: 'L3 · Active recall (full word)'
   },
   uk: {
     // Popup navigation & header
@@ -1079,12 +1133,12 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     notInList: 'немає у списку',
     refreshModels: 'Оновити список моделей (GET /models)',
     chooseBtn: 'Обрати',
-    fallbackModelLabel: 'Резервна модель (при 503 / 429)',
+    fallbackModelLabel: 'Резервна модель',
     doNotUse: 'Не використовувати',
     currentTag: 'поточна',
     fallbackPlaceholder: 'Опціонально (напр. gemini-3.8-flash-lite / gpt-4o)',
     fallbackHint:
-      'Якщо основна модель перевантажена (503/429), запит автоматично піде на цю модель.',
+      'Використовується автоматично, якщо основна модель тимчасово перевантажена.',
     resolvedEndpoint: 'Кінцевий URL:',
     testLlmBtn: 'Перевірити підключення LLM',
     llmPermissionDenied: (origin: string) => `Дозвіл доступу до хоста ${origin} відхилено.`,
@@ -1094,7 +1148,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     testAnkiBtn: 'Перевірити AnkiConnect',
     ankiConnected: (version: number) => `Підключено · AnkiConnect v${version}`,
     cacheCleared: 'Кеш очищено ✓',
-    clearCacheBtn: 'Очистити IDB кеш',
+    clearCacheBtn: 'Очистити кеш перекладів',
 
     // PlayerControls
     disableExt: 'Вимкнути Lang AI',
@@ -1277,7 +1331,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     pronunciation: 'Вимова',
     wordForms: 'Форми',
     synonymsLabel: 'Синоніми',
-    fsrsMetrics: 'FSRS',
+    fsrsMetrics: 'Памʼять',
     masteryLevel: 'РІВ',
     nextReview: 'Наступний повтор',
     noAcademicEntry: 'Офлайн або статтю словника не знайдено',
@@ -1346,9 +1400,36 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerWaitingLabel: 'Активно · очікування відеоплеєра',
     builtInPlatformActive: (serviceName: string) => `Активний модуль: ${serviceName}`,
     iframeDetectedHint: (iframeHost: string) =>
-      `Знайдено плеєр у зовнішньому iframe (${iframeHost})`,
+      `Знайдено вбудований відеоплеєр на ${iframeHost}`,
     allowIframeBtn: (iframeHost: string) => `Дозволити ${iframeHost}`,
-    toggleSiteDomainLabel: (hostname: string) => `Перемкнути універсальний плеєр на ${hostname}`
+    toggleSiteDomainLabel: (hostname: string) => `Перемкнути універсальний плеєр на ${hostname}`,
+
+    // Wave 2 — Export dropdown, plain-language metrics, onboarding & Trainer help
+    exportBtn: 'Експорт',
+    exportMenuLabel: 'Експорт словника',
+    exportingLabel: 'Експорт...',
+    selfHostedServerTitle: 'Власний сервер (Додатково)',
+    reviewsMetricLabel: 'повторень',
+    retentionMetricLabel: 'стійкість',
+    difficultyMetricLabel: 'складність',
+    daysShort: 'д',
+    emptyLangDeckTitle: (lang: string) => `Ще немає карток для «${lang}»`,
+    emptyLangDeckDesc: 'Перемкніться на всі мови або збережіть слова під час перегляду цією мовою.',
+    switchToMixBtn: 'Показати всі мови',
+    quickStartStep1: 'Відкрийте будь-яке відео із субтитрами',
+    quickStartStep2: 'Клікніть по незнайомому слову чи фразі для перекладу',
+    quickStartStep3: 'Натисніть S, щоб додати слово в чергу повторень',
+    quickStartOpenVideoBtn: 'Відкрити YouTube',
+    quickStartSettingsBtn: 'Налаштувати мови',
+    trainerHelpTitle: 'Довідка тренажера',
+    trainerHelpShortcutsHeading: 'Клавіші керування',
+    trainerHelpLevelsHeading: 'Рівні засвоєння (Авто)',
+    trainerHelpShortcutReveal: 'Показати відповідь',
+    trainerHelpShortcutRecommend: 'Прийняти рекомендовану оцінку',
+    trainerHelpShortcutRate: 'Оцінити: Знову / Важко / Добре / Легко',
+    trainerHelpLevel1Desc: 'L1 · Впізнавання (вибір із 4 варіантів)',
+    trainerHelpLevel2Desc: 'L2 · Частковий ввід (перша й остання літери)',
+    trainerHelpLevel3Desc: 'L3 · Активне пригадування (повне слово)'
   }
 };
 

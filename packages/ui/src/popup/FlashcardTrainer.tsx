@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Eye,
+  HelpCircle,
   RotateCcw,
   SlidersHorizontal,
   Subtitles
@@ -21,7 +22,7 @@ import {
 } from '@langai/storage';
 import { formatShortLangCode, type McqOption } from '@langai/subtitle-kit';
 import { getUiStrings } from '../i18n/translations';
-import { resolveCardSourceUrl } from '../utils/export';
+import { formatTimestamp, resolveCardSourceUrl } from '../utils/export';
 import { useCardMediaUrl } from './CardThumbnail';
 import { MarqueeText } from './MarqueeText';
 import {
@@ -54,6 +55,7 @@ export interface FlashcardTrainerProps {
   uiLanguage?: UiLanguage;
   onUpdateCard?: (updated: VocabularyCard) => Promise<void>;
   onUpdateSettings?: (partial: Partial<UserSettings>) => Promise<void>;
+  onOpenSettings?: () => void;
 }
 
 function resolveStageForCard(card: VocabularyCard, mode: TrainerMode, forcedStage?: 1 | 2 | 3): ActiveStage {
@@ -84,7 +86,8 @@ export function FlashcardTrainer({
   settings,
   uiLanguage,
   onUpdateCard,
-  onUpdateSettings
+  onUpdateSettings,
+  onOpenSettings
 }: FlashcardTrainerProps): ReactElement {
   const effectiveUiLang = uiLanguage ?? settings?.uiLanguage ?? 'en';
   const t = getUiStrings(effectiveUiLang);
@@ -115,18 +118,25 @@ export function FlashcardTrainer({
   const [submitting, setSubmitting] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const filtersRef = useRef<HTMLDivElement | null>(null);
+  const helpRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!filtersOpen) return;
+    if (!filtersOpen && !helpOpen) return;
     const handlePointerDown = (event: MouseEvent): void => {
-      if (filtersRef.current && !filtersRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (filtersOpen && filtersRef.current && !filtersRef.current.contains(target)) {
         setFiltersOpen(false);
+      }
+      if (helpOpen && helpRef.current && !helpRef.current.contains(target)) {
+        setHelpOpen(false);
       }
     };
     const handleKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         setFiltersOpen(false);
+        setHelpOpen(false);
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
@@ -135,7 +145,7 @@ export function FlashcardTrainer({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [filtersOpen]);
+  }, [filtersOpen, helpOpen]);
   const [roundNonce, setRoundNonce] = useState(0);
 
   // Sync activeTrainerLang from settings when loaded
@@ -399,39 +409,84 @@ export function FlashcardTrainer({
   };
 
   if (cards.length === 0) {
+    const steps = [t.quickStartStep1, t.quickStartStep2, t.quickStartStep3];
     return (
       <div
-        className="flex flex-col items-center justify-center rounded-2xl border p-8 text-center"
+        className="rounded-2xl border p-5"
         style={{
           backgroundColor: 'var(--ytai-surface)',
           borderColor: 'var(--ytai-border)'
         }}
       >
-        <Subtitles className="h-10 w-10" style={{ color: 'var(--ytai-accent)' }} />
-        <h2 className="mt-3 text-base font-semibold" style={{ color: 'var(--ytai-text-primary)' }}>
-          {t.emptyVocabTitle}
-        </h2>
-        <p
-          className="mt-1 max-w-xs text-xs"
-          style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-        >
-          {t.emptyVocabDescPrefix}{' '}
-          <span className="font-semibold" style={{ color: 'var(--ytai-text-primary)' }}>
-            «{t.emptyVocabSaveBtn}»
-          </span>{' '}
-          ({t.emptyVocabOrPress}{' '}
-          <kbd
-            className="rounded border px-1.5 py-0.5 text-[11px]"
+        <div className="flex items-center gap-2.5">
+          <div
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
             style={{
-              backgroundColor: 'var(--ytai-control-bg)',
-              borderColor: 'var(--ytai-border)',
-              color: 'var(--ytai-text-primary)'
+              backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.16)',
+              color: 'var(--ytai-accent)'
             }}
           >
-            S
-          </kbd>
-          ).
-        </p>
+            <Subtitles className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <h2
+              className="text-sm font-bold leading-snug"
+              style={{ color: 'var(--ytai-text-primary)' }}
+            >
+              {t.emptyVocabTitle}
+            </h2>
+            <p
+              className="text-[11px] leading-snug"
+              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+            >
+              {t.emptyVocabDescPrefix} «{t.emptyVocabSaveBtn}» ({t.emptyVocabOrPress}{' '}
+              <kbd className="font-mono font-semibold" style={{ color: 'var(--ytai-text-primary)' }}>
+                S
+              </kbd>
+              ).
+            </p>
+          </div>
+        </div>
+
+        <ol
+          className="mt-4 divide-y text-xs"
+          style={{ borderColor: 'var(--ytai-border)' }}
+        >
+          {steps.map((stepText, idx) => (
+            <li
+              key={stepText}
+              className="flex items-center gap-2.5 py-2 first:pt-1 last:pb-0"
+              style={{ borderColor: 'var(--ytai-border)' }}
+            >
+              <span
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold"
+                style={{
+                  backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.18)',
+                  color: 'var(--ytai-accent)'
+                }}
+              >
+                {idx + 1}
+              </span>
+              <span style={{ color: 'var(--ytai-text-primary)' }}>{stepText}</span>
+            </li>
+          ))}
+        </ol>
+
+        {onOpenSettings && (
+          <div className="mt-4 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              style={{
+                backgroundColor: 'var(--ytai-accent)',
+                color: 'var(--ytai-accent-fg, #0f1117)'
+              }}
+              className="flex h-8 items-center justify-center rounded-xl px-3.5 text-xs font-semibold transition hover:opacity-90 cursor-pointer"
+            >
+              {t.quickStartSettingsBtn}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -460,7 +515,10 @@ export function FlashcardTrainer({
         aria-expanded={filtersOpen}
         aria-haspopup="dialog"
         title={t.trainerFiltersBtn}
-        onClick={() => setFiltersOpen((prev) => !prev)}
+        onClick={() => {
+          setHelpOpen(false);
+          setFiltersOpen((prev) => !prev);
+        }}
         style={
           filtersOpen || activeFilterCount > 0
             ? {
@@ -474,7 +532,7 @@ export function FlashcardTrainer({
                 color: 'var(--ytai-text-secondary)'
               }
         }
-        className="flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition hover:opacity-90 cursor-pointer"
+        className="flex h-7 items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium transition hover:opacity-90 cursor-pointer"
       >
         <SlidersHorizontal className="h-3 w-3 shrink-0" />
         <span className="max-w-[8.5rem] truncate">
@@ -607,10 +665,174 @@ export function FlashcardTrainer({
     </div>
   );
 
+  const helpPopoverControl = (
+    <div ref={helpRef} className="relative shrink-0">
+      <button
+        type="button"
+        aria-expanded={helpOpen}
+        aria-haspopup="dialog"
+        aria-label={t.trainerHelpTitle}
+        title={t.trainerHelpTitle}
+        onClick={() => {
+          setFiltersOpen(false);
+          setHelpOpen((prev) => !prev);
+        }}
+        style={
+          helpOpen
+            ? {
+                backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.18)',
+                borderColor: 'rgba(var(--ytai-accent-rgb), 0.42)',
+                color: 'var(--ytai-accent)'
+              }
+            : {
+                backgroundColor: 'var(--ytai-surface)',
+                borderColor: 'var(--ytai-border)',
+                color: 'var(--ytai-text-secondary)'
+              }
+        }
+        className="flex h-7 w-7 items-center justify-center rounded-lg border transition hover:opacity-90 cursor-pointer"
+      >
+        <HelpCircle className="h-3.5 w-3.5" />
+      </button>
+
+      {helpOpen && (
+        <div
+          role="dialog"
+          aria-label={t.trainerHelpTitle}
+          className="absolute right-0 top-full z-20 mt-1.5 w-64 space-y-2.5 rounded-xl border p-3 text-left shadow-2xl"
+          style={{
+            backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.96)',
+            borderColor: 'var(--ytai-border)',
+            backdropFilter: 'blur(var(--ytai-backdrop-blur, 12px))'
+          }}
+        >
+          <div className="space-y-1.5">
+            <div
+              className="text-[10px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+            >
+              {t.trainerHelpShortcutsHeading}
+            </div>
+            <div className="space-y-1 text-[11px]" style={{ color: 'var(--ytai-text-primary)' }}>
+              <div className="flex items-center justify-between gap-2">
+                <span>{t.trainerHelpShortcutReveal}</span>
+                <kbd
+                  className="rounded border px-1.5 py-0.5 font-mono text-[10px]"
+                  style={{
+                    backgroundColor: 'var(--ytai-control-bg)',
+                    borderColor: 'var(--ytai-border)'
+                  }}
+                >
+                  Space
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>{t.trainerHelpShortcutRecommend}</span>
+                <kbd
+                  className="rounded border px-1.5 py-0.5 font-mono text-[10px]"
+                  style={{
+                    backgroundColor: 'var(--ytai-control-bg)',
+                    borderColor: 'var(--ytai-border)'
+                  }}
+                >
+                  Enter
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>{t.trainerHelpShortcutRate}</span>
+                <kbd
+                  className="rounded border px-1.5 py-0.5 font-mono text-[10px]"
+                  style={{
+                    backgroundColor: 'var(--ytai-control-bg)',
+                    borderColor: 'var(--ytai-border)'
+                  }}
+                >
+                  1–4
+                </kbd>
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="space-y-1 border-t pt-2"
+            style={{ borderColor: 'var(--ytai-border)' }}
+          >
+            <div
+              className="text-[10px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+            >
+              {t.trainerHelpLevelsHeading}
+            </div>
+            <ul
+              className="space-y-0.5 text-[11px] leading-snug"
+              style={{ color: 'var(--ytai-text-secondary)' }}
+            >
+              <li>{t.trainerHelpLevel1Desc}</li>
+              <li>{t.trainerHelpLevel2Desc}</li>
+              <li>{t.trainerHelpLevel3Desc}</li>
+            </ul>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const activeLangOptionLabel =
+    langOptions.find((opt) => opt.code === effectiveLangFilter)?.label ?? activeLangSummary;
+
   if (!activeCard) {
+    if (filteredCards.length === 0) {
+      return (
+        <div className="space-y-2">
+          <div className="flex items-center justify-end gap-1.5">
+            {helpPopoverControl}
+            {filterPopoverControl}
+          </div>
+          <div
+            className="flex flex-col items-center justify-center rounded-2xl border p-7 text-center"
+            style={{
+              backgroundColor: 'var(--ytai-surface)',
+              borderColor: 'var(--ytai-border)'
+            }}
+          >
+            <Subtitles className="h-9 w-9" style={{ color: 'var(--ytai-text-secondary)' }} />
+            <h2
+              className="mt-3 text-base font-semibold"
+              style={{ color: 'var(--ytai-text-primary)' }}
+            >
+              {t.emptyLangDeckTitle(activeLangOptionLabel)}
+            </h2>
+            <p
+              className="mt-1 max-w-xs text-xs"
+              style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+            >
+              {t.emptyLangDeckDesc}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSourceFilter('all');
+                handleLangChange('mix');
+              }}
+              style={{
+                backgroundColor: 'var(--ytai-accent)',
+                color: 'var(--ytai-accent-fg, #0f1117)'
+              }}
+              className="mt-4 flex h-8 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition hover:opacity-90 cursor-pointer"
+            >
+              <span>{t.switchToMixBtn}</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="space-y-2">
-        <div className="flex items-center justify-end">{filterPopoverControl}</div>
+        <div className="flex items-center justify-end gap-1.5">
+          {helpPopoverControl}
+          {filterPopoverControl}
+        </div>
         <div
           className="flex flex-col items-center justify-center rounded-2xl border p-8 text-center"
           style={{
@@ -629,27 +851,27 @@ export function FlashcardTrainer({
             {reviewedCount > 0 ? t.completedReviews(reviewedCount) : ''}
             {t.savedCardsCount(filteredCards.length)}
           </p>
-          {filteredCards.length > 0 && (
-            <button
-              type="button"
-              onClick={startPracticeAll}
-              style={{
-                backgroundColor: 'var(--ytai-accent)',
-                color: 'var(--ytai-accent-fg, #0f1117)'
-              }}
-              className="mt-4 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold shadow transition hover:opacity-90 cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>{t.practiceAllAnyway}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={startPracticeAll}
+            style={{
+              backgroundColor: 'var(--ytai-accent)',
+              color: 'var(--ytai-accent-fg, #0f1117)'
+            }}
+            className="mt-4 flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold shadow transition hover:opacity-90 cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>{t.practiceAllAnyway}</span>
+          </button>
         </div>
       </div>
     );
   }
 
-  const remainingCount =
-    (practiceAllMode ? practiceQueueIds.length : dueCards.length) + retryQueue.length;
+  const remainingCount = new Set<string>([
+    ...(practiceAllMode ? practiceQueueIds : dueCards.map((c) => c.id)),
+    ...retryQueue.map((r) => r.cardId)
+  ]).size;
   const sourceBadgeLabel = activeCard.sourceLabel || activeCard.source;
   const externalUrl = resolveCardSourceUrl(activeCard);
   const stageBadgeLabel =
@@ -717,7 +939,10 @@ export function FlashcardTrainer({
             </button>
           )}
         </div>
-        {filterPopoverControl}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {helpPopoverControl}
+          {filterPopoverControl}
+        </div>
       </div>
 
       {/* Card Surface */}
@@ -750,7 +975,7 @@ export function FlashcardTrainer({
             <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/90 via-black/50 to-transparent px-3 py-2 text-[11px] text-white/90">
               <div className="flex items-center gap-1.5 truncate pr-2">
                 <span
-                  className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider"
+                  className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
                   style={{
                     backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.24)',
                     borderColor: 'rgba(var(--ytai-accent-rgb), 0.45)',
@@ -766,10 +991,10 @@ export function FlashcardTrainer({
                   href={externalUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex shrink-0 items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 font-medium text-white hover:bg-white/25"
+                  className="flex shrink-0 items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 font-mono font-medium text-white hover:bg-white/25"
                 >
                   <ExternalLink className="h-3 w-3" />
-                  <span>{Math.floor(activeCard.timestampSec)}s</span>
+                  <span>{formatTimestamp(activeCard.timestampSec)}</span>
                 </a>
               )}
             </div>
@@ -795,7 +1020,7 @@ export function FlashcardTrainer({
                   </span>
                 )}
                 <span
-                  className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider"
+                  className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
                   style={{
                     backgroundColor: 'rgba(var(--ytai-accent-rgb), 0.18)',
                     borderColor: 'rgba(var(--ytai-accent-rgb), 0.4)',
@@ -811,11 +1036,11 @@ export function FlashcardTrainer({
                   href={externalUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex shrink-0 items-center gap-1 transition hover:opacity-80"
+                  className="flex shrink-0 items-center gap-1 font-mono transition hover:opacity-80"
                   style={{ color: 'var(--ytai-accent)' }}
                 >
                   <ExternalLink className="h-3 w-3" />
-                  <span>{Math.floor(activeCard.timestampSec)}s</span>
+                  <span>{formatTimestamp(activeCard.timestampSec)}</span>
                 </a>
               )}
             </div>

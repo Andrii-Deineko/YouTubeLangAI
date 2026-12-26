@@ -14,7 +14,6 @@ import {
   getKeybindActionLabels
 } from '../../utils/keybinds';
 import {
-  innerCardStyle,
   mutedTextStyle,
   primaryTextStyle,
   sectionCardStyle,
@@ -126,7 +125,7 @@ export function HotkeysTab({ settings, onUpdateSettings }: HotkeysTabProps): Rea
         </button>
       </div>
 
-      <div className="space-y-1.5">
+      <div className="divide-y" style={{ borderColor: 'var(--ytai-border)' }}>
         {(Object.keys(DEFAULT_KEYBINDINGS) as KeybindAction[]).map((action) => {
           const meta = keybindLabels[action];
           const bind = currentKeybindings[action];
@@ -136,8 +135,8 @@ export function HotkeysTab({ settings, onUpdateSettings }: HotkeysTabProps): Rea
           return (
             <div
               key={action}
-              className="flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 transition-colors"
-              style={innerCardStyle}
+              className="flex items-center justify-between gap-2 py-2 first:pt-1 last:pb-0 transition-colors"
+              style={{ borderColor: 'var(--ytai-border)' }}
             >
               <div className="flex min-w-0 flex-col pr-1">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -159,11 +158,11 @@ export function HotkeysTab({ settings, onUpdateSettings }: HotkeysTabProps): Rea
                 </span>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setRecordingAction(isRecording ? null : action)}
-                  className={`min-w-[5.25rem] rounded-lg border px-2 py-1 text-center font-mono text-[0.6875rem] font-medium transition cursor-pointer ${
+                  className={`min-w-[5.25rem] h-7 rounded-lg border px-2 text-center font-mono text-[0.6875rem] font-medium transition cursor-pointer ${
                     isRecording
                       ? 'animate-pulse'
                       : bind
@@ -199,7 +198,8 @@ export function HotkeysTab({ settings, onUpdateSettings }: HotkeysTabProps): Rea
                       void onUpdateSettings({ keybindings: nextKeybindings });
                     }}
                     title={t.clearHotkey}
-                    className="ytai-ghost-btn rounded-md p-1 transition cursor-pointer"
+                    aria-label={t.clearHotkey}
+                    className="ytai-ghost-btn flex h-7 w-7 items-center justify-center rounded-md transition cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>

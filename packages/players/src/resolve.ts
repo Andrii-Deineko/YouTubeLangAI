@@ -12,12 +12,31 @@ export interface ResolvedPlayer {
   video: HTMLVideoElement | null;
 }
 
+export const PLAYER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  playerjs: 'PlayerJS',
+  jwplayer: 'JW Player',
+  videojs: 'Video.js',
+  plyr: 'Plyr',
+  html5: 'HTML5 Video',
+  'youtube-html5': 'YouTube'
+};
+
+export function getPlayerDisplayName(playerId: string | null | undefined): string {
+  if (!playerId) return 'HTML5 Video';
+  return PLAYER_DISPLAY_NAMES[playerId] ?? playerId;
+}
+
 /**
- * Default ordered list of generic player plugins (most specific first, generic HTML5 last).
+ * Unified Player-First registry ordered by detection priority:
+ * 1. PlayerJS
+ * 2. JW Player
+ * 3. Video.js
+ * 4. Plyr
+ * 5. Generic HTML5 <video> (always last as fallback)
  */
 export const DEFAULT_PLAYER_PLUGINS: readonly PlayerPlugin[] = [
-  jwplayerPlugin,
   playerjsPlugin,
+  jwplayerPlugin,
   videojsPlugin,
   plyrPlugin,
   html5PlayerPlugin
@@ -52,4 +71,14 @@ export function resolvePlayerPlugin(
   }
 
   return firstWithVideo ?? firstContainerOnly;
+}
+
+/**
+ * Auto-detects the active player adapter using the default Player-First registry.
+ */
+export function detectActivePlayer(
+  root?: ParentNode,
+  players: readonly PlayerPlugin[] = DEFAULT_PLAYER_PLUGINS
+): ResolvedPlayer | null {
+  return resolvePlayerPlugin(players, root);
 }

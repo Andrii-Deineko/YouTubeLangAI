@@ -20,6 +20,15 @@ body {
   background-color: rgba(var(--ytai-bg-rgb), 0.85);
 }
 
+.ytai-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ytai-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Hover-Marquee safety net for clipped button/tab/header labels */
 .ytai-marquee-wrap {
   display: inline-flex;

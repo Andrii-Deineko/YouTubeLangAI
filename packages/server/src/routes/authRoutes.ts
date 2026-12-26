@@ -106,6 +106,11 @@ export async function registerAuthRoutes(
     if (!user) {
       const byEmail = await repository.findUserByEmail(profile.email);
       if (byEmail) {
+        if (!profile.emailVerified) {
+          return reply
+            .code(403)
+            .send({ error: 'Google account email must be verified to link with an existing account' });
+        }
         user =
           (await repository.updateUser(byEmail.id, {
             googleSub: profile.sub,

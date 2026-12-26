@@ -1,3 +1,19 @@
+// Platform Services Context
+export {
+  PlatformRuntimeError,
+  PlatformServicesContext,
+  PlatformServicesProvider,
+  defaultChromePlatformServices,
+  usePlatformServices,
+  type ExplainWithAiParams,
+  type ExportAnkiParams,
+  type FetchLexiconEntryParams,
+  type PlatformRuntimeErrorCode,
+  type PlatformServices,
+  type PlatformServicesProviderProps,
+  type TranslateQuickParams
+} from './context/PlatformServicesContext';
+
 // HUD Components & Hooks
 export { PlayerControls, type PlayerControlsProps } from './hud/PlayerControls';
 export {
@@ -26,7 +42,12 @@ export {
   type WordSelectionPayload
 } from './hud/SubtitleOverlay';
 export { ToolbarPopover, type PopoverLayout, type ToolbarPopoverProps } from './hud/ToolbarPopover';
-export { WordPopup, type WordPopupProps } from './hud/WordPopup';
+export {
+  WordPopup,
+  type WordPopupContextMeta,
+  type WordPopupProps,
+  type WordPopupSaveParams
+} from './hud/WordPopup';
 export {
   resolveHostPlayerContainer,
   useDraggableSubtitleBox,
@@ -43,7 +64,15 @@ export {
 // Popup Components
 export { App, PopupApp, type AppTab, type PopupAppProps } from './popup/App';
 export { CardThumbnail, useCardMediaUrl, type CardThumbnailProps } from './popup/CardThumbnail';
-export { FlashcardTrainer, type FlashcardTrainerProps } from './popup/FlashcardTrainer';
+export {
+  CurrentSiteBanner,
+  type CurrentSiteBannerProps
+} from './popup/CurrentSiteBanner';
+export {
+  FlashcardTrainer,
+  type FlashcardTrainerProps,
+  type TrainerMode
+} from './popup/FlashcardTrainer';
 export { MarqueeText, type MarqueeTextProps } from './popup/MarqueeText';
 export { QuickWordCard, type QuickWordCardProps } from './popup/QuickWordCard';
 export { SettingsPanel, type SettingsPanelProps } from './popup/SettingsPanel';
@@ -109,6 +138,15 @@ export {
   isLocalBaseUrl,
   resolveChatCompletionsUrl
 } from './utils/llm';
+export {
+  EMAIL_SUGGESTION_DOMAINS,
+  buildEmailSuggestions,
+  evaluatePasswordStrength,
+  generateStrongPassword,
+  isStrongPasswordAutoApproved,
+  type PasswordStrengthLabel,
+  type PasswordStrengthResult
+} from './utils/passwordStrength';
 export {
   ensureHostPermissionForUrl,
   hasHostPermissionForUrl,

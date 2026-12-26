@@ -5,7 +5,7 @@ import jwt from '@fastify/jwt';
 import type { LexiconEntry } from '@langai/contracts';
 import { fetchKorpExamples, SEED_LEXICON_ENTRIES } from '@langai/lexicon';
 import { AuthService, type GoogleTokenVerifier } from './auth/authService';
-import { loadConfig, type ServerConfig } from './config';
+import { DEFAULT_DEV_JWT_SECRET, loadConfig, type ServerConfig } from './config';
 import { createRepository, type ServerRepository } from './db/repository';
 import { registerAdminRoutes } from './routes/adminRoutes';
 import { registerAiRoutes, type AiExamplesProvider } from './routes/aiRoutes';
@@ -35,7 +35,35 @@ export interface LangAiServerContext {
 export async function buildServer(
   options: BuildServerOptions = {}
 ): Promise<FastifyInstance> {
+  const isProduction = process.env.NODE_ENV === 'production';
   const config = loadConfig(options.config);
+
+  if (isProduction) {
+    if (!config.jwtSecret.trim() || config.jwtSecret === DEFAULT_DEV_JWT_SECRET) {
+      throw new Error('JWT_SECRET must be explicitly configured in production');
+    }
+  }
+
+  const parsedCorsOrigins = config.corsOrigin
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (isProduction) {
+    if (
+      config.corsOrigin.trim() === '*' ||
+      parsedCorsOrigins.length === 0 ||
+      parsedCorsOrigins.includes('*')
+    ) {
+      throw new Error(
+        'CORS_ORIGIN must specify an explicit list of allowed origins in production'
+      );
+    }
+  }
+
+  const corsOriginOption =
+    !isProduction && config.corsOrigin.trim() === '*' ? true : parsedCorsOrigins;
+
   const ownsRepository = !options.repository;
   const repository =
     options.repository ??
@@ -52,7 +80,7 @@ export async function buildServer(
     await repository.init();
   }
 
-  if (config.seedTestAdmin && config.testAdminEmail && config.testAdminPassword) {
+  if (!isProduction && config.seedTestAdmin && config.testAdminEmail && config.testAdminPassword) {
     const existingAdmin = await repository.findUserByEmail(config.testAdminEmail);
     if (!existingAdmin) {
       const passwordHash = await authService.hashPassword(config.testAdminPassword);
@@ -72,7 +100,7 @@ export async function buildServer(
   });
 
   await fastify.register(cors, {
-    origin: config.corsOrigin === '*' ? true : config.corsOrigin.split(',').map((s) => s.trim()),
+    origin: corsOriginOption,
     credentials: true
   });
 
@@ -89,7 +117,7 @@ export async function buildServer(
     authService,
     korpExamplesFetcher:
       options.korpExamplesFetcher ??
-      ((lemma: string) => fetchKorpExamples(lemma, { corpus: 'SUC3', limit: 6 }))
+      ((_lang: string, lemma: string) => fetchKorpExamples(lemma, { corpus: 'SUC3', limit: 6 }))
   });
   await registerAiRoutes(fastify, {
     repository,

@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto';
-import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SubtitleCue, SyncOutboxItem, WatchHistoryItem } from '@langai/contracts';
 import {
@@ -15,6 +14,7 @@ import {
   putWatchHistoryInDB,
   removeSyncOutboxItemsInDB,
   resetDBInstanceForTesting,
+  seedLegacyV3DatabaseForTesting,
   setSyncCursor
 } from '@langai/storage';
 import { VideoController, type VideoControllerCallbacks } from '../engine/VideoController';
@@ -385,29 +385,16 @@ describe('@langai/storage IndexedDB v4 watch_history, sync_outbox, and sync curs
     await deleteTestDatabase();
   });
 
-  it('upgrades seamlessly from v3 to v4 preserving existing stores and creating v4 stores', async () => {
-    const v3Db = await openDB(DB_NAME, 3, {
-      upgrade(db) {
-        const vocab = db.createObjectStore('vocabulary_cards', { keyPath: 'id' });
-        vocab.createIndex('due', 'fsrsState.due');
-        vocab.createIndex('source', 'source');
-        vocab.createIndex('mediaId', 'videoId');
-        vocab.createIndex('sourceLang', 'sourceLang');
-        vocab.createIndex('langLemma', ['sourceLang', 'normalizedLemma']);
-        db.createObjectStore('card_media', { keyPath: 'key' });
-        db.createObjectStore('subtitles', { keyPath: 'key' }).createIndex('updatedAt', 'updatedAt');
-        db.createObjectStore('translations', { keyPath: 'key' }).createIndex('updatedAt', 'updatedAt');
-        db.createObjectStore('ai_explanations', { keyPath: 'key' }).createIndex('updatedAt', 'updatedAt');
-      }
-    });
-    v3Db.close();
+  it('upgrades seamlessly from v3 to latest schema preserving existing stores and creating v4/v5 stores', async () => {
+    await seedLegacyV3DatabaseForTesting();
 
-    const v4Db = await getDB();
-    expect(v4Db.version).toBe(DB_VERSION);
-    expect(v4Db.version).toBe(4);
-    expect(v4Db.objectStoreNames.contains('vocabulary_cards')).toBe(true);
-    expect(v4Db.objectStoreNames.contains('watch_history')).toBe(true);
-    expect(v4Db.objectStoreNames.contains('sync_outbox')).toBe(true);
+    const upgradedDb = await getDB();
+    expect(upgradedDb.version).toBe(DB_VERSION);
+    expect(upgradedDb.version).toBe(5);
+    expect(upgradedDb.objectStoreNames.contains('vocabulary_cards')).toBe(true);
+    expect(upgradedDb.objectStoreNames.contains('watch_history')).toBe(true);
+    expect(upgradedDb.objectStoreNames.contains('sync_outbox')).toBe(true);
+    expect(upgradedDb.objectStoreNames.contains('kv_meta')).toBe(true);
   });
 
   it('performs full watch_history CRUD and videoId index lookup', async () => {

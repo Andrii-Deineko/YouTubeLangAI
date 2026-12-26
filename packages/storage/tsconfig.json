@@ -1,9 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": [
-      "chrome"
-    ]
+    "types": []
   },
   "include": [
     "src"

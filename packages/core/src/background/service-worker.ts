@@ -4,6 +4,7 @@ import {
   isValidTranslationText,
   stripUrlHash,
   type AIExplanation,
+  type ActiveTabPlayerStatus,
   type QuickTranslationResult,
   type RuntimeRequest,
   type RuntimeResponse,
@@ -54,8 +55,11 @@ import {
   translateCuesWindow
 } from '@langai/translators';
 import {
+  UNIVERSAL_INTERCEPTOR_SCRIPT_PATH,
   createModuleManager,
   getBundlePathsForService,
+  normalizeCustomDomainHostname,
+  toCustomDomainOriginPattern,
   type ModuleManager
 } from './moduleManager';
 
@@ -262,6 +266,17 @@ export function initServiceWorker(
   const inFlightAI = new Map<string, Promise<AIExplanation>>();
   const consumedDeepLinksMemory = new Set<string>();
 
+  interface TabPlayerTelemetry {
+    detectedPlayerId: string | null;
+    detectedPlayerName: string | null;
+    detectedServiceId: string | null;
+    frameHostname: string;
+    crossOriginIframeHosts: string[];
+    updatedAt: number;
+  }
+
+  const activeTabPlayers = new Map<number, TabPlayerTelemetry>();
+
   const syncStorageAdapter: SyncStorageAdapter = {
     getOutbox: () => getSyncOutboxFromDB(),
     enqueueOutbox: (item) => enqueueSyncOutboxInDB(item),
@@ -289,28 +304,26 @@ export function initServiceWorker(
     });
   }
 
-  function enqueueCardSyncIfAuthenticated(
+  async function enqueueCardSyncIfAuthenticated(
     action: { type: 'upsert'; card: VocabularyCard } | { type: 'delete'; cardId: string }
-  ): void {
-    void (async () => {
-      try {
-        const settings = await getSettings();
-        if (!settings.authSession) return;
-        const authClient = createAuthClient(settings.serverUrl);
-        const syncEngine = new SyncEngine({
-          serverUrl: settings.serverUrl,
-          authClient,
-          storage: syncStorageAdapter
-        });
-        if (action.type === 'upsert') {
-          await syncEngine.queueCardUpsert(action.card);
-        } else {
-          await syncEngine.queueCardDelete(action.cardId);
-        }
-      } catch {
-        // Fire-and-forget: never block or fail local vocabulary operations
+  ): Promise<void> {
+    try {
+      const settings = await getSettings();
+      if (!settings.authSession) return;
+      const authClient = createAuthClient(settings.serverUrl);
+      const syncEngine = new SyncEngine({
+        serverUrl: settings.serverUrl,
+        authClient,
+        storage: syncStorageAdapter
+      });
+      if (action.type === 'upsert') {
+        await syncEngine.queueCardUpsert(action.card);
+      } else {
+        await syncEngine.queueCardDelete(action.cardId);
       }
-    })();
+    } catch {
+      // Never fail local vocabulary operations if outbox enqueue throws
+    }
   }
 
   let watchTrackerPromise: Promise<WatchSessionTracker> | null = null;
@@ -641,18 +654,24 @@ export function initServiceWorker(
             return { ok: false, error: 'No tab id in sender' };
           }
 
-          const targetService = resolveServiceForInjection(
-            message.payload?.serviceId,
-            sender
-          );
-          if (!targetService || !targetService.needsMainWorldInterceptor) {
-            return {
-              ok: false,
-              error: 'No main-world interceptor configured for this service'
-            };
+          let mainWorldInterceptorPath: string | null = null;
+          if (message.payload?.serviceId === 'universal') {
+            mainWorldInterceptorPath = UNIVERSAL_INTERCEPTOR_SCRIPT_PATH;
+          } else {
+            const targetService = resolveServiceForInjection(
+              message.payload?.serviceId,
+              sender
+            );
+            if (!targetService || !targetService.needsMainWorldInterceptor) {
+              return {
+                ok: false,
+                error: 'No main-world interceptor configured for this service'
+              };
+            }
+            mainWorldInterceptorPath =
+              getBundlePathsForService(targetService).mainWorldInterceptorPath;
           }
 
-          const { mainWorldInterceptorPath } = getBundlePathsForService(targetService);
           if (!mainWorldInterceptorPath) {
             return { ok: false, error: 'No main-world interceptor bundle path' };
           }
@@ -696,10 +715,163 @@ export function initServiceWorker(
           const statuses = await moduleManager.syncAllServices();
           return { ok: true, data: statuses };
         }
+        case 'ENABLE_CUSTOM_DOMAIN': {
+          const res = await moduleManager.enableCustomDomain(message.payload.hostname, {
+            originPattern: message.payload.originPattern,
+            tabId: message.payload.tabId,
+            parentHostname: message.payload.parentHostname
+          });
+          return res.success
+            ? { ok: true, data: { entry: res.entry, domains: res.domains } }
+            : { ok: false, error: res.error || 'Failed to enable domain' };
+        }
+        case 'DISABLE_CUSTOM_DOMAIN': {
+          const res = await moduleManager.disableCustomDomain(message.payload.hostname);
+          if (typeof sender.tab?.id === 'number') {
+            activeTabPlayers.delete(sender.tab.id);
+          }
+          return {
+            ok: true,
+            data: {
+              domains: res.domains,
+              permissionRevoked: res.permissionRevoked
+            }
+          };
+        }
+        case 'GET_CUSTOM_DOMAINS': {
+          const domains = await moduleManager.getCustomDomains();
+          return { ok: true, data: domains };
+        }
+        case 'REPORT_ACTIVE_PLAYER': {
+          const tabId = sender.tab?.id;
+          if (typeof tabId === 'number') {
+            const prev = activeTabPlayers.get(tabId);
+            const hasDetected = Boolean(message.payload.playerId);
+            const nextIframeHosts = message.payload.isTopFrame
+              ? Array.from(
+                  new Set(
+                    (message.payload.crossOriginIframeHosts ?? [])
+                      .map((h) => normalizeCustomDomainHostname(h))
+                      .filter((h): h is string => Boolean(h))
+                  )
+                )
+              : (prev?.crossOriginIframeHosts ?? []);
+
+            // Never let a top-frame "no player yet" report wipe out a detected iframe player
+            const keepPrevDetected =
+              !hasDetected && message.payload.isTopFrame && Boolean(prev?.detectedPlayerId);
+
+            activeTabPlayers.set(tabId, {
+              detectedPlayerId: keepPrevDetected
+                ? (prev?.detectedPlayerId ?? null)
+                : message.payload.playerId,
+              detectedPlayerName: keepPrevDetected
+                ? (prev?.detectedPlayerName ?? null)
+                : message.payload.playerName,
+              detectedServiceId: keepPrevDetected
+                ? (prev?.detectedServiceId ?? null)
+                : message.payload.serviceId,
+              frameHostname: keepPrevDetected
+                ? (prev?.frameHostname ?? message.payload.frameHostname)
+                : message.payload.frameHostname,
+              crossOriginIframeHosts: nextIframeHosts,
+              updatedAt: Date.now()
+            });
+          }
+          return { ok: true, data: true };
+        }
+        case 'GET_ACTIVE_TAB_PLAYER_STATUS': {
+          const rawUrl = message.payload.url || '';
+          let parsedUrl: URL | null = null;
+          try {
+            const candidate = new URL(rawUrl);
+            if (candidate.protocol === 'https:' || candidate.protocol === 'http:') {
+              parsedUrl = candidate;
+            }
+          } catch {
+            parsedUrl = null;
+          }
+
+          if (!parsedUrl) {
+            const unsupported: ActiveTabPlayerStatus = {
+              hostname: '',
+              originPattern: null,
+              supported: false,
+              customDomainEnabled: false,
+              hasPermission: false,
+              detectedPlayerId: null,
+              detectedPlayerName: null,
+              detectedServiceId: null,
+              crossOriginIframeHosts: []
+            };
+            return { ok: true, data: unsupported };
+          }
+
+          const hostname = parsedUrl.hostname.toLowerCase();
+          const originPattern = toCustomDomainOriginPattern(parsedUrl.href);
+          const settings = await getSettings();
+          const matchedBuiltIn = services.find((svc) => {
+            try {
+              return svc.matchesUrl(parsedUrl, [hostname]);
+            } catch {
+              return false;
+            }
+          });
+          const builtInEnabled = matchedBuiltIn
+            ? matchedBuiltIn.capabilities.dynamicModule
+              ? Boolean(settings.enabledServices?.[matchedBuiltIn.id])
+              : settings.enabledServices?.[matchedBuiltIn.id] !== false
+            : false;
+
+          const domains = await moduleManager.getCustomDomains();
+          const customEntry = domains.find((d) => d.hostname === hostname && d.enabled);
+
+          let hasPermission = Boolean(matchedBuiltIn && !matchedBuiltIn.capabilities.dynamicModule);
+          if (!hasPermission && originPattern && chrome.permissions?.contains) {
+            try {
+              hasPermission = await chrome.permissions.contains({ origins: [originPattern] });
+            } catch {
+              hasPermission = false;
+            }
+          }
+
+          const telemetry =
+            typeof message.payload.tabId === 'number'
+              ? activeTabPlayers.get(message.payload.tabId)
+              : undefined;
+
+          const enabledCustomHosts = new Set(
+            domains.filter((d) => d.enabled).map((d) => d.hostname)
+          );
+          const unpermittedIframes = (telemetry?.crossOriginIframeHosts ?? []).filter(
+            (iframeHost) => iframeHost !== hostname && !enabledCustomHosts.has(iframeHost)
+          );
+
+          const status: ActiveTabPlayerStatus = {
+            hostname,
+            originPattern,
+            supported: true,
+            ...(matchedBuiltIn
+              ? {
+                  builtInServiceId: matchedBuiltIn.id,
+                  builtInServiceName: matchedBuiltIn.name,
+                  builtInEnabled,
+                  builtInIsStatic: !matchedBuiltIn.capabilities.dynamicModule
+                }
+              : {}),
+            customDomainEnabled: Boolean(customEntry && hasPermission),
+            hasPermission,
+            detectedPlayerId: telemetry?.detectedPlayerId ?? null,
+            detectedPlayerName: telemetry?.detectedPlayerName ?? null,
+            detectedServiceId: telemetry?.detectedServiceId ?? null,
+            crossOriginIframeHosts: unpermittedIframes
+          };
+          return { ok: true, data: status };
+        }
         case 'VOCAB_SAVE_CARD': {
           const enriched = enrichSubframeCard(message.payload.card, sender);
           const { card: savedCard } = await saveVocabularyCardAndGetCard(enriched);
-          enqueueCardSyncIfAuthenticated({ type: 'upsert', card: savedCard });
+          await enqueueCardSyncIfAuthenticated({ type: 'upsert', card: savedCard });
           return { ok: true, data: savedCard };
         }
         case 'VOCAB_GET_ALL': {
@@ -712,12 +884,12 @@ export function initServiceWorker(
         }
         case 'VOCAB_UPDATE_CARD': {
           await updateVocabularyCard(message.payload.card);
-          enqueueCardSyncIfAuthenticated({ type: 'upsert', card: message.payload.card });
+          await enqueueCardSyncIfAuthenticated({ type: 'upsert', card: message.payload.card });
           return { ok: true, data: message.payload.card };
         }
         case 'VOCAB_DELETE_CARD': {
           await deleteVocabularyCard(message.payload.cardId);
-          enqueueCardSyncIfAuthenticated({ type: 'delete', cardId: message.payload.cardId });
+          await enqueueCardSyncIfAuthenticated({ type: 'delete', cardId: message.payload.cardId });
           return { ok: true, data: true };
         }
         case 'CONSUME_DEEP_LINK_TIMESTAMP': {
@@ -857,6 +1029,19 @@ export function initServiceWorker(
     void moduleManager.syncAllServices();
   };
 
+  const onTabRemovedListener = (tabId: number): void => {
+    activeTabPlayers.delete(tabId);
+  };
+
+  const onTabUpdatedListener = (
+    tabId: number,
+    changeInfo: { url?: string }
+  ): void => {
+    if (changeInfo.url) {
+      activeTabPlayers.delete(tabId);
+    }
+  };
+
   const onMessageListener = (
     message: RuntimeRequest,
     sender: chrome.runtime.MessageSender,
@@ -870,6 +1055,8 @@ export function initServiceWorker(
     chrome.runtime.onInstalled?.addListener(onInstalledListener);
     chrome.runtime.onStartup?.addListener(onStartupListener);
     chrome.permissions?.onRemoved?.addListener(onPermissionsRemovedListener);
+    chrome.tabs?.onRemoved?.addListener(onTabRemovedListener);
+    chrome.tabs?.onUpdated?.addListener(onTabUpdatedListener);
     chrome.runtime.onMessage?.addListener(onMessageListener);
   }
 
@@ -878,8 +1065,11 @@ export function initServiceWorker(
       chrome.runtime.onInstalled?.removeListener(onInstalledListener);
       chrome.runtime.onStartup?.removeListener(onStartupListener);
       chrome.permissions?.onRemoved?.removeListener(onPermissionsRemovedListener);
+      chrome.tabs?.onRemoved?.removeListener(onTabRemovedListener);
+      chrome.tabs?.onUpdated?.removeListener(onTabUpdatedListener);
       chrome.runtime.onMessage?.removeListener(onMessageListener);
     }
+    activeTabPlayers.clear();
   };
 
   return {

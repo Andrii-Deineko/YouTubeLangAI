@@ -35,22 +35,6 @@ export {
   sendRuntimeMessage
 } from './messaging/runtimeClient';
 export {
-  collectServiceMatchPatterns,
-  createModuleManager,
-  getBundlePathsForService,
-  getScriptIdsForService,
-  isForbiddenGlobalPattern,
-  normalizeMirrorToMatchPatterns,
-  type ModuleManager
-} from './background/moduleManager';
-export {
-  handleFetchSubtitleText,
-  initServiceWorker,
-  isPrivateOrLoopbackHostname,
-  validateSubtitleFetchUrl,
-  type ServiceWorkerController
-} from './background/service-worker';
-export {
   KEYBIND_ACTION_LABELS,
   findKeybindConflict,
   formatKeybind,

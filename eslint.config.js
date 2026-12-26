@@ -25,7 +25,41 @@ export default tseslint.config(
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }
       ],
-      'no-empty': ['error', { allowEmptyCatch: true }]
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-restricted-properties': [
+        'error',
+        {
+          property: 'innerHTML',
+          message:
+            'Direct HTML sink (.innerHTML) is forbidden for XSS safety. Use textContent or safe DOM APIs.'
+        },
+        {
+          property: 'outerHTML',
+          message:
+            'Direct HTML sink (.outerHTML) is forbidden for XSS safety. Use safe DOM APIs.'
+        },
+        {
+          property: 'insertAdjacentHTML',
+          message:
+            'Direct HTML sink (.insertAdjacentHTML) is forbidden for XSS safety. Use safe DOM APIs.'
+        },
+        {
+          property: 'dangerouslySetInnerHTML',
+          message: 'dangerouslySetInnerHTML is forbidden for XSS safety.'
+        }
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: 'dangerouslySetInnerHTML is forbidden for XSS safety.'
+        },
+        {
+          selector:
+            "Property[key.name='dangerouslySetInnerHTML'], Property[key.value='dangerouslySetInnerHTML']",
+          message: 'dangerouslySetInnerHTML is forbidden for XSS safety.'
+        }
+      ]
     }
   },
   // Architectural boundary: @langai/contracts imports nothing from @langai/*
@@ -242,7 +276,8 @@ export default tseslint.config(
       ]
     }
   },
-  // Architectural boundary: @langai/web-portal imports ONLY @langai/contracts
+  // Architectural boundary: @langai/web-portal may import platform-agnostic packages
+  // (@langai/contracts, @langai/subtitle-kit, @langai/storage, @langai/sync-client, @langai/ui)
   {
     files: ['packages/web-portal/src/**/*.{ts,tsx}'],
     rules: {
@@ -252,17 +287,23 @@ export default tseslint.config(
           patterns: [
             {
               group: [
-                '@langai/players',
                 '@langai/core',
-                '@langai/ui',
-                '@langai/storage',
+                '@langai/core/*',
+                '@langai/players',
+                '@langai/players/*',
                 '@langai/translators',
+                '@langai/translators/*',
                 '@langai/service-*',
+                '@langai/service-*/*',
                 '@langai/extension',
+                '@langai/extension/*',
                 '@langai/server',
-                '@langai/lexicon'
+                '@langai/server/*',
+                '@langai/lexicon',
+                '@langai/lexicon/*'
               ],
-              message: '@langai/web-portal may only import @langai/contracts.'
+              message:
+                '@langai/web-portal may only import platform-agnostic packages (@langai/contracts, @langai/subtitle-kit, @langai/storage, @langai/sync-client, @langai/ui).'
             }
           ]
         }

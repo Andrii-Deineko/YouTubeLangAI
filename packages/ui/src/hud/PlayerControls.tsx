@@ -706,7 +706,15 @@ export function PlayerControls({
               {(layout) => (
                 <div
                   className="relative flex flex-col gap-1.5 rounded-2xl border p-2 shadow-2xl"
-                  style={popoverSurfaceStyle}
+                  style={
+                    langDropdown !== 'none' && layout.maxHeight !== null
+                      ? {
+                          ...popoverSurfaceStyle,
+                          maxHeight: `${layout.maxHeight}px`,
+                          overflowY: 'auto'
+                        }
+                      : popoverSurfaceStyle
+                  }
                 >
                   <div className="flex items-center justify-center gap-1.5">
                     {trackModes.map((mode) => {
@@ -823,7 +831,7 @@ export function PlayerControls({
                         style={{
                           maxHeight:
                             layout.maxHeight !== null
-                              ? `${Math.max(120, Math.min(220, layout.maxHeight - 120))}px`
+                              ? `${Math.max(36, Math.min(220, layout.maxHeight - 104))}px`
                               : '200px',
                           scrollbarWidth: 'thin',
                           scrollbarColor: 'var(--ytai-border) transparent'
@@ -876,7 +884,9 @@ export function PlayerControls({
                       if (!hovered) return null;
                       return (
                         <div
-                          className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-60 rounded-xl border p-2.5 text-xs shadow-2xl pointer-events-none z-[60] select-none animate-in fade-in duration-150"
+                          className={`absolute left-1/2 -translate-x-1/2 ${
+                            popoverPlacement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
+                          } w-60 rounded-xl border p-2.5 text-xs shadow-2xl pointer-events-none z-[60] select-none animate-in fade-in duration-150`}
                           style={tooltipSurfaceStyle}
                         >
                           <div className="font-semibold" style={{ color: 'var(--ytai-text-primary)' }}>
@@ -954,7 +964,9 @@ export function PlayerControls({
                     if (!hoveredMode) return null;
                     return (
                       <div
-                        className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-60 rounded-xl border p-2.5 text-xs shadow-2xl pointer-events-none z-[60] select-none animate-in fade-in duration-150"
+                        className={`absolute left-1/2 -translate-x-1/2 ${
+                          popoverPlacement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
+                        } w-60 rounded-xl border p-2.5 text-xs shadow-2xl pointer-events-none z-[60] select-none animate-in fade-in duration-150`}
                         style={tooltipSurfaceStyle}
                       >
                         <div className="font-semibold" style={{ color: 'var(--ytai-text-primary)' }}>
@@ -1177,7 +1189,9 @@ export function PlayerControls({
 
                   {hoveredTimerHint && (
                     <div
-                      className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-60 rounded-xl border p-2.5 text-xs shadow-2xl pointer-events-none z-[60] select-none animate-in fade-in duration-150"
+                      className={`absolute left-1/2 -translate-x-1/2 ${
+                        popoverPlacement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
+                      } w-60 rounded-xl border p-2.5 text-xs shadow-2xl pointer-events-none z-[60] select-none animate-in fade-in duration-150`}
                       style={tooltipSurfaceStyle}
                     >
                       <div className="font-semibold" style={{ color: 'var(--ytai-text-primary)' }}>
@@ -1716,7 +1730,9 @@ export function PlayerControls({
 
                   {hoveredFontHint && (
                     <div
-                      className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-56 rounded-xl border p-2.5 text-xs shadow-2xl pointer-events-none z-[60] select-none animate-in fade-in duration-150"
+                      className={`absolute left-1/2 -translate-x-1/2 ${
+                        popoverPlacement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
+                      } w-56 rounded-xl border p-2.5 text-xs shadow-2xl pointer-events-none z-[60] select-none animate-in fade-in duration-150`}
                       style={tooltipSurfaceStyle}
                     >
                       <div className="font-semibold" style={{ color: 'var(--ytai-text-primary)' }}>
@@ -1762,7 +1778,7 @@ export function PlayerControls({
           isOpen={openMenu === 'system'}
           onOpen={() => openMenuExclusive('system')}
           onClose={() => closeMenu('system')}
-          popoverWidth={284}
+          popoverWidth={288}
           closeDelayMs={180}
           toolbarRef={toolbarRef}
           playerContainer={playerContainer}

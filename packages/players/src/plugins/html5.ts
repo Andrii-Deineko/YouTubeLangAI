@@ -31,6 +31,7 @@ const html5Suppressor = createCssCaptionSuppressor(
 
 export const html5PlayerPlugin: PlayerPlugin = {
   id: 'html5',
+  displayName: 'HTML5 Video',
 
   detectContainer(root?: ParentNode): HTMLElement | null {
     const searchRoot: ParentNode | null =

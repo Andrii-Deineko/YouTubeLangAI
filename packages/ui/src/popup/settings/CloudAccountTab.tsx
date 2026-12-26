@@ -16,6 +16,12 @@ import type {
   UserSettings
 } from '@langai/contracts';
 import { getUiStrings } from '../../i18n/translations';
+import { getChromeUiGlobal } from '../../utils/chromeGlobal';
+import {
+  buildEmailSuggestions,
+  generateStrongPassword,
+  isStrongPasswordAutoApproved
+} from '../../utils/passwordStrength';
 import { ensureHostPermissionForUrl } from '../../utils/permissions';
 import {
   accentBtnStyle,
@@ -34,13 +40,15 @@ export interface CloudAccountTabProps {
 
 function sendRuntimeMessage<T>(request: RuntimeRequest): Promise<T> {
   return new Promise((resolve, reject) => {
-    if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+    const runtime = getChromeUiGlobal()?.runtime;
+    if (!runtime || typeof runtime.sendMessage !== 'function') {
       reject(new Error('Extension runtime unavailable'));
       return;
     }
-    chrome.runtime.sendMessage(request, (response: T | undefined) => {
-      if (chrome.runtime.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
+    runtime.sendMessage<T>(request, (response: T | undefined) => {
+      const lastError = getChromeUiGlobal()?.runtime?.lastError;
+      if (lastError) {
+        reject(new Error(lastError.message ?? 'Extension runtime error'));
         return;
       }
       if (!response) {
@@ -54,74 +62,6 @@ function sendRuntimeMessage<T>(request: RuntimeRequest): Promise<T> {
 
 function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, '');
-}
-
-const EMAIL_SUGGESTION_DOMAINS = [
-  'gmail.com',
-  'outlook.com',
-  'icloud.com',
-  'proton.me',
-  'ukr.net'
-] as const;
-
-function buildEmailSuggestions(rawInput: string): string[] {
-  const trimmed = rawInput.trim();
-  if (!trimmed || /\s/.test(trimmed)) return [];
-  const atIdx = trimmed.indexOf('@');
-  if (atIdx === -1) {
-    return EMAIL_SUGGESTION_DOMAINS.map((domain) => `${trimmed}@${domain}`);
-  }
-  const localPart = trimmed.slice(0, atIdx);
-  const domainPrefix = trimmed.slice(atIdx + 1).toLowerCase();
-  if (!localPart) return [];
-  return EMAIL_SUGGESTION_DOMAINS.filter(
-    (domain) => domain.startsWith(domainPrefix) && domain !== domainPrefix
-  ).map((domain) => `${localPart}@${domain}`);
-}
-
-function generateStrongPassword(length = 20): string {
-  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const lower = 'abcdefghijkmnopqrstuvwxyz';
-  const digits = '23456789';
-  const symbols = '!@#$%^&*()-_=+';
-  const all = upper + lower + digits + symbols;
-  const pick = (pool: string): string => {
-    const buf = new Uint32Array(1);
-    crypto.getRandomValues(buf);
-    return pool[(buf[0] ?? 0) % pool.length] ?? pool[0] ?? 'A';
-  };
-  const chars = [
-    pick(upper),
-    pick(upper),
-    pick(lower),
-    pick(lower),
-    pick(digits),
-    pick(digits),
-    pick(symbols),
-    pick(symbols)
-  ];
-  while (chars.length < length) {
-    chars.push(pick(all));
-  }
-  for (let i = chars.length - 1; i > 0; i -= 1) {
-    const buf = new Uint32Array(1);
-    crypto.getRandomValues(buf);
-    const j = (buf[0] ?? 0) % (i + 1);
-    const tmp = chars[i] ?? '';
-    chars[i] = chars[j] ?? '';
-    chars[j] = tmp;
-  }
-  return chars.join('');
-}
-
-function isStrongPasswordAutoApproved(password: string): boolean {
-  return (
-    password.length >= 12 &&
-    /[A-Z]/.test(password) &&
-    /[a-z]/.test(password) &&
-    /[0-9]/.test(password) &&
-    /[^A-Za-z0-9]/.test(password)
-  );
 }
 
 export function CloudAccountTab({

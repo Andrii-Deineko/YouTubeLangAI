@@ -1,5 +1,18 @@
-import type { ServiceModuleStatus, ServicePlugin } from '@langai/contracts';
-import { getSettings, saveSettings } from '@langai/storage';
+import type {
+  CustomDomainEntry,
+  ServiceModuleStatus,
+  ServicePlugin
+} from '@langai/contracts';
+import {
+  STORAGE_LOCK_NAME,
+  getSettings,
+  saveSettings,
+  withStorageLock
+} from '@langai/storage';
+
+export const CUSTOM_DOMAINS_STORAGE_KEY = 'customDomains';
+export const UNIVERSAL_CONTENT_SCRIPT_PATH = 'assets/content-universal.js';
+export const UNIVERSAL_INTERCEPTOR_SCRIPT_PATH = 'assets/interceptor-universal.js';
 
 const FORBIDDEN_GLOBAL_PATTERNS = new Set([
   '<all_urls>',
@@ -62,6 +75,79 @@ export function normalizeMirrorToMatchPatterns(mirror: string): string[] {
   return [`*://${hostOnly}/*`, `*://*.${hostOnly}/*`];
 }
 
+export function normalizeCustomDomainHostname(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || isForbiddenGlobalPattern(trimmed)) {
+    return null;
+  }
+
+  let hostname = '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return null;
+      }
+      hostname = parsed.hostname.toLowerCase();
+    } catch {
+      return null;
+    }
+  } else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+    return null;
+  } else {
+    hostname = trimmed
+      .replace(/^\/+/, '')
+      .split('/')[0]
+      ?.split('?')[0]
+      ?.split('#')[0]
+      ?.split(':')[0]
+      ?.toLowerCase() ?? '';
+  }
+
+  if (!hostname || hostname.includes('*') || !/^[a-z0-9.-]+$/.test(hostname)) {
+    return null;
+  }
+  if (hostname.startsWith('.') || hostname.endsWith('.') || hostname.includes('..')) {
+    return null;
+  }
+
+  return hostname;
+}
+
+export function toCustomDomainOriginPattern(
+  rawHostOrUrl: string,
+  preferredProtocol?: 'https:' | 'http:'
+): string | null {
+  const trimmed = rawHostOrUrl.trim();
+  const hostname = normalizeCustomDomainHostname(trimmed);
+  if (!hostname) return null;
+
+  let protocol: 'https:' | 'http:' = preferredProtocol ?? 'https:';
+  if (/^http:\/\//i.test(trimmed)) {
+    protocol = 'http:';
+  } else if (/^https:\/\//i.test(trimmed)) {
+    protocol = 'https:';
+  }
+
+  const pattern = `${protocol}//${hostname}/*`;
+  return isForbiddenGlobalPattern(pattern) ? null : pattern;
+}
+
+export function getScriptIdsForCustomDomain(hostname: string): {
+  contentScriptId: string;
+  interceptorScriptId: string;
+  allIds: string[];
+} {
+  const clean = normalizeCustomDomainHostname(hostname) ?? hostname.toLowerCase().replace(/[^a-z0-9.-]/g, '');
+  const contentScriptId = `content-universal-${clean}`;
+  const interceptorScriptId = `interceptor-universal-${clean}`;
+  return {
+    contentScriptId,
+    interceptorScriptId,
+    allIds: [interceptorScriptId, contentScriptId]
+  };
+}
+
 export function getBundlePathsForService(service: ServicePlugin): {
   contentScriptPath: string;
   mainWorldInterceptorPath: string | null;
@@ -74,7 +160,7 @@ export function getBundlePathsForService(service: ServicePlugin): {
   };
 }
 
-export function getScriptIdsForService(service: ServicePlugin): {
+function getScriptIdsForService(service: ServicePlugin): {
   contentScriptId: string;
   interceptorScriptId: string | null;
   allIds: string[];
@@ -122,6 +208,26 @@ export function collectServiceMatchPatterns(
   return patterns;
 }
 
+interface EnableCustomDomainOptions {
+  originPattern?: string;
+  requestPermission?: boolean;
+  parentHostname?: string;
+  tabId?: number;
+}
+
+interface EnableCustomDomainResult {
+  success: boolean;
+  entry?: CustomDomainEntry;
+  domains: CustomDomainEntry[];
+  error?: string;
+}
+
+interface DisableCustomDomainResult {
+  success: boolean;
+  domains: CustomDomainEntry[];
+  permissionRevoked: boolean;
+}
+
 export interface ModuleManager {
   getServices(): readonly ServicePlugin[];
   getServiceMatchPatterns(serviceId: string, customMirrors?: readonly string[]): string[];
@@ -134,6 +240,13 @@ export interface ModuleManager {
   getAllServiceStatuses(): Promise<Record<string, ServiceModuleStatus>>;
   syncAllServices(): Promise<Record<string, ServiceModuleStatus>>;
   reinjectStaticServices(): Promise<void>;
+  getCustomDomains(): Promise<CustomDomainEntry[]>;
+  enableCustomDomain(
+    hostnameOrUrl: string,
+    options?: EnableCustomDomainOptions
+  ): Promise<EnableCustomDomainResult>;
+  disableCustomDomain(hostnameOrUrl: string): Promise<DisableCustomDomainResult>;
+  syncCustomDomains(): Promise<CustomDomainEntry[]>;
 }
 
 export function createModuleManager(services: readonly ServicePlugin[]): ModuleManager {
@@ -438,7 +551,375 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
       await saveSettings({ enabledServices: enabledMap });
     }
 
+    await syncCustomDomains();
+
+    // Unregister any orphaned scripts left behind by removed legacy service modules
+    if (
+      typeof chrome !== 'undefined' &&
+      chrome.scripting?.getRegisteredContentScripts &&
+      chrome.scripting?.unregisterContentScripts
+    ) {
+      try {
+        const knownServiceScriptIds = new Set<string>();
+        for (const service of services) {
+          for (const id of getScriptIdsForService(service).allIds) {
+            knownServiceScriptIds.add(id);
+          }
+        }
+        const registeredScripts = await chrome.scripting.getRegisteredContentScripts();
+        const orphanedIds = registeredScripts
+          .map((s) => s.id)
+          .filter(
+            (id) =>
+              !knownServiceScriptIds.has(id) &&
+              !id.startsWith('content-universal-') &&
+              !id.startsWith('interceptor-universal-')
+          );
+        if (orphanedIds.length > 0) {
+          await chrome.scripting.unregisterContentScripts({ ids: orphanedIds });
+        }
+      } catch {
+        // Ignore cleanup errors if scripting API is unavailable
+      }
+    }
+
     return statuses;
+  }
+
+  async function readCustomDomains(): Promise<CustomDomainEntry[]> {
+    if (typeof chrome === 'undefined' || !chrome.storage?.local?.get) {
+      return [];
+    }
+    try {
+      const result = await chrome.storage.local.get(CUSTOM_DOMAINS_STORAGE_KEY);
+      const raw = result[CUSTOM_DOMAINS_STORAGE_KEY];
+      if (!Array.isArray(raw)) return [];
+      const out: CustomDomainEntry[] = [];
+      for (const item of raw) {
+        if (!item || typeof item !== 'object') continue;
+        const rec = item as Partial<CustomDomainEntry>;
+        const hostname =
+          typeof rec.hostname === 'string'
+            ? normalizeCustomDomainHostname(rec.hostname)
+            : null;
+        if (!hostname) continue;
+        const originPattern =
+          typeof rec.originPattern === 'string' && !isForbiddenGlobalPattern(rec.originPattern)
+            ? rec.originPattern
+            : toCustomDomainOriginPattern(hostname);
+        if (!originPattern) continue;
+        out.push({
+          hostname,
+          originPattern,
+          enabled: rec.enabled !== false,
+          addedAt: typeof rec.addedAt === 'string' ? rec.addedAt : new Date().toISOString(),
+          ...(typeof rec.parentHostname === 'string' && rec.parentHostname.trim()
+            ? { parentHostname: rec.parentHostname.trim().toLowerCase() }
+            : {})
+        });
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
+  async function writeCustomDomains(entries: CustomDomainEntry[]): Promise<void> {
+    if (typeof chrome === 'undefined' || !chrome.storage?.local?.set) {
+      return;
+    }
+    await chrome.storage.local.set({ [CUSTOM_DOMAINS_STORAGE_KEY]: entries });
+  }
+
+  async function unregisterUniversalScriptsForDomain(hostname: string): Promise<void> {
+    if (typeof chrome === 'undefined' || !chrome.scripting?.unregisterContentScripts) {
+      return;
+    }
+    const { allIds } = getScriptIdsForCustomDomain(hostname);
+    try {
+      await chrome.scripting.unregisterContentScripts({ ids: allIds });
+    } catch {
+      // Ignore if scripts were not registered
+    }
+  }
+
+  async function registerUniversalScriptsForDomain(
+    hostname: string,
+    originPattern: string
+  ): Promise<void> {
+    if (typeof chrome === 'undefined' || !chrome.scripting?.registerContentScripts) {
+      throw new Error('chrome.scripting not supported');
+    }
+    if (isForbiddenGlobalPattern(originPattern)) {
+      throw new Error(`Forbidden global origin pattern: ${originPattern}`);
+    }
+
+    await unregisterUniversalScriptsForDomain(hostname);
+
+    const { contentScriptId, interceptorScriptId } = getScriptIdsForCustomDomain(hostname);
+    const scripts: chrome.scripting.RegisteredContentScript[] = [
+      {
+        id: interceptorScriptId,
+        js: [UNIVERSAL_INTERCEPTOR_SCRIPT_PATH],
+        matches: [originPattern],
+        world: 'MAIN',
+        runAt: 'document_start',
+        allFrames: true,
+        persistAcrossSessions: true
+      },
+      {
+        id: contentScriptId,
+        js: [UNIVERSAL_CONTENT_SCRIPT_PATH],
+        matches: [originPattern],
+        world: 'ISOLATED',
+        runAt: 'document_idle',
+        allFrames: true,
+        persistAcrossSessions: true
+      }
+    ];
+
+    await chrome.scripting.registerContentScripts(scripts);
+  }
+
+  async function injectUniversalIntoTab(tabId: number): Promise<void> {
+    if (typeof chrome === 'undefined' || !chrome.scripting?.executeScript) {
+      return;
+    }
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId, allFrames: true },
+        world: 'MAIN',
+        files: [UNIVERSAL_INTERCEPTOR_SCRIPT_PATH]
+      });
+    } catch {
+      // Ignore restricted frames
+    }
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId, allFrames: true },
+        world: 'ISOLATED',
+        files: [UNIVERSAL_CONTENT_SCRIPT_PATH]
+      });
+    } catch {
+      // Ignore restricted frames
+    }
+  }
+
+  async function enableCustomDomain(
+    hostnameOrUrl: string,
+    options: EnableCustomDomainOptions = {}
+  ): Promise<EnableCustomDomainResult> {
+    const hostname = normalizeCustomDomainHostname(hostnameOrUrl);
+    if (!hostname) {
+      return {
+        success: false,
+        domains: await readCustomDomains(),
+        error: `Invalid domain: ${hostnameOrUrl}`
+      };
+    }
+
+    const originPattern =
+      options.originPattern && !isForbiddenGlobalPattern(options.originPattern)
+        ? options.originPattern.trim()
+        : toCustomDomainOriginPattern(hostnameOrUrl);
+    if (!originPattern) {
+      return {
+        success: false,
+        domains: await readCustomDomains(),
+        error: `Invalid origin pattern for domain: ${hostname}`
+      };
+    }
+
+    let hasPermission = false;
+    if (typeof chrome !== 'undefined' && chrome.permissions?.contains) {
+      try {
+        hasPermission = await chrome.permissions.contains({ origins: [originPattern] });
+      } catch {
+        hasPermission = false;
+      }
+    }
+
+    if (!hasPermission && options.requestPermission !== false) {
+      if (typeof chrome !== 'undefined' && chrome.permissions?.request) {
+        try {
+          hasPermission = await chrome.permissions.request({ origins: [originPattern] });
+        } catch {
+          hasPermission = false;
+        }
+      }
+    }
+
+    if (!hasPermission) {
+      return {
+        success: false,
+        domains: await readCustomDomains(),
+        error: `Host permission denied for ${originPattern}`
+      };
+    }
+
+    try {
+      await registerUniversalScriptsForDomain(hostname, originPattern);
+    } catch (err: unknown) {
+      return {
+        success: false,
+        domains: await readCustomDomains(),
+        error: err instanceof Error ? err.message : `Failed to register universal scripts for ${hostname}`
+      };
+    }
+
+    const parentHost = options.parentHostname
+      ? normalizeCustomDomainHostname(options.parentHostname) ?? undefined
+      : undefined;
+
+    const { entry, domains } = await withStorageLock(STORAGE_LOCK_NAME, async () => {
+      const existing = await readCustomDomains();
+      const prev = existing.find((d) => d.hostname === hostname);
+      const nextEntry: CustomDomainEntry = {
+        hostname,
+        originPattern,
+        enabled: true,
+        addedAt: prev?.addedAt ?? new Date().toISOString(),
+        ...(parentHost ? { parentHostname: parentHost } : prev?.parentHostname ? { parentHostname: prev.parentHostname } : {})
+      };
+      const updated = [
+        ...existing.filter((d) => d.hostname !== hostname),
+        nextEntry
+      ];
+      await writeCustomDomains(updated);
+      return { entry: nextEntry, domains: updated };
+    });
+
+    if (typeof options.tabId === 'number') {
+      await injectUniversalIntoTab(options.tabId);
+    }
+
+    return {
+      success: true,
+      entry,
+      domains
+    };
+  }
+
+  async function isOriginRequiredByActiveBuiltInService(originPattern: string): Promise<boolean> {
+    const settings = await getSettings();
+    for (const svc of services) {
+      const enabled = svc.capabilities.dynamicModule
+        ? Boolean(settings.enabledServices?.[svc.id])
+        : settings.enabledServices?.[svc.id] !== false;
+      if (!enabled) continue;
+      const patterns = collectServiceMatchPatterns(svc, settings.customMirrors);
+      if (patterns.includes(originPattern)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async function disableCustomDomain(hostnameOrUrl: string): Promise<DisableCustomDomainResult> {
+    const hostname = normalizeCustomDomainHostname(hostnameOrUrl);
+    if (!hostname) {
+      return {
+        success: false,
+        domains: await readCustomDomains(),
+        permissionRevoked: false
+      };
+    }
+
+    const { removedEntries, remainingDomains } = await withStorageLock(
+      STORAGE_LOCK_NAME,
+      async () => {
+        const existing = await readCustomDomains();
+        const toRemove = existing.filter(
+          (d) => d.hostname === hostname || d.parentHostname === hostname
+        );
+        const remaining = existing.filter(
+          (d) => d.hostname !== hostname && d.parentHostname !== hostname
+        );
+        await writeCustomDomains(remaining);
+        return { removedEntries: toRemove, remainingDomains: remaining };
+      }
+    );
+
+    const targetsToClean =
+      removedEntries.length > 0
+        ? removedEntries
+        : [
+            {
+              hostname,
+              originPattern: toCustomDomainOriginPattern(hostnameOrUrl) ?? `https://${hostname}/*`,
+              enabled: false,
+              addedAt: ''
+            }
+          ];
+
+    let permissionRevoked = false;
+    for (const target of targetsToClean) {
+      await unregisterUniversalScriptsForDomain(target.hostname);
+
+      const stillNeededByOtherCustom = remainingDomains.some(
+        (d) => d.originPattern === target.originPattern
+      );
+      if (stillNeededByOtherCustom) continue;
+
+      const stillNeededByService = await isOriginRequiredByActiveBuiltInService(
+        target.originPattern
+      );
+      if (stillNeededByService) continue;
+
+      if (typeof chrome !== 'undefined' && chrome.permissions?.remove) {
+        try {
+          const removed = await chrome.permissions.remove({ origins: [target.originPattern] });
+          if (removed) permissionRevoked = true;
+        } catch {
+          // Ignore permission removal errors (e.g. manifest-required origins)
+        }
+      }
+    }
+
+    return {
+      success: true,
+      domains: remainingDomains,
+      permissionRevoked
+    };
+  }
+
+  async function syncCustomDomains(): Promise<CustomDomainEntry[]> {
+    const existing = await readCustomDomains();
+    if (existing.length === 0) return [];
+
+    const validEntries: CustomDomainEntry[] = [];
+    let dirty = false;
+
+    for (const entry of existing) {
+      let hasPerm = false;
+      if (typeof chrome !== 'undefined' && chrome.permissions?.contains) {
+        try {
+          hasPerm = await chrome.permissions.contains({ origins: [entry.originPattern] });
+        } catch {
+          hasPerm = false;
+        }
+      }
+
+      if (entry.enabled && hasPerm) {
+        try {
+          await registerUniversalScriptsForDomain(entry.hostname, entry.originPattern);
+          validEntries.push(entry);
+        } catch {
+          dirty = true;
+        }
+      } else {
+        await unregisterUniversalScriptsForDomain(entry.hostname);
+        dirty = true;
+      }
+    }
+
+    if (dirty) {
+      await withStorageLock(STORAGE_LOCK_NAME, async () => {
+        await writeCustomDomains(validEntries);
+      });
+    }
+
+    return validEntries;
   }
 
   async function getAllServiceStatuses(): Promise<Record<string, ServiceModuleStatus>> {
@@ -511,6 +992,10 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
     getServiceStatus,
     getAllServiceStatuses,
     syncAllServices,
-    reinjectStaticServices
+    reinjectStaticServices,
+    getCustomDomains: readCustomDomains,
+    enableCustomDomain,
+    disableCustomDomain,
+    syncCustomDomains
   };
 }

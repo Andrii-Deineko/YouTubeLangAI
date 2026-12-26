@@ -15,11 +15,17 @@ import {
 import { VideoController, type VideoControllerCallbacks } from '../engine/VideoController';
 import { sendRuntimeMessage } from '../messaging/runtimeClient';
 import {
+  CUSTOM_DOMAINS_STORAGE_KEY,
+  UNIVERSAL_CONTENT_SCRIPT_PATH,
+  UNIVERSAL_INTERCEPTOR_SCRIPT_PATH,
   collectServiceMatchPatterns,
   createModuleManager,
   getBundlePathsForService,
+  getScriptIdsForCustomDomain,
   isForbiddenGlobalPattern,
-  normalizeMirrorToMatchPatterns
+  normalizeCustomDomainHostname,
+  normalizeMirrorToMatchPatterns,
+  toCustomDomainOriginPattern
 } from '../background/moduleManager';
 import {
   handleFetchSubtitleText,
@@ -476,6 +482,148 @@ describe('ModuleManager declarative registration and pattern safety', () => {
         '*://*.mirror.example.com/*'
       ]);
     }
+  });
+
+  it('registers and unregisters customDomains with explicit origin permissions and allFrames universal scripts', async () => {
+    resetMigrationStateForTesting();
+    const storageData: Record<string, unknown> = {
+      langai_migrated_v2: true,
+      [SETTINGS_KEY]: { enabledServices: {} }
+    };
+    const grantedOrigins = new Set<string>();
+    const registeredById = new Map<
+      string,
+      { id: string; js: string[]; matches: string[]; world: string; allFrames?: boolean }
+    >();
+
+    const requestPermMock = vi.fn(async ({ origins }: { origins: string[] }) => {
+      for (const o of origins) grantedOrigins.add(o);
+      return true;
+    });
+    const containsPermMock = vi.fn(async ({ origins }: { origins: string[] }) =>
+      origins.every((o) => grantedOrigins.has(o))
+    );
+    const removePermMock = vi.fn(async ({ origins }: { origins: string[] }) => {
+      let removed = false;
+      for (const o of origins) {
+        if (grantedOrigins.delete(o)) removed = true;
+      }
+      return removed;
+    });
+    const registerScriptsMock = vi.fn(
+      async (
+        scripts: Array<{
+          id: string;
+          js: string[];
+          matches: string[];
+          world: string;
+          allFrames?: boolean;
+        }>
+      ) => {
+        for (const s of scripts) {
+          registeredById.set(s.id, s);
+        }
+      }
+    );
+    const unregisterScriptsMock = vi.fn(async ({ ids }: { ids?: string[] }) => {
+      for (const id of ids ?? []) {
+        registeredById.delete(id);
+      }
+    });
+
+    vi.stubGlobal('chrome', {
+      runtime: { id: 'test-ext-id' },
+      storage: {
+        local: {
+          get: vi.fn(async (key?: string | string[] | null) => {
+            if (typeof key === 'string') return { [key]: storageData[key] };
+            return { ...storageData };
+          }),
+          set: vi.fn(async (items: Record<string, unknown>) => {
+            Object.assign(storageData, items);
+          }),
+          remove: vi.fn(async (keys: string | string[]) => {
+            const list = Array.isArray(keys) ? keys : [keys];
+            for (const k of list) delete storageData[k];
+          })
+        }
+      },
+      permissions: {
+        contains: containsPermMock,
+        request: requestPermMock,
+        remove: removePermMock
+      },
+      scripting: {
+        registerContentScripts: registerScriptsMock,
+        unregisterContentScripts: unregisterScriptsMock,
+        getRegisteredContentScripts: vi.fn(async () => Array.from(registeredById.values()))
+      }
+    });
+
+    expect(normalizeCustomDomainHostname('https://Video.Example.COM/watch?v=1')).toBe(
+      'video.example.com'
+    );
+    expect(normalizeCustomDomainHostname('*://*/*')).toBeNull();
+    expect(toCustomDomainOriginPattern('video.example.com')).toBe('https://video.example.com/*');
+
+    const mgr = createModuleManager([sampleDynamicService]);
+
+    // 1. Reject forbidden global patterns
+    const rejected = await mgr.enableCustomDomain('*://*/*');
+    expect(rejected.success).toBe(false);
+    expect(requestPermMock).not.toHaveBeenCalled();
+
+    // 2. Enable custom domain -> requests exact origin https://<host>/* and registers universal scripts with allFrames: true
+    const enabled = await mgr.enableCustomDomain('video.example.com');
+    expect(enabled.success).toBe(true);
+    expect(requestPermMock).toHaveBeenCalledWith({ origins: ['https://video.example.com/*'] });
+
+    const ids = getScriptIdsForCustomDomain('video.example.com');
+    expect(registeredById.get(ids.interceptorScriptId)).toMatchObject({
+      js: [UNIVERSAL_INTERCEPTOR_SCRIPT_PATH],
+      matches: ['https://video.example.com/*'],
+      world: 'MAIN',
+      allFrames: true
+    });
+    expect(registeredById.get(ids.contentScriptId)).toMatchObject({
+      js: [UNIVERSAL_CONTENT_SCRIPT_PATH],
+      matches: ['https://video.example.com/*'],
+      world: 'ISOLATED',
+      allFrames: true
+    });
+
+    const savedDomains = storageData[CUSTOM_DOMAINS_STORAGE_KEY] as Array<{
+      hostname: string;
+      originPattern: string;
+      enabled: boolean;
+    }>;
+    expect(savedDomains).toHaveLength(1);
+    expect(savedDomains[0]).toMatchObject({
+      hostname: 'video.example.com',
+      originPattern: 'https://video.example.com/*',
+      enabled: true
+    });
+
+    // 3. Enable a cross-origin CDN iframe domain linked to parent video.example.com
+    const enabledIframe = await mgr.enableCustomDomain('cdn-embed.stream.net', {
+      parentHostname: 'video.example.com'
+    });
+    expect(enabledIframe.success).toBe(true);
+    expect(await mgr.getCustomDomains()).toHaveLength(2);
+
+    // 4. Disable parent domain -> unregisters both parent & child iframe scripts, removes storage entries, and revokes both permissions
+    const disabled = await mgr.disableCustomDomain('video.example.com');
+    expect(disabled.success).toBe(true);
+    expect(disabled.permissionRevoked).toBe(true);
+    expect(disabled.domains).toEqual([]);
+    expect(unregisterScriptsMock).toHaveBeenCalledWith({ ids: ids.allIds });
+    expect(unregisterScriptsMock).toHaveBeenCalledWith({
+      ids: getScriptIdsForCustomDomain('cdn-embed.stream.net').allIds
+    });
+    expect(removePermMock).toHaveBeenCalledWith({ origins: ['https://video.example.com/*'] });
+    expect(removePermMock).toHaveBeenCalledWith({ origins: ['https://cdn-embed.stream.net/*'] });
+    expect(registeredById.size).toBe(0);
+    expect(grantedOrigins.size).toBe(0);
   });
 });
 

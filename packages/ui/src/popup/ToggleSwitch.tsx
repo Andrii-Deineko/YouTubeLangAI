@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 export interface ToggleSwitchProps {
   checked: boolean;
   disabled?: boolean;
+  ariaLabel?: string;
   onChange: (next: boolean) => void;
   activeBg?: string;
   activeKnob?: string;
@@ -11,6 +12,7 @@ export interface ToggleSwitchProps {
 export function ToggleSwitch({
   checked,
   disabled = false,
+  ariaLabel,
   onChange,
   activeBg = 'var(--ytai-accent)',
   activeKnob = 'var(--ytai-accent-fg, #09090b)'
@@ -23,6 +25,7 @@ export function ToggleSwitch({
     >
       <input
         type="checkbox"
+        aria-label={ariaLabel}
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}

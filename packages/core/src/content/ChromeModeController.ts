@@ -87,7 +87,11 @@ export class ChromeModeController {
       this.startWatchdog(input.container);
     } else {
       this.restoreNativeChrome(input.player, input.container);
-      this.stopWatchdog();
+      if (nextMode === 'fallback_overlay' && reason === 'container-too-small' && input.container) {
+        this.startWatchdog(input.container);
+      } else {
+        this.stopWatchdog();
+      }
     }
 
     if (modeChanged) {
@@ -353,7 +357,18 @@ export class ChromeModeController {
     this.observedContainer = container;
 
     const checkGeometry = (): void => {
-      if (this.disposed || this.mode !== 'integrated' || !this.lastInput) return;
+      if (this.disposed || !this.lastInput) return;
+
+      if (this.mode !== 'integrated') {
+        if (this.mode === 'fallback_overlay' && this.fallbackReason === 'container-too-small') {
+          const rect = container.getBoundingClientRect();
+          if (rect.width >= MIN_INTEGRATED_WIDTH && rect.height >= MIN_INTEGRATED_HEIGHT) {
+            this.evaluate(this.lastInput);
+          }
+        }
+        return;
+      }
+
       const { hostElement, video } = this.lastInput;
 
       if (hostElement && !hostElement.isConnected) {
@@ -378,8 +393,8 @@ export class ChromeModeController {
             (!videoRect || (videoRect.width > 0 && videoRect.height > 0))
         );
         if (videoVisible || !video) {
+          // Keep ResizeObserver active so integrated mode recovers when container dimensions return
           this.restoreNativeChrome(this.lastInput.player, this.lastInput.container);
-          this.stopWatchdog();
           this.mode = 'fallback_overlay';
           this.fallbackReason = 'container-too-small';
           this.callbacks.onLog?.(
@@ -389,6 +404,8 @@ export class ChromeModeController {
           this.callbacks.onModeChange('fallback_overlay', 'container-too-small');
           return;
         }
+        // Container and video both temporarily collapsed to 0x0 — skip measurement until dimensions recover
+        return;
       }
 
       if (rect.width < MIN_INTEGRATED_WIDTH || rect.height < MIN_INTEGRATED_HEIGHT) {

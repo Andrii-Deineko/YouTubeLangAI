@@ -78,6 +78,7 @@ export interface ShadowUIState {
   onIntegratedControlsHiddenChange?: (hidden: boolean) => void;
   onIntegratedBarHeightChange?: (heightPx: number) => void;
   onPlayerHoverChange?: (hovered: boolean) => void;
+  onDismissPopup?: () => void;
 }
 
 export interface MountedShadowUI {
@@ -92,6 +93,10 @@ function normalizeRemToPx(cssText: string): string {
     const px = Number.parseFloat(numStr) * 16;
     return `${px}px`;
   });
+}
+
+function noop(): void {
+  // No-op default callback
 }
 
 function ShadowHUD({ state }: { state: ShadowUIState }): ReactNode {
@@ -147,7 +152,8 @@ function ShadowHUD({ state }: { state: ShadowUIState }): ReactNode {
     onChromeRenderError,
     onIntegratedControlsHiddenChange,
     onIntegratedBarHeightChange,
-    onPlayerHoverChange
+    onPlayerHoverChange,
+    onDismissPopup
   } = state;
 
   const rootStyle: CSSProperties & Record<string, string> = {
@@ -195,7 +201,7 @@ function ShadowHUD({ state }: { state: ShadowUIState }): ReactNode {
     >
       {renderIntegratedChrome && playbackSnapshot ? (
         <PlayerErrorBoundary
-          onError={(err) => onChromeRenderError?.(err)}
+          onError={onChromeRenderError ?? noop}
           fallback={classicControls}
         >
           <UnifiedPlayerChrome
@@ -216,21 +222,22 @@ function ShadowHUD({ state }: { state: ShadowUIState }): ReactNode {
             playbackRateFallbackActive={playbackRateFallbackActive}
             altPressed={altPressed}
             hasActivePopup={Boolean(selectedTarget || popupElement)}
+            onDismissPopup={onDismissPopup}
             onControlsHiddenChange={onIntegratedControlsHiddenChange}
             onBarHeightChange={onIntegratedBarHeightChange}
             onPlayerHoverChange={onPlayerHoverChange}
-            onTogglePlay={() => onTogglePlay?.()}
-            onSeek={(sec) => onSeek?.(sec)}
-            onVolumeChange={(vol) => onVolumeChange?.(vol)}
-            onToggleMute={() => onToggleMute?.()}
-            onSelectQuality={(q) => onSelectQuality?.(q)}
-            onToggleTheater={() => onToggleTheater?.()}
-            onTogglePiP={() => onTogglePiP?.()}
-            onToggleFullscreen={() => onToggleFullscreen?.()}
-            onToggleNativePassthrough={() => onToggleNativePassthrough?.()}
-            onPreviousCue={() => onPreviousCue?.()}
+            onTogglePlay={onTogglePlay ?? noop}
+            onSeek={onSeek ?? noop}
+            onVolumeChange={onVolumeChange ?? noop}
+            onToggleMute={onToggleMute ?? noop}
+            onSelectQuality={onSelectQuality ?? noop}
+            onToggleTheater={onToggleTheater ?? noop}
+            onTogglePiP={onTogglePiP ?? noop}
+            onToggleFullscreen={onToggleFullscreen ?? noop}
+            onToggleNativePassthrough={onToggleNativePassthrough ?? noop}
+            onPreviousCue={onPreviousCue ?? noop}
             onRepeatCue={onRepeatCue}
-            onNextCue={() => onNextCue?.()}
+            onNextCue={onNextCue ?? noop}
             onUpdateSettings={onUpdateSettings}
             onResetPosition={onResetPosition}
             onRetryTranslation={onRetryTranslation}

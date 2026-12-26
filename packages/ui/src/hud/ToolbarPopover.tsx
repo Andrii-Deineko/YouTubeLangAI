@@ -83,7 +83,7 @@ export function ToolbarPopover({
       placement === 'top'
         ? Math.round(btnRect.top - minTop - 10)
         : Math.round(maxBottom - btnRect.bottom - 10);
-    const maxHeight = Math.max(180, availableHeight);
+    const maxHeight = Math.max(0, availableHeight);
 
     const btnCenter = btnRect.left + btnRect.width / 2;
     const centeredLeft = btnCenter - popoverWidth / 2;
@@ -110,10 +110,33 @@ export function ToolbarPopover({
     if (!isOpen) return;
     updateLayout();
     window.addEventListener('resize', updateLayout);
+    window.addEventListener('scroll', updateLayout, true);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      const toolbarEl = toolbarRef.current;
+      const resolvedContainer =
+        (toolbarEl ? resolveHostPlayerContainer(toolbarEl, playerContainer) : null) ??
+        playerContainer ??
+        toolbarEl?.parentElement ??
+        null;
+      if (resolvedContainer || toolbarEl) {
+        ro = new ResizeObserver(updateLayout);
+        if (resolvedContainer) {
+          ro.observe(resolvedContainer);
+        }
+        if (toolbarEl && toolbarEl !== resolvedContainer) {
+          ro.observe(toolbarEl);
+        }
+      }
+    }
+
     return () => {
       window.removeEventListener('resize', updateLayout);
+      window.removeEventListener('scroll', updateLayout, true);
+      ro?.disconnect();
     };
-  }, [isOpen, updateLayout, layoutKey]);
+  }, [isOpen, playerContainer, toolbarRef, updateLayout, layoutKey]);
 
   useEffect(() => {
     if (!isOpen) return;

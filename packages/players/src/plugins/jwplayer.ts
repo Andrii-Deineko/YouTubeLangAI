@@ -1,12 +1,14 @@
-import type {
-  ActiveCueSnapshot,
-  AvailableTrackOption,
-  PlayerMainWorldContext,
-  PlayerPlugin
+import {
+  POST_MESSAGE_SOURCE_ISOLATED,
+  type ActiveCueSnapshot,
+  type AvailableTrackOption,
+  type PlayerMainWorldContext,
+  type PlayerPlugin
 } from '@langai/contracts';
 import {
   detectLanguageFromLabel,
   detectLanguageFromLabelAndCues,
+  isSameBaseLang,
   parseSubtitles
 } from '@langai/subtitle-kit';
 import { createCssCaptionSuppressor } from '../shared/cssSuppression';
@@ -14,8 +16,10 @@ import { findBestVideo, isVideoVisible, measureControlBarOffset } from '../share
 import {
   getNativeFetch,
   isValidCueBody,
+  matchesLanguagePreference,
   pickBestCaptionTrack,
   subscribeNetworkSubtitles,
+  urlsMatchCaptionTrack,
   type CandidateCaptionTrack
 } from '../probes/networkInterceptor';
 import { subscribeSpaNavigation } from '../probes/spaNavigation';
@@ -48,6 +52,7 @@ interface JwCaptionEntry {
   file?: string;
   label?: string;
   language?: string;
+  default?: boolean;
 }
 
 interface JwPlaylistTrack {
@@ -55,17 +60,131 @@ interface JwPlaylistTrack {
   kind?: string;
   label?: string;
   language?: string;
+  default?: boolean;
 }
 
 interface JwInstance {
+  getContainer?: () => HTMLElement | null;
   getCaptionsList?: () => JwCaptionEntry[];
   getCurrentCaptions?: () => number;
   setCurrentCaptions?: (index: number) => void;
   on?: (event: string, cb: (...args: unknown[]) => void) => void;
+  off?: (event: string, cb: (...args: unknown[]) => void) => void;
   getPlaylistItem?: () => { tracks?: JwPlaylistTrack[] };
   getPlaylistIndex?: () => number;
   getPlaylist?: () => Array<{ tracks?: JwPlaylistTrack[] }>;
   getConfig?: () => { tracks?: JwPlaylistTrack[] };
+}
+
+interface ResolvedJwActiveCaption {
+  isOff: boolean;
+  index: number;
+  url: string | null;
+  label?: string;
+  language?: string;
+}
+
+function isJwOffEntry(item: JwCaptionEntry | undefined): boolean {
+  if (!item) return true;
+  const id = String(item.id ?? '').trim().toLowerCase();
+  const lbl = String(item.label ?? '').trim().toLowerCase();
+  return id === 'off' || lbl === 'off' || lbl === 'av' || lbl === 'none';
+}
+
+function isCaptionPlaylistTrack(tr: JwPlaylistTrack | undefined): tr is JwPlaylistTrack {
+  if (!tr || typeof tr.file !== 'string' || !tr.file.trim()) return false;
+  const kind = (tr.kind ?? '').trim().toLowerCase();
+  if (kind && kind !== 'captions' && kind !== 'subtitles' && kind !== 'text') {
+    return false;
+  }
+  return true;
+}
+
+function resolveJwActiveCaption(
+  jw: JwInstance,
+  playlistTracks: readonly JwPlaylistTrack[],
+  explicitIndex?: number
+): ResolvedJwActiveCaption | null {
+  if (typeof jw.getCaptionsList !== 'function') return null;
+  const list = jw.getCaptionsList();
+  if (!Array.isArray(list) || list.length === 0) return null;
+
+  const currentIdx =
+    typeof explicitIndex === 'number'
+      ? explicitIndex
+      : typeof jw.getCurrentCaptions === 'function'
+        ? jw.getCurrentCaptions()
+        : -1;
+
+  if (typeof currentIdx !== 'number' || currentIdx < 0 || currentIdx >= list.length) {
+    return null;
+  }
+
+  const activeItem = list[currentIdx];
+  if (!activeItem || isJwOffEntry(activeItem)) {
+    return { isOff: true, index: currentIdx, url: null };
+  }
+
+  let resolvedUrl: string | null =
+    typeof activeItem.file === 'string' && activeItem.file.trim() ? activeItem.file.trim() : null;
+
+  if (!resolvedUrl && playlistTracks.length > 0) {
+    const captionTracks = playlistTracks.filter(isCaptionPlaylistTrack);
+    const activeLabel = (activeItem.label ?? '').trim().toLowerCase();
+    const activeLang = (activeItem.language ?? '').trim().toLowerCase();
+
+    const byLabel = activeLabel
+      ? captionTracks.find((tr) => (tr.label ?? '').trim().toLowerCase() === activeLabel)
+      : undefined;
+    const byLang =
+      !byLabel && activeLang
+        ? captionTracks.find((tr) => (tr.language ?? '').trim().toLowerCase() === activeLang)
+        : undefined;
+    const hasLeadingOff = isJwOffEntry(list[0]);
+    const trackPos = hasLeadingOff ? currentIdx - 1 : currentIdx;
+    const byIndex =
+      !byLabel && !byLang && trackPos >= 0 && trackPos < captionTracks.length
+        ? captionTracks[trackPos]
+        : undefined;
+
+    const matched = byLabel ?? byLang ?? byIndex;
+    if (matched?.file) {
+      resolvedUrl = matched.file.trim();
+    }
+  }
+
+  return {
+    isOff: false,
+    index: currentIdx,
+    url: resolvedUrl,
+    label: activeItem.label,
+    language: activeItem.language
+  };
+}
+
+function findShowingDomTrackUrl(): string | null {
+  if (typeof document === 'undefined') return null;
+  try {
+    const trackEls = Array.from(document.querySelectorAll<HTMLTrackElement>('video track, track'));
+    for (const tr of trackEls) {
+      if (tr.track?.mode === 'showing') {
+        const src = tr.src || tr.getAttribute('src') || '';
+        if (src) return src;
+      }
+    }
+  } catch {
+    // Ignore DOM track inspection errors
+  }
+  return null;
+}
+
+function readPreferredSourceLang(cachedPref: string): string {
+  if (cachedPref && cachedPref !== 'auto') return cachedPref;
+  if (typeof document !== 'undefined') {
+    const fromDom = document.documentElement?.dataset?.langaiSourceLang?.trim();
+    if (fromDom && fromDom !== 'auto') return fromDom;
+  }
+  return '';
 }
 
 function getJwPlayerInstances(): JwInstance[] {
@@ -122,6 +241,24 @@ function detectJwContainer(root?: ParentNode): HTMLElement | null {
     }
   }
 
+  if (candidates.length === 0) {
+    for (const inst of getJwPlayerInstances()) {
+      try {
+        const container = inst.getContainer?.();
+        if (
+          container &&
+          container.isConnected !== false &&
+          !isPlayerJsPlaceholder(container) &&
+          !candidates.includes(container)
+        ) {
+          candidates.push(container);
+        }
+      } catch {
+        // Ignore getContainer errors
+      }
+    }
+  }
+
   for (const el of candidates) {
     const video = el.querySelector<HTMLVideoElement>('video.jw-video, video');
     if (video && isVideoVisible(video)) {
@@ -132,7 +269,10 @@ function detectJwContainer(root?: ParentNode): HTMLElement | null {
   return candidates[0] ?? null;
 }
 
-function toAvailableTracks(candidates: readonly CandidateCaptionTrack[]): AvailableTrackOption[] {
+function toAvailableTracks(
+  candidates: readonly CandidateCaptionTrack[],
+  activeUrl?: string | null
+): AvailableTrackOption[] {
   const seen = new Set<string>();
   const out: AvailableTrackOption[] = [];
   for (const c of candidates) {
@@ -141,7 +281,8 @@ function toAvailableTracks(candidates: readonly CandidateCaptionTrack[]): Availa
     out.push({
       label: c.label || c.language || 'Captions',
       language: c.language || detectLanguageFromLabel(c.label || c.url) || 'auto',
-      url: c.url
+      url: c.url,
+      active: Boolean(c.active || (activeUrl && urlsMatchCaptionTrack(c.url, activeUrl)))
     });
   }
   return out;
@@ -149,6 +290,7 @@ function toAvailableTracks(candidates: readonly CandidateCaptionTrack[]): Availa
 
 export const jwplayerPlugin: PlayerPlugin = {
   id: 'jwplayer',
+  displayName: 'JW Player',
 
   detectContainer(root?: ParentNode): HTMLElement | null {
     return detectJwContainer(root);
@@ -232,26 +374,37 @@ export const jwplayerPlugin: PlayerPlugin = {
     let lastPostedSubUrl = '';
     let hasAuthoritativeTrack = false;
     let autoEnabledJwCaptions = false;
+    let preferredSourceLang = '';
+    let activeJwCaption: ResolvedJwActiveCaption | null = null;
     let pollIntervalId: number | null = null;
     let mutationTimerId: number | null = null;
     const pendingTimeouts = new Set<number>();
     const hookedInstances = new WeakSet<object>();
-    const scannedTrackSrcs = new Set<string>();
     let latestAvailableTracks: AvailableTrackOption[] = [];
 
-    const isUrPlay = /(?:^|\.)ur(?:play)?\.se$/i.test(window.location.hostname);
+    const pageLang =
+      typeof document !== 'undefined'
+        ? (document.documentElement?.lang || '').trim().toLowerCase().split(/[-_]/)[0]
+        : '';
+    const prefersSwedish =
+      pageLang === 'sv' || /\.se$/i.test(window.location.hostname);
     const nativeFetch = getNativeFetch();
 
     const fetchAndEmitTrack = (
       track: CandidateCaptionTrack,
       source: 'jwplayer' | 'track',
-      availableTracks: AvailableTrackOption[]
+      availableTracks: AvailableTrackOption[],
+      forceReset = false
     ): void => {
       try {
         const resolvedUrl = new URL(track.url, window.location.href).href;
-        if (resolvedUrl === lastPostedSubUrl) return;
+        if (!forceReset && resolvedUrl === lastPostedSubUrl) return;
         lastPostedSubUrl = resolvedUrl;
         const reqGen = navGeneration;
+        const markedAvailable = availableTracks.map((item) => ({
+          ...item,
+          active: urlsMatchCaptionTrack(item.url, resolvedUrl)
+        }));
 
         nativeFetch(resolvedUrl)
           .then((res) => (res.ok ? res.text() : ''))
@@ -260,7 +413,7 @@ export const jwplayerPlugin: PlayerPlugin = {
             if (isValidCueBody(rawText)) {
               const cues = parseSubtitles(rawText);
               if (cues.length > 0) {
-                const defaultLang = isUrPlay ? 'sv' : 'en';
+                const defaultLang = prefersSwedish ? 'sv' : 'en';
                 const explicitLang = track.language
                   ? detectLanguageFromLabel(track.language)
                   : '';
@@ -280,9 +433,10 @@ export const jwplayerPlugin: PlayerPlugin = {
                     lang: detectedLang,
                     language: detectedLang,
                     source,
-                    availableTracks
+                    availableTracks: markedAvailable
                   },
-                  availableTracks
+                  availableTracks: markedAvailable,
+                  ...(forceReset ? { resetPrimaryCues: true } : {})
                 });
                 return;
               }
@@ -296,9 +450,10 @@ export const jwplayerPlugin: PlayerPlugin = {
                 language: track.language,
                 lang: track.language,
                 source,
-                availableTracks
+                availableTracks: markedAvailable
               },
-              availableTracks
+              availableTracks: markedAvailable,
+              ...(forceReset ? { resetPrimaryCues: true } : {})
             });
           })
           .catch(() => {
@@ -310,9 +465,10 @@ export const jwplayerPlugin: PlayerPlugin = {
                 language: track.language,
                 lang: track.language,
                 source,
-                availableTracks
+                availableTracks: markedAvailable
               },
-              availableTracks
+              availableTracks: markedAvailable,
+              ...(forceReset ? { resetPrimaryCues: true } : {})
             });
           });
       } catch {
@@ -320,26 +476,28 @@ export const jwplayerPlugin: PlayerPlugin = {
       }
     };
 
-    const checkJwPlayerCaptions = (): void => {
+    const checkJwPlayerCaptions = (forceSwitch = false, explicitActiveIdx?: number): void => {
       if (disposed) return;
       try {
         const instances = getJwPlayerInstances();
         if (instances.length === 0) return;
 
+        const preferredLang = readPreferredSourceLang(preferredSourceLang);
         const candidates: CandidateCaptionTrack[] = [];
-        const pushTracks = (tracks?: JwPlaylistTrack[]): void => {
-          if (!Array.isArray(tracks)) return;
-          for (const tr of tracks) {
-            if (tr?.file && typeof tr.file === 'string') {
-              candidates.push({
-                url: tr.file,
-                label: tr.label,
-                language: tr.language,
-                kind: tr.kind
-              });
-            }
+        const addCandidate = (candidate: CandidateCaptionTrack): void => {
+          if (!candidate.url || typeof candidate.url !== 'string') return;
+          const existing = candidates.find((c) => urlsMatchCaptionTrack(c.url, candidate.url));
+          if (existing) {
+            if (candidate.active) existing.active = true;
+            if (candidate.isDefault) existing.isDefault = true;
+            if (!existing.label && candidate.label) existing.label = candidate.label;
+            if (!existing.language && candidate.language) existing.language = candidate.language;
+            return;
           }
+          candidates.push(candidate);
         };
+
+        let resolvedActive: ResolvedJwActiveCaption | null = null;
 
         for (const jw of instances) {
           if (typeof jw.on === 'function' && !hookedInstances.has(jw)) {
@@ -348,12 +506,37 @@ export const jwplayerPlugin: PlayerPlugin = {
               jw.on('captionsList', () => {
                 if (!disposed) checkJwPlayerCaptions();
               });
+              jw.on('captionsChanged', (event: unknown) => {
+                if (disposed) return;
+                const ev = event as { track?: unknown } | undefined;
+                const nextIdx =
+                  typeof ev?.track === 'number'
+                    ? ev.track
+                    : typeof jw.getCurrentCaptions === 'function'
+                      ? jw.getCurrentCaptions()
+                      : undefined;
+                if (typeof nextIdx === 'number') {
+                  const list = typeof jw.getCaptionsList === 'function' ? jw.getCaptionsList() : [];
+                  const selected = Array.isArray(list) ? list[nextIdx] : undefined;
+                  if (isJwOffEntry(selected)) {
+                    autoEnabledJwCaptions = true;
+                    activeJwCaption = { isOff: true, index: nextIdx, url: null };
+                    return;
+                  }
+                  lastPostedSubUrl = '';
+                  checkJwPlayerCaptions(true, nextIdx);
+                } else {
+                  lastPostedSubUrl = '';
+                  checkJwPlayerCaptions(true);
+                }
+              });
               jw.on('playlistItem', () => {
                 if (disposed) return;
                 navGeneration += 1;
                 autoEnabledJwCaptions = false;
                 lastPostedSubUrl = '';
                 hasAuthoritativeTrack = false;
+                activeJwCaption = null;
                 latestAvailableTracks = [];
                 ctx.emitTracks({ resetPrimaryCues: true });
                 const timer = window.setTimeout(() => {
@@ -367,95 +550,179 @@ export const jwplayerPlugin: PlayerPlugin = {
             }
           }
 
-          if (typeof jw.getCaptionsList === 'function') {
-            const list = jw.getCaptionsList();
-            if (Array.isArray(list)) {
-              for (const item of list) {
-                if (item?.file && typeof item.file === 'string' && item.id !== 'off') {
-                  candidates.push({
-                    url: item.file,
-                    label: item.label,
-                    language: item.language
-                  });
-                }
-              }
-
-              // Auto-enable captions on JWPlayer (e.g. UR Play HLS/DASH) so subtitles load without manual click
-              if (
-                !autoEnabledJwCaptions &&
-                list.length > 1 &&
-                typeof jw.getCurrentCaptions === 'function' &&
-                typeof jw.setCurrentCaptions === 'function'
-              ) {
-                const currentIdx = jw.getCurrentCaptions();
-                if (currentIdx === 0) {
-                  const validEntries = list
-                    .map((item, idx) => ({ item, idx }))
-                    .filter(({ item, idx }) => {
-                      if (idx === 0) return false;
-                      const id = String(item?.id ?? '').toLowerCase();
-                      const lbl = String(item?.label ?? '').trim().toLowerCase();
-                      return id !== 'off' && lbl !== 'off' && lbl !== 'av' && lbl !== 'none';
-                    });
-                  const standardEntries = validEntries.filter(({ item }) => {
-                    const combined =
-                      `${item?.label ?? ''} ${item?.language ?? ''} ${item?.id ?? ''}`.toLowerCase();
-                    return (
-                      !combined.includes('syntolk') &&
-                      !combined.includes('teckenspr') &&
-                      !combined.includes('description')
-                    );
-                  });
-                  const pool = standardEntries.length > 0 ? standardEntries : validEntries;
-                  if (pool.length > 0) {
-                    let chosen = pool[0];
-                    if (isUrPlay) {
-                      const svEntry = pool.find(({ item }) => {
-                        const s = `${item?.label ?? ''} ${item?.language ?? ''}`.toLowerCase();
-                        return s.includes('svensk') || /\b(sv|swe|sve)(?:[-_][a-z0-9]+)?\b/.test(s);
-                      });
-                      if (svEntry) chosen = svEntry;
-                    }
-                    if (chosen) {
-                      try {
-                        jw.setCurrentCaptions(chosen.idx);
-                        autoEnabledJwCaptions = true;
-                        ctx.log(
-                          'info',
-                          `JWPlayer: auto-enabled captions (${chosen.item?.label || chosen.item?.language || `#${chosen.idx}`})`
-                        );
-                      } catch {
-                        // Ignore setCurrentCaptions error
-                      }
-                    }
-                  }
-                }
+          const playlistTracks: JwPlaylistTrack[] = [];
+          const collectPlaylistTracks = (tracks?: JwPlaylistTrack[]): void => {
+            if (!Array.isArray(tracks)) return;
+            for (const tr of tracks) {
+              if (tr?.file && typeof tr.file === 'string') {
+                playlistTracks.push(tr);
               }
             }
-          }
+          };
 
           if (typeof jw.getPlaylistItem === 'function') {
-            pushTracks(jw.getPlaylistItem()?.tracks);
+            collectPlaylistTracks(jw.getPlaylistItem()?.tracks);
           }
           if (typeof jw.getPlaylist === 'function') {
             const idx = typeof jw.getPlaylistIndex === 'function' ? jw.getPlaylistIndex() : 0;
             const pl = jw.getPlaylist();
             if (Array.isArray(pl)) {
-              pushTracks(pl[idx]?.tracks ?? pl[0]?.tracks);
+              collectPlaylistTracks(pl[idx]?.tracks ?? pl[0]?.tracks);
             }
           }
           if (typeof jw.getConfig === 'function') {
-            pushTracks(jw.getConfig()?.tracks);
+            collectPlaylistTracks(jw.getConfig()?.tracks);
+          }
+
+          let activeForInstance = resolveJwActiveCaption(jw, playlistTracks, explicitActiveIdx);
+
+          if (typeof jw.getCaptionsList === 'function') {
+            const list = jw.getCaptionsList();
+            if (Array.isArray(list)) {
+              // Auto-enable captions on JWPlayer only when captions are initially Off (index 0)
+              if (
+                !autoEnabledJwCaptions &&
+                activeForInstance?.isOff &&
+                list.length > 1 &&
+                typeof jw.setCurrentCaptions === 'function'
+              ) {
+                const validEntries = list
+                  .map((item, idx) => ({ item, idx }))
+                  .filter(({ item }) => !isJwOffEntry(item));
+                const standardEntries = validEntries.filter(({ item }) => {
+                  const combined =
+                    `${item?.label ?? ''} ${item?.language ?? ''} ${item?.id ?? ''}`.toLowerCase();
+                  return (
+                    !combined.includes('syntolk') &&
+                    !combined.includes('teckenspr') &&
+                    !combined.includes('description')
+                  );
+                });
+                const pool = standardEntries.length > 0 ? standardEntries : validEntries;
+                if (pool.length > 0) {
+                  let chosen =
+                    (preferredLang
+                      ? pool.find(({ item }) =>
+                          matchesLanguagePreference(
+                            { label: item?.label, language: item?.language, url: item?.file },
+                            preferredLang
+                          )
+                        )
+                      : undefined) ??
+                    pool.find(({ item }) => Boolean(item?.default));
+
+                  if (!chosen && prefersSwedish) {
+                    chosen = pool.find(({ item }) =>
+                      matchesLanguagePreference(
+                        { label: item?.label, language: item?.language, url: item?.file },
+                        'sv'
+                      )
+                    );
+                  }
+                  if (!chosen && pool.length > 1) {
+                    chosen = pool.find(({ item }) =>
+                      matchesLanguagePreference(
+                        { label: item?.label, language: item?.language, url: item?.file },
+                        'en'
+                      )
+                    );
+                  }
+                  chosen = chosen ?? pool[0];
+
+                  if (chosen) {
+                    try {
+                      jw.setCurrentCaptions(chosen.idx);
+                      autoEnabledJwCaptions = true;
+                      activeForInstance = resolveJwActiveCaption(jw, playlistTracks, chosen.idx);
+                      ctx.log(
+                        'info',
+                        `JWPlayer: auto-enabled captions (${chosen.item?.label || chosen.item?.language || `#${chosen.idx}`})`
+                      );
+                    } catch {
+                      // Ignore setCurrentCaptions error
+                    }
+                  }
+                }
+              }
+
+              const captionPlaylist = playlistTracks.filter(isCaptionPlaylistTrack);
+              const hasLeadingOff = isJwOffEntry(list[0]);
+
+              for (let idx = 0; idx < list.length; idx++) {
+                const item = list[idx];
+                if (!item || isJwOffEntry(item)) continue;
+                let fileUrl = typeof item.file === 'string' && item.file.trim() ? item.file.trim() : '';
+                if (!fileUrl && captionPlaylist.length > 0) {
+                  const itemLabel = (item.label ?? '').trim().toLowerCase();
+                  const matched =
+                    (itemLabel
+                      ? captionPlaylist.find(
+                          (tr) => (tr.label ?? '').trim().toLowerCase() === itemLabel
+                        )
+                      : undefined) ??
+                    captionPlaylist[hasLeadingOff ? idx - 1 : idx];
+                  if (matched?.file) {
+                    fileUrl = matched.file.trim();
+                  }
+                }
+                if (fileUrl) {
+                  const isActive =
+                    Boolean(activeForInstance && !activeForInstance.isOff) &&
+                    (activeForInstance?.index === idx ||
+                      Boolean(
+                        activeForInstance?.url &&
+                          urlsMatchCaptionTrack(fileUrl, activeForInstance.url)
+                      ));
+                  addCandidate({
+                    url: fileUrl,
+                    label: item.label,
+                    language: item.language,
+                    active: isActive,
+                    isDefault: Boolean(item.default)
+                  });
+                }
+              }
+            }
+          }
+
+          for (const tr of playlistTracks) {
+            if (!tr.file) continue;
+            const isActive = Boolean(
+              activeForInstance &&
+                !activeForInstance.isOff &&
+                activeForInstance.url &&
+                urlsMatchCaptionTrack(tr.file, activeForInstance.url)
+            );
+            addCandidate({
+              url: tr.file,
+              label: tr.label,
+              language: tr.language,
+              kind: tr.kind,
+              active: isActive,
+              isDefault: Boolean(tr.default)
+            });
+          }
+
+          if (activeForInstance && !activeForInstance.isOff && !resolvedActive) {
+            resolvedActive = activeForInstance;
           }
         }
 
-        const availableTracks = toAvailableTracks(candidates);
+        if (resolvedActive) {
+          activeJwCaption = resolvedActive;
+        }
+
+        const activeUrl = resolvedActive?.url ?? activeJwCaption?.url ?? null;
+        const best = pickBestCaptionTrack(candidates, {
+          activeUrl,
+          preferredLang
+        });
+        const availableTracks = toAvailableTracks(candidates, best?.url ?? activeUrl);
         if (availableTracks.length > 0) {
           latestAvailableTracks = availableTracks;
         }
-        const best = pickBestCaptionTrack(candidates);
         if (best) {
-          fetchAndEmitTrack(best, 'jwplayer', availableTracks);
+          fetchAndEmitTrack(best, 'jwplayer', availableTracks, forceSwitch);
         }
       } catch {
         // Ignore JWPlayer probe errors
@@ -463,49 +730,168 @@ export const jwplayerPlugin: PlayerPlugin = {
     };
 
     const scanTrackElements = (): void => {
-      if (disposed || hasAuthoritativeTrack) return;
+      if (disposed) return;
       try {
         const trackEls = document.querySelectorAll<HTMLTrackElement>('video track, track');
         const candidates: CandidateCaptionTrack[] = [];
+        let showingUrl: string | null = null;
         for (const tr of Array.from(trackEls)) {
           const src = tr.src || tr.getAttribute('src') || '';
-          if (!src || scannedTrackSrcs.has(src)) continue;
+          if (!src) continue;
+          const isShowing = tr.track?.mode === 'showing';
+          if (isShowing && !showingUrl) {
+            showingUrl = src;
+          }
           candidates.push({
             url: src,
             label: tr.label || undefined,
             language: tr.srclang || undefined,
-            kind: tr.kind || undefined
+            kind: tr.kind || undefined,
+            active: isShowing,
+            isDefault: Boolean(tr.default)
           });
         }
-        const best = pickBestCaptionTrack(candidates);
+        if (candidates.length === 0) return;
+
+        // If we already have an authoritative track and no new showing track differs, skip
+        if (hasAuthoritativeTrack && (!showingUrl || urlsMatchCaptionTrack(showingUrl, lastPostedSubUrl))) {
+          return;
+        }
+
+        const preferredLang = readPreferredSourceLang(preferredSourceLang);
+        const best = pickBestCaptionTrack(candidates, {
+          activeUrl: showingUrl,
+          preferredLang
+        });
         if (best) {
-          scannedTrackSrcs.add(best.url);
-          fetchAndEmitTrack(best, 'track', toAvailableTracks(candidates));
+          const isTrackSwitch = Boolean(
+            hasAuthoritativeTrack && showingUrl && !urlsMatchCaptionTrack(best.url, lastPostedSubUrl)
+          );
+          const availableTracks = toAvailableTracks(candidates, best.url);
+          if (availableTracks.length > 0 && latestAvailableTracks.length === 0) {
+            latestAvailableTracks = availableTracks;
+          }
+          fetchAndEmitTrack(best, 'track', availableTracks, isTrackSwitch);
         }
       } catch {
         // Ignore track scan errors
       }
     };
 
+    const handlePrefsMessage = (event: MessageEvent): void => {
+      if (disposed || event.source !== window || !event.data || typeof event.data !== 'object') {
+        return;
+      }
+      const msg = event.data as {
+        source?: unknown;
+        type?: unknown;
+        payload?: { sourceLang?: unknown };
+      };
+      if (msg.source !== POST_MESSAGE_SOURCE_ISOLATED || msg.type !== 'LANGAI_PLAYER_PREFS') {
+        return;
+      }
+      const nextSourceLang =
+        typeof msg.payload?.sourceLang === 'string' ? msg.payload.sourceLang.trim() : '';
+      if (nextSourceLang !== preferredSourceLang) {
+        preferredSourceLang = nextSourceLang;
+        // Re-evaluate only if player does not already have an explicit active track
+        if (!activeJwCaption || activeJwCaption.isOff) {
+          checkJwPlayerCaptions(false);
+          scanTrackElements();
+        }
+      }
+    };
+    window.addEventListener('message', handlePrefsMessage);
+
     const unsubscribeNetwork = subscribeNetworkSubtitles((event) => {
       if (disposed || event.kind !== 'subtitle-text') return;
+
+      // Refresh JW Player active state before deciding whether to accept intercepted network subtitle
+      const instances = getJwPlayerInstances();
+      if (instances.length > 0 && (!activeJwCaption || !activeJwCaption.url)) {
+        for (const jw of instances) {
+          const playlistTracks = jw.getPlaylistItem?.()?.tracks ?? [];
+          const resolved = resolveJwActiveCaption(jw, playlistTracks);
+          if (resolved && !resolved.isOff) {
+            activeJwCaption = resolved;
+            break;
+          }
+        }
+      }
+
+      const activeTrackUrl =
+        (activeJwCaption && !activeJwCaption.isOff ? activeJwCaption.url : null) ||
+        findShowingDomTrackUrl();
+
+      // 1. If the player exposes an active track URL, ignore any network subtitle for a different track
+      if (activeTrackUrl && !urlsMatchCaptionTrack(event.url, activeTrackUrl)) {
+        return;
+      }
+
       const cues = parseSubtitles(event.rawText);
       if (cues.length === 0) return;
 
-      const defaultLang = isUrPlay ? 'sv' : 'en';
+      const defaultLang = prefersSwedish ? 'sv' : 'en';
       const detectedLang = detectLanguageFromLabelAndCues(event.url, cues, defaultLang);
+
+      // 2. If JW Player has an active track without a direct file URL (e.g. HLS captions),
+      //    ensure the intercepted track's language matches the active caption label/language
+      if (!activeTrackUrl && activeJwCaption && !activeJwCaption.isOff) {
+        const expectedLang =
+          (activeJwCaption.language ? detectLanguageFromLabel(activeJwCaption.language) : '') ||
+          (activeJwCaption.label ? detectLanguageFromLabel(activeJwCaption.label) : '');
+        if (expectedLang && detectedLang && !isSameBaseLang(expectedLang, detectedLang)) {
+          return;
+        }
+      }
+
+      // 3. Do not overwrite an already loaded authoritative track with a random unrelated network track
+      if (
+        hasAuthoritativeTrack &&
+        lastPostedSubUrl &&
+        !urlsMatchCaptionTrack(event.url, lastPostedSubUrl) &&
+        !activeTrackUrl
+      ) {
+        return;
+      }
+
+      // 4. When no active track is selected yet, respect user sourceLang / available tracks priority
+      if (!activeTrackUrl && latestAvailableTracks.length > 1) {
+        const preferredLang = readPreferredSourceLang(preferredSourceLang);
+        const preferred = pickBestCaptionTrack(
+          latestAvailableTracks.map((t) => ({
+            url: t.url,
+            label: t.label,
+            language: t.language,
+            active: t.active
+          })),
+          { preferredLang }
+        );
+        if (preferred && !urlsMatchCaptionTrack(event.url, preferred.url)) {
+          return;
+        }
+      }
+
       lastPostedSubUrl = event.url;
       hasAuthoritativeTrack = true;
+      const markedAvailable =
+        latestAvailableTracks.length > 0
+          ? latestAvailableTracks.map((t) => ({
+              ...t,
+              active: urlsMatchCaptionTrack(t.url, event.url)
+            }))
+          : undefined;
       ctx.emitTracks({
         primaryCues: cues,
         primaryMeta: {
           url: event.url,
+          label: activeJwCaption?.label,
           lang: detectedLang,
           language: detectedLang,
           source: event.source,
-          availableTracks: latestAvailableTracks.length > 0 ? latestAvailableTracks : undefined
+          availableTracks: markedAvailable
         },
-        availableTracks: latestAvailableTracks.length > 0 ? latestAvailableTracks : undefined
+        availableTracks: markedAvailable
       });
     });
 
@@ -515,8 +901,8 @@ export const jwplayerPlugin: PlayerPlugin = {
       autoEnabledJwCaptions = false;
       lastPostedSubUrl = '';
       hasAuthoritativeTrack = false;
+      activeJwCaption = null;
       latestAvailableTracks = [];
-      scannedTrackSrcs.clear();
       checkJwPlayerCaptions();
       scanTrackElements();
     };
@@ -565,6 +951,7 @@ export const jwplayerPlugin: PlayerPlugin = {
 
     return () => {
       disposed = true;
+      window.removeEventListener('message', handlePrefsMessage);
       unsubscribeNetwork();
       unsubscribeSpa();
       document.removeEventListener('play', handlePlay, true);

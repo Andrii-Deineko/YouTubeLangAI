@@ -17,13 +17,11 @@ import {
   X
 } from 'lucide-react';
 import type {
-  AIExplainResponse,
   AIExplanation,
   CardOriginDirection,
   MasteryLevel,
   QuickTranslateResponse,
   QuickTranslationResult,
-  RuntimeRequest,
   SubtitleVocabIndexEntry,
   TranslationProvider,
   UserSettings
@@ -34,37 +32,63 @@ import {
   isSameBaseLang,
   normalizeLanguageCode
 } from '@langai/subtitle-kit';
+import {
+  PlatformRuntimeError,
+  usePlatformServices,
+  type PlatformServices
+} from '../context/PlatformServicesContext';
 import { getUiStrings } from '../i18n/translations';
 import { isLlmConfigured } from '../utils/llm';
 import { speakText } from '../utils/tts';
 import type { WordSelectionPayload } from './SubtitleOverlay';
 
+export interface WordPopupContextMeta {
+  id: string;
+  title: string;
+  source?: string;
+  sourceLabel?: string;
+  sourceUrl?: string;
+  prevSentence?: string;
+  nextSentence?: string;
+}
+
+export interface WordPopupSaveParams {
+  word: string;
+  translation: string;
+  alternatives?: string[];
+  sourceSynonyms?: string[];
+  partOfSpeech?: string;
+  aiExplanation: AIExplanation | null;
+  contextSentence?: string;
+  contextTranslation?: string;
+  sourceLang?: string;
+  targetLearningLang?: string;
+  originDirection?: CardOriginDirection;
+}
+
 export interface WordPopupProps {
   selection: WordSelectionPayload;
-  playerContainer: HTMLElement | null;
-  videoId: string;
-  videoTitle: string;
+  /** Universal container element for positioning & outside-click clamping (Reader / Web / Video). */
+  containerEl?: HTMLElement | null;
+  /** Legacy video player container element (kept for full backward compatibility). */
+  playerContainer?: HTMLElement | null;
+  /** Universal context metadata for non-video surfaces (Reader / Web Portal). */
+  contextMeta?: WordPopupContextMeta;
+  /** Legacy video identifier (kept for full backward compatibility). */
+  videoId?: string;
+  /** Legacy video title (kept for full backward compatibility). */
+  videoTitle?: string;
   sourceLang: string;
   nativeLang?: string;
   settings: UserSettings;
-  prevSentence: string;
-  nextSentence: string;
+  prevSentence?: string;
+  nextSentence?: string;
   contextTranslation?: string;
   isSaved: boolean;
   savedEntry?: SubtitleVocabIndexEntry | null;
-  onSaveCard: (params: {
-    word: string;
-    translation: string;
-    alternatives?: string[];
-    sourceSynonyms?: string[];
-    partOfSpeech?: string;
-    aiExplanation: AIExplanation | null;
-    contextSentence?: string;
-    contextTranslation?: string;
-    sourceLang?: string;
-    targetLearningLang?: string;
-    originDirection?: CardOriginDirection;
-  }) => Promise<void>;
+  aiConfigured?: boolean;
+  onOpenSettings?: () => void | Promise<void>;
+  onSaveCard: (params: WordPopupSaveParams) => Promise<void>;
   onClose: (allowAutoResume?: boolean) => void;
 }
 
@@ -92,94 +116,86 @@ function renderHighlightedSentence(sentence: string, targetWord: string): ReactN
   });
 }
 
-function sendRuntimeMessage<TRes>(
-  message: RuntimeRequest,
+function resolvePlatformErrorMessage(
+  err: unknown,
   reloadErrorText: string,
-  emptyResponseText: string
-): Promise<TRes> {
-  return new Promise((resolve, reject) => {
-    try {
-      if (
-        typeof chrome === 'undefined' ||
-        !chrome.runtime?.id ||
-        typeof chrome.runtime?.sendMessage !== 'function'
-      ) {
-        reject(new Error(reloadErrorText));
-        return;
-      }
-      chrome.runtime.sendMessage(message, (response: TRes | undefined) => {
-        const lastError = typeof chrome !== 'undefined' ? chrome.runtime?.lastError : undefined;
-        if (lastError) {
-          reject(new Error(lastError.message));
-          return;
-        }
-        if (!response) {
-          reject(new Error(emptyResponseText));
-          return;
-        }
-        resolve(response);
-      });
-    } catch (err) {
-      reject(err instanceof Error ? err : new Error(reloadErrorText));
-    }
-  });
+  emptyResponseText: string,
+  fallbackText: string
+): string {
+  if (err instanceof PlatformRuntimeError) {
+    if (err.code === 'RUNTIME_UNAVAILABLE') return reloadErrorText;
+    if (err.code === 'EMPTY_RESPONSE') return emptyResponseText;
+  }
+  return err instanceof Error ? err.message : fallbackText;
 }
 
-const contentQuickTranslateCache = new Map<string, QuickTranslationResult>();
-const contentInFlight = new Map<string, Promise<QuickTranslateResponse>>();
+interface QuickTranslateCacheBucket {
+  cache: Map<string, QuickTranslationResult>;
+  inFlight: Map<string, Promise<QuickTranslateResponse>>;
+}
+
+const quickTranslateBuckets = new WeakMap<PlatformServices, QuickTranslateCacheBucket>();
+
+function getQuickTranslateBucket(services: PlatformServices): QuickTranslateCacheBucket {
+  let bucket = quickTranslateBuckets.get(services);
+  if (!bucket) {
+    bucket = {
+      cache: new Map<string, QuickTranslationResult>(),
+      inFlight: new Map<string, Promise<QuickTranslateResponse>>()
+    };
+    quickTranslateBuckets.set(services, bucket);
+  }
+  return bucket;
+}
 
 function fetchQuickTranslate(
+  services: PlatformServices,
   text: string,
   sourceLang: string,
   nativeLang: string,
-  provider: TranslationProvider,
-  reloadErrorText: string,
-  emptyResponseText: string
+  provider: TranslationProvider
 ): Promise<QuickTranslateResponse> {
+  const { cache, inFlight } = getQuickTranslateBucket(services);
   const cacheKey = `${provider}:${sourceLang}:${nativeLang}:${text.trim().toLowerCase()}`;
-  const cached = contentQuickTranslateCache.get(cacheKey);
+  const cached = cache.get(cacheKey);
   if (cached) {
     return Promise.resolve({ ok: true, data: cached });
   }
 
-  const inFlight = contentInFlight.get(cacheKey);
-  if (inFlight) {
-    return inFlight;
+  const existingPromise = inFlight.get(cacheKey);
+  if (existingPromise) {
+    return existingPromise;
   }
 
-  const promise = sendRuntimeMessage<QuickTranslateResponse>(
-    {
-      type: 'QUICK_TRANSLATE',
-      payload: {
-        text,
-        sourceLang,
-        nativeLang
-      }
-    },
-    reloadErrorText,
-    emptyResponseText
-  )
+  const promise = services
+    .translateQuick({
+      text,
+      sourceLang,
+      nativeLang
+    })
     .then((res) => {
       if (res.ok && res.data.translation.trim()) {
-        if (contentQuickTranslateCache.size > 200) {
-          const firstKey = contentQuickTranslateCache.keys().next().value;
-          if (firstKey) contentQuickTranslateCache.delete(firstKey);
+        if (cache.size > 200) {
+          const firstKey = cache.keys().next().value;
+          if (firstKey) cache.delete(firstKey);
         }
-        contentQuickTranslateCache.set(cacheKey, res.data);
+        cache.set(cacheKey, res.data);
       }
       return res;
     })
     .finally(() => {
-      contentInFlight.delete(cacheKey);
+      inFlight.delete(cacheKey);
     });
 
-  contentInFlight.set(cacheKey, promise);
+  inFlight.set(cacheKey, promise);
   return promise;
 }
 
 export function WordPopup({
   selection,
+  containerEl,
   playerContainer,
+  contextMeta,
   videoId,
   videoTitle,
   sourceLang,
@@ -190,9 +206,17 @@ export function WordPopup({
   contextTranslation: initialContextTranslation,
   isSaved,
   savedEntry,
+  aiConfigured,
+  onOpenSettings,
   onSaveCard,
   onClose
 }: WordPopupProps): ReactElement {
+  const platformServices = usePlatformServices();
+  const resolvedContainerEl = containerEl ?? playerContainer ?? null;
+  const resolvedContextId = contextMeta?.id ?? videoId ?? 'unknown';
+  const resolvedContextTitle = contextMeta?.title ?? videoTitle ?? '';
+  const resolvedPrevSentence = prevSentence ?? contextMeta?.prevSentence ?? '';
+  const resolvedNextSentence = nextSentence ?? contextMeta?.nextSentence ?? '';
   const userNativeLang = normalizeLanguageCode(nativeLang || settings.nativeLang || 'uk');
   const clickedWordLang = normalizeLanguageCode(selection.wordLang || sourceLang || 'auto');
   const isNativeWord =
@@ -236,7 +260,7 @@ export function WordPopup({
   const activeRequestKeyRef = useRef('');
   const popupRef = useRef<HTMLDivElement | null>(null);
 
-  const selectionIdentityKey = `${videoId}:${selection.cue.id}:${selection.target}:${selection.trackLine ?? 'primary'}`;
+  const selectionIdentityKey = `${resolvedContextId}:${selection.cue.id}:${selection.target}:${selection.trackLine ?? 'primary'}`;
   useEffect(() => {
     setSavedTargetLangs([]);
     setSelectedAlternative(null);
@@ -244,7 +268,8 @@ export function WordPopup({
   }, [selectionIdentityKey, defaultTargetLearningLang]);
 
   const requestKey = `${settings.translationProvider}:${selectionIdentityKey}:${effectiveSourceForTranslate}->${effectiveTargetForTranslate}`;
-  const llmConfigured = isLlmConfigured(settings.llm);
+  const llmConfigured =
+    aiConfigured ?? platformServices.isAiAvailable ?? isLlmConfigured(settings.llm);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -262,15 +287,16 @@ export function WordPopup({
       }
 
       const resolvedContainer =
-        playerContainer ?? (shadowHost instanceof HTMLElement ? shadowHost.parentElement : null);
+        resolvedContainerEl ??
+        (shadowHost instanceof HTMLElement ? shadowHost.parentElement : null);
 
-      const clickedInsidePlayer = path.some(
+      const clickedInsideContainer = path.some(
         (node) =>
           (resolvedContainer !== null && node === resolvedContainer) ||
           (node instanceof Element && node.tagName === 'VIDEO')
       );
 
-      onClose(!clickedInsidePlayer);
+      onClose(!clickedInsideContainer);
     };
 
     document.addEventListener('pointerdown', handleOutsidePointerDown, {
@@ -279,7 +305,7 @@ export function WordPopup({
     });
 
     return () => controller.abort();
-  }, [onClose, playerContainer]);
+  }, [onClose, resolvedContainerEl]);
 
   useEffect(() => {
     activeRequestKeyRef.current = requestKey;
@@ -301,12 +327,11 @@ export function WordPopup({
     }
 
     void fetchQuickTranslate(
+      platformServices,
       selection.target,
       effectiveSourceForTranslate,
       effectiveTargetForTranslate,
-      settings.translationProvider,
-      t.extensionUpdatedReload,
-      t.emptyWorkerResponse
+      settings.translationProvider
     )
       .then((res) => {
         if (activeRequestKeyRef.current !== requestKey) return;
@@ -318,7 +343,14 @@ export function WordPopup({
       })
       .catch((err: unknown) => {
         if (activeRequestKeyRef.current !== requestKey) return;
-        setQuickError(err instanceof Error ? err.message : t.translationError);
+        setQuickError(
+          resolvePlatformErrorMessage(
+            err,
+            t.extensionUpdatedReload,
+            t.emptyWorkerResponse,
+            t.translationError
+          )
+        );
       })
       .finally(() => {
         if (activeRequestKeyRef.current === requestKey) {
@@ -333,12 +365,11 @@ export function WordPopup({
         setSentenceLoading(false);
       } else {
         void fetchQuickTranslate(
+          platformServices,
           cleanCueText,
           effectiveSourceForTranslate,
           effectiveTargetForTranslate,
-          settings.translationProvider,
-          t.extensionUpdatedReload,
-          t.emptyWorkerResponse
+          settings.translationProvider
         )
           .then((res) => {
             if (activeRequestKeyRef.current !== requestKey) return;
@@ -355,6 +386,7 @@ export function WordPopup({
       }
     }
   }, [
+    platformServices,
     requestKey,
     selection.target,
     activeClickedSentence,
@@ -370,11 +402,11 @@ export function WordPopup({
 
   const handleOpenPopup = async (): Promise<void> => {
     try {
-      await sendRuntimeMessage(
-        { type: 'OPEN_EXTENSION_POPUP', payload: { tab: 'settings' } },
-        t.extensionUpdatedReload,
-        t.emptyWorkerResponse
-      );
+      if (onOpenSettings) {
+        await onOpenSettings();
+        return;
+      }
+      await platformServices.openSettings?.('settings');
     } catch {
       // Ignore
     }
@@ -386,24 +418,19 @@ export function WordPopup({
     setAiError(null);
 
     try {
-      const res = await sendRuntimeMessage<AIExplainResponse>(
-        {
-          type: 'AI_EXPLAIN',
-          payload: {
-            videoId: videoId || 'unknown',
-            cueId: selection.cue.id,
-            target: selection.target,
-            prevSentence,
-            currentSentence: selection.cue.text,
-            nextSentence,
-            videoTitle,
-            nativeLang: settings.nativeLang,
-            fallbackModel: settings.fallbackModel
-          }
-        },
-        t.extensionUpdatedReload,
-        t.emptyWorkerResponse
-      );
+      const res = await platformServices.explainWithAi({
+        videoId: resolvedContextId || 'unknown',
+        contextId: resolvedContextId || 'unknown',
+        cueId: selection.cue.id,
+        target: selection.target,
+        prevSentence: resolvedPrevSentence,
+        currentSentence: selection.cue.text || activeClickedSentence,
+        nextSentence: resolvedNextSentence,
+        videoTitle: resolvedContextTitle,
+        contextTitle: resolvedContextTitle,
+        nativeLang: settings.nativeLang,
+        fallbackModel: settings.fallbackModel
+      });
       if (activeRequestKeyRef.current !== requestKey) return;
       if (res.ok) {
         setAiResult(res.data);
@@ -412,17 +439,28 @@ export function WordPopup({
       }
     } catch (err: unknown) {
       if (activeRequestKeyRef.current !== requestKey) return;
-      setAiError(err instanceof Error ? err.message : t.aiExplanationFailed);
+      setAiError(
+        resolvePlatformErrorMessage(
+          err,
+          t.extensionUpdatedReload,
+          t.emptyWorkerResponse,
+          t.aiExplanationFailed
+        )
+      );
     } finally {
       if (activeRequestKeyRef.current === requestKey) {
         setAiLoading(false);
       }
     }
   }, [
+    activeClickedSentence,
     aiLoading,
-    nextSentence,
-    prevSentence,
+    platformServices,
     requestKey,
+    resolvedContextId,
+    resolvedContextTitle,
+    resolvedNextSentence,
+    resolvedPrevSentence,
     selection.cue.id,
     selection.cue.text,
     selection.target,
@@ -430,9 +468,7 @@ export function WordPopup({
     settings.nativeLang,
     t.aiExplanationFailed,
     t.emptyWorkerResponse,
-    t.extensionUpdatedReload,
-    videoId,
-    videoTitle
+    t.extensionUpdatedReload
   ]);
 
   const handleRequestAIRef = useRef(handleRequestAI);
@@ -497,8 +533,8 @@ export function WordPopup({
     4: { label: t.masteryMastered, colorVar: 'var(--ytai-vocab-lvl-3)' }
   };
 
-  // Compute safe position relative to the passed playerContainer element
-  const playerRect = playerContainer?.getBoundingClientRect() ?? null;
+  // Compute safe position relative to the passed container element
+  const playerRect = resolvedContainerEl?.getBoundingClientRect() ?? null;
   const pLeft = playerRect?.left ?? 0;
   const pTop = playerRect?.top ?? 0;
   const pWidth = playerRect?.width ?? (typeof window !== 'undefined' ? window.innerWidth : 800);

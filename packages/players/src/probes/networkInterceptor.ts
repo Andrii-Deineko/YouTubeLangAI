@@ -1,13 +1,26 @@
-import { convertSubtitleLnsToPlayerJs, unescapeString } from '@langai/subtitle-kit';
+import {
+  convertSubtitleLnsToPlayerJs,
+  detectLanguageFromLabel,
+  isSameBaseLang,
+  normalizeLanguageCode,
+  unescapeString
+} from '@langai/subtitle-kit';
 
 export interface CandidateCaptionTrack {
   url: string;
   label?: string;
   language?: string;
   kind?: string;
+  active?: boolean;
+  isDefault?: boolean;
 }
 
-export type NetworkSubtitleEvent =
+interface CaptionTrackSelectionOptions {
+  activeUrl?: string | null;
+  preferredLang?: string | null;
+}
+
+type NetworkSubtitleEvent =
   | {
       kind: 'subtitle-text';
       source: 'fetch' | 'xhr';
@@ -22,14 +35,55 @@ export type NetworkSubtitleEvent =
 
 type NetworkListener = (event: NetworkSubtitleEvent) => void;
 
-const listeners = new Set<NetworkListener>();
-let installedCleanup: (() => void) | null = null;
+const NETWORK_HUB_KEY = '__LANGAI_NETWORK_INTERCEPTOR_HUB__';
+
+interface NetworkInterceptorHub {
+  listeners: Set<NetworkListener>;
+  originalFetch: typeof window.fetch;
+  cleanup: () => void;
+}
+
+function getWindowRecord(): Record<string, unknown> | null {
+  return typeof window !== 'undefined'
+    ? (window as unknown as Record<string, unknown>)
+    : null;
+}
+
+function getExistingHub(): NetworkInterceptorHub | null {
+  const rec = getWindowRecord();
+  if (!rec) return null;
+  const hub = rec[NETWORK_HUB_KEY];
+  if (
+    hub &&
+    typeof hub === 'object' &&
+    'listeners' in hub &&
+    'originalFetch' in hub &&
+    'cleanup' in hub
+  ) {
+    return hub as NetworkInterceptorHub;
+  }
+  return null;
+}
+
+const localListeners = new Set<NetworkListener>();
+let localInstalledCleanup: (() => void) | null = null;
 let capturedOriginalFetch: typeof window.fetch | null = null;
+
+/**
+ * Returns true if the network interceptor hooks are currently installed on this window.
+ */
+export function isNetworkInterceptorInstalled(): boolean {
+  return Boolean(getExistingHub() || localInstalledCleanup);
+}
 
 /**
  * Returns the original unpatched fetch function when available.
  */
 export function getNativeFetch(): typeof window.fetch {
+  const hub = getExistingHub();
+  if (hub?.originalFetch) {
+    return hub.originalFetch;
+  }
   if (capturedOriginalFetch) {
     return capturedOriginalFetch;
   }
@@ -39,7 +93,7 @@ export function getNativeFetch(): typeof window.fetch {
 /**
  * Checks whether a URL looks like a subtitle track request rather than media/assets.
  */
-export function isSubtitleCandidateUrl(rawUrl: string): boolean {
+function isSubtitleCandidateUrl(rawUrl: string): boolean {
   if (!rawUrl) return false;
   const lowerUrl = rawUrl.toLowerCase();
   if (/\.(m3u8|mpd|mp4|m4s|ts|aac|mp3|webm|jpg|jpeg|png|webp|svg|woff2?)(\?|$)/.test(lowerUrl)) {
@@ -68,7 +122,7 @@ export function isValidCueBody(rawText: string): boolean {
 /**
  * Checks whether a caption track represents audio descriptions or sign language.
  */
-export function isAccessibilityDescriptionTrack(track: CandidateCaptionTrack): boolean {
+function isAccessibilityDescriptionTrack(track: CandidateCaptionTrack): boolean {
   const combined =
     `${track.label ?? ''} ${track.language ?? ''} ${track.kind ?? ''} ${track.url}`.toLowerCase();
   return (
@@ -79,11 +133,103 @@ export function isAccessibilityDescriptionTrack(track: CandidateCaptionTrack): b
   );
 }
 
+function normalizeTrackUrlForCompare(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const base =
+      typeof window !== 'undefined' && window.location?.href
+        ? window.location.href
+        : 'https://example.invalid/';
+    const parsed = new URL(trimmed, base);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
+ * Checks whether two subtitle track URLs refer to the same track resource
+ * (exact normalized URL match or matching origin + pathname when signed query tokens rotate).
+ */
+export function urlsMatchCaptionTrack(urlA: string | null | undefined, urlB: string | null | undefined): boolean {
+  if (!urlA || !urlB) return false;
+  const normA = normalizeTrackUrlForCompare(urlA);
+  const normB = normalizeTrackUrlForCompare(urlB);
+  if (!normA || !normB) return false;
+  if (normA === normB) return true;
+
+  try {
+    const base =
+      typeof window !== 'undefined' && window.location?.href
+        ? window.location.href
+        : 'https://example.invalid/';
+    const parsedA = new URL(normA, base);
+    const parsedB = new URL(normB, base);
+    if (
+      parsedA.origin === parsedB.origin &&
+      parsedA.pathname === parsedB.pathname &&
+      parsedA.pathname.length > 1 &&
+      !parsedA.pathname.endsWith('/')
+    ) {
+      return true;
+    }
+  } catch {
+    // Ignore URL parse errors
+  }
+
+  return false;
+}
+
+/**
+ * Checks whether a caption track matches a target language code or label (e.g. 'en', 'eng', 'English').
+ */
+export function matchesLanguagePreference(
+  track: { label?: string; language?: string; url?: string },
+  preferredLang: string | null | undefined
+): boolean {
+  if (!preferredLang) return false;
+  const trimmedPref = preferredLang.trim();
+  if (!trimmedPref || trimmedPref.toLowerCase() === 'auto') return false;
+
+  const targetCode =
+    detectLanguageFromLabel(trimmedPref) || normalizeLanguageCode(trimmedPref);
+  if (!targetCode || targetCode === 'auto') return false;
+
+  const candidates = [track.language, track.label, track.url];
+  for (const field of candidates) {
+    if (!field || !field.trim()) continue;
+    const detected = detectLanguageFromLabel(field);
+    if (detected && isSameBaseLang(detected, targetCode)) {
+      return true;
+    }
+    const normalized = normalizeLanguageCode(field);
+    if (
+      normalized &&
+      normalized.length <= 5 &&
+      /^[a-z]{2,3}(?:-[a-z0-9]+)?$/.test(normalized) &&
+      isSameBaseLang(normalized, targetCode)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /**
  * Selects the best subtitle track from candidate caption entries.
+ * Priority:
+ * 1. Currently active track in player (`options.activeUrl` or `track.active`)
+ * 2. User's preferred source language (`options.preferredLang`)
+ * 3. Track explicitly marked default (`track.isDefault`)
+ * 4. Page language heuristic (e.g. Swedish on `.se` / `lang="sv"`, else English when available)
+ * 5. First standard track fallback
  */
 export function pickBestCaptionTrack(
-  tracks: readonly CandidateCaptionTrack[]
+  tracks: readonly CandidateCaptionTrack[],
+  options: CaptionTrackSelectionOptions = {}
 ): CandidateCaptionTrack | null {
   const valid = tracks.filter((t) => {
     if (!t.url || typeof t.url !== 'string') return false;
@@ -99,24 +245,50 @@ export function pickBestCaptionTrack(
       t.url.includes('.vtt') ||
       t.url.includes('.srt') ||
       t.url.includes('undertexter') ||
-      t.url.includes('subtitles')
+      t.url.includes('subtitles') ||
+      Boolean(t.active)
     );
   });
 
   if (valid.length === 0) return null;
 
+  // 1. Respect the player's currently active track above all else
+  if (options.activeUrl) {
+    const activeByUrl = valid.find((t) => urlsMatchCaptionTrack(t.url, options.activeUrl));
+    if (activeByUrl) return activeByUrl;
+  }
+  const activeFlagged = valid.find((t) => t.active);
+  if (activeFlagged) return activeFlagged;
+
   const standardTracks = valid.filter((t) => !isAccessibilityDescriptionTrack(t));
   const pool = standardTracks.length > 0 ? standardTracks : valid;
 
-  const isUrPlay =
-    typeof window !== 'undefined' &&
-    /(?:^|\.)ur(?:play)?\.se$/i.test(window.location.hostname);
-  if (isUrPlay) {
-    const svTrack = pool.find((t) => {
-      const s = `${t.label ?? ''} ${t.language ?? ''}`.trim().toLowerCase();
-      return s.includes('svensk') || /\b(sv|swe|sve)(?:[-_][a-z0-9]+)?\b/.test(s);
-    });
+  // 2. User's configured source language (e.g. 'en', 'eng', 'English')
+  if (options.preferredLang && options.preferredLang.toLowerCase() !== 'auto') {
+    const byUserPref = pool.find((t) => matchesLanguagePreference(t, options.preferredLang));
+    if (byUserPref) return byUserPref;
+  }
+
+  // 3. Explicit default track in playlist / <track default>
+  const explicitDefault = pool.find((t) => t.isDefault);
+  if (explicitDefault) return explicitDefault;
+
+  // 4. Page language heuristic (Swedish on .se / lang="sv", otherwise English if present)
+  const pageLang =
+    typeof document !== 'undefined'
+      ? (document.documentElement?.lang || '').trim().toLowerCase().split(/[-_]/)[0]
+      : '';
+  const prefersSwedish =
+    pageLang === 'sv' ||
+    (typeof window !== 'undefined' && /\.se$/i.test(window.location.hostname));
+  if (prefersSwedish) {
+    const svTrack = pool.find((t) => matchesLanguagePreference(t, 'sv'));
     if (svTrack) return svTrack;
+  }
+
+  if (pool.length > 1) {
+    const enTrack = pool.find((t) => matchesLanguagePreference(t, 'en'));
+    if (enTrack) return enTrack;
   }
 
   return pool[0] ?? null;
@@ -140,7 +312,9 @@ export function extractSubtitleStringFromObject(obj: Record<string, unknown>): s
 }
 
 function notifyListeners(event: NetworkSubtitleEvent): void {
-  listeners.forEach((listener) => {
+  const hub = getExistingHub();
+  const activeSet = hub ? hub.listeners : localListeners;
+  activeSet.forEach((listener) => {
     try {
       listener(event);
     } catch {
@@ -174,7 +348,8 @@ function installNetworkHooks(): () => void {
     return () => {};
   }
 
-  const originalFetch = window.fetch.bind(window);
+  const rawOriginalFetch = window.fetch;
+  const originalFetch = rawOriginalFetch.bind(window);
   capturedOriginalFetch = originalFetch;
 
   const patchedFetch: typeof window.fetch = async function (...args) {
@@ -327,7 +502,7 @@ function installNetworkHooks(): () => void {
 
   return () => {
     if (window.fetch === patchedFetch) {
-      window.fetch = originalFetch;
+      window.fetch = rawOriginalFetch;
     }
     capturedOriginalFetch = null;
     if (hasXhr && originalXhrOpen && originalXhrSend) {
@@ -343,18 +518,50 @@ function installNetworkHooks(): () => void {
 
 /**
  * Subscribes a main-world probe to ref-counted fetch/XHR subtitle interceptions.
+ * Uses a window-level singleton hub so fetch/XHR are never double-wrapped even
+ * across multiple MAIN-world bundles or repeated script injections.
  */
 export function subscribeNetworkSubtitles(listener: NetworkListener): () => void {
-  listeners.add(listener);
-  if (!installedCleanup) {
-    installedCleanup = installNetworkHooks();
+  const winRec = getWindowRecord();
+  if (winRec) {
+    let hub = getExistingHub();
+    if (!hub) {
+      const listeners = new Set<NetworkListener>();
+      const cleanup = installNetworkHooks();
+      hub = {
+        listeners,
+        originalFetch: capturedOriginalFetch ?? window.fetch.bind(window),
+        cleanup: () => {
+          cleanup();
+          if (winRec[NETWORK_HUB_KEY] === hub) {
+            delete winRec[NETWORK_HUB_KEY];
+          }
+        }
+      };
+      winRec[NETWORK_HUB_KEY] = hub;
+    }
+
+    hub.listeners.add(listener);
+    const activeHub = hub;
+
+    return () => {
+      activeHub.listeners.delete(listener);
+      if (activeHub.listeners.size === 0) {
+        activeHub.cleanup();
+      }
+    };
+  }
+
+  localListeners.add(listener);
+  if (!localInstalledCleanup) {
+    localInstalledCleanup = installNetworkHooks();
   }
 
   return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0 && installedCleanup) {
-      installedCleanup();
-      installedCleanup = null;
+    localListeners.delete(listener);
+    if (localListeners.size === 0 && localInstalledCleanup) {
+      localInstalledCleanup();
+      localInstalledCleanup = null;
     }
   };
 }

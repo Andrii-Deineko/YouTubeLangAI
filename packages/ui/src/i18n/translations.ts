@@ -62,10 +62,6 @@ export interface UiTranslationStrings {
   dynamicServiceDesc: (hosts: string) => string;
   servicePermissionDenied: (name: string) => string;
   serviceToggleFailed: (name: string) => string;
-  siteAllowed: string;
-  siteNeedsPerm: string;
-  restartScript: string;
-  enableOnSite: string;
   sitePermissionDenied: (host: string) => string;
 
   // Settings — App Language
@@ -417,6 +413,15 @@ export interface UiTranslationStrings {
   playerBuffering: string;
   playerRemainingTimeHint: string;
   playerTimeline: string;
+
+  // Player-First Universal Active Tab Banner
+  enablePlayerOnSite: (hostname: string) => string;
+  playerDetectedLabel: (playerName: string) => string;
+  playerWaitingLabel: string;
+  builtInPlatformActive: (serviceName: string) => string;
+  iframeDetectedHint: (iframeHost: string) => string;
+  allowIframeBtn: (iframeHost: string) => string;
+  toggleSiteDomainLabel: (hostname: string) => string;
 }
 
 export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
@@ -487,10 +492,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
       hosts ? `Optional module (${hosts})` : 'Optional dynamic platform module',
     servicePermissionDenied: (name: string) => `Host permission is required for ${name}`,
     serviceToggleFailed: (name: string) => `Failed to toggle ${name}`,
-    siteAllowed: 'Site permission granted',
-    siteNeedsPerm: 'Permission required for current site',
-    restartScript: 'Restart script',
-    enableOnSite: 'Enable on this site',
     sitePermissionDenied: (host: string) => `Access to ${host} was denied`,
 
     // Settings — App Language
@@ -849,7 +850,17 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerLive: 'LIVE',
     playerBuffering: 'Buffering...',
     playerRemainingTimeHint: 'Click to toggle remaining time',
-    playerTimeline: 'Timeline'
+    playerTimeline: 'Timeline',
+
+    // Player-First Universal Active Tab Banner
+    enablePlayerOnSite: (hostname: string) => `Enable on ${hostname}`,
+    playerDetectedLabel: (playerName: string) => `Player: ${playerName}`,
+    playerWaitingLabel: 'Active · waiting for video player',
+    builtInPlatformActive: (serviceName: string) => `${serviceName} active`,
+    iframeDetectedHint: (iframeHost: string) =>
+      `Cross-origin player iframe detected (${iframeHost})`,
+    allowIframeBtn: (iframeHost: string) => `Allow ${iframeHost}`,
+    toggleSiteDomainLabel: (hostname: string) => `Toggle universal player on ${hostname}`
   },
   uk: {
     // Popup navigation & header
@@ -917,10 +928,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
       hosts ? `Додатковий модуль (${hosts})` : 'Додатковий динамічний модуль',
     servicePermissionDenied: (name: string) => `Потрібен дозвіл доступу до сайту для ${name}`,
     serviceToggleFailed: (name: string) => `Не вдалося перемкнути модуль ${name}`,
-    siteAllowed: 'Дозвіл для сайту надано',
-    siteNeedsPerm: 'Потрібен дозвіл для поточного сайту',
-    restartScript: 'Перезапустити скрипт',
-    enableOnSite: 'Увімкнути на цьому сайті',
     sitePermissionDenied: (host: string) => `Доступ до ${host} відхилено`,
 
     // Settings — App Language
@@ -1282,7 +1289,17 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerLive: 'LIVE',
     playerBuffering: 'Буферизація...',
     playerRemainingTimeHint: 'Натисніть, щоб перемкнути залишок часу',
-    playerTimeline: 'Шкала часу'
+    playerTimeline: 'Шкала часу',
+
+    // Player-First Universal Active Tab Banner
+    enablePlayerOnSite: (hostname: string) => `Увімкнути плеєр на ${hostname}`,
+    playerDetectedLabel: (playerName: string) => `Плеєр: ${playerName}`,
+    playerWaitingLabel: 'Активно · очікування відеоплеєра',
+    builtInPlatformActive: (serviceName: string) => `Активний модуль: ${serviceName}`,
+    iframeDetectedHint: (iframeHost: string) =>
+      `Знайдено плеєр у зовнішньому iframe (${iframeHost})`,
+    allowIframeBtn: (iframeHost: string) => `Дозволити ${iframeHost}`,
+    toggleSiteDomainLabel: (hostname: string) => `Перемкнути універсальний плеєр на ${hostname}`
   }
 };
 

@@ -55,6 +55,7 @@ export interface UnifiedPlayerChromeProps {
   playbackRateFallbackActive?: boolean;
   altPressed?: boolean;
   hasActivePopup?: boolean;
+  onDismissPopup?: () => void;
   onControlsHiddenChange?: (hidden: boolean) => void;
   onBarHeightChange?: (heightPx: number) => void;
   onPlayerHoverChange?: (hovered: boolean) => void;
@@ -132,6 +133,7 @@ export function UnifiedPlayerChrome({
   playbackRateFallbackActive = false,
   altPressed,
   hasActivePopup,
+  onDismissPopup,
   onControlsHiddenChange,
   onBarHeightChange,
   onPlayerHoverChange,
@@ -313,9 +315,11 @@ export function UnifiedPlayerChrome({
         paused={playback.paused}
         buffering={playback.buffering}
         controlsHidden={controlsHidden}
+        hasActivePopup={hasActivePopup}
         osdEvent={osdEvent}
         uiLanguage={settings.uiLanguage}
         onTogglePlay={onTogglePlay}
+        onDismissPopup={onDismissPopup}
         onToggleFullscreen={onToggleFullscreen}
         onUserActivity={scheduleIdleHide}
         onHoverChange={onPlayerHoverChange}
@@ -528,7 +532,7 @@ export function UnifiedPlayerChrome({
                   <div
                     className="w-[148px] overflow-y-auto rounded-2xl border p-1.5 shadow-xl"
                     style={{
-                      maxHeight: layout.maxHeight ? `${layout.maxHeight}px` : '220px',
+                      maxHeight: layout.maxHeight !== null ? `${layout.maxHeight}px` : '220px',
                       backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.96)',
                       borderColor: 'var(--ytai-border)',
                       color: 'var(--ytai-text-primary)',

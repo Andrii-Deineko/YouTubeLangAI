@@ -22,7 +22,7 @@ import { setYoutubeNativeCaptionSuppression, youtubePlayerPlugin } from './playe
 const YOUTUBE_HOST_RE = /(?:^|\.)youtube\.com$/i;
 const YOUTUBE_PATH_ID_RE = /\/(?:shorts|live|embed)\/([a-zA-Z0-9_-]+)/;
 
-export function extractYouTubeVideoId(url: URL): string {
+function extractYouTubeVideoId(url: URL): string {
   const v = url.searchParams.get('v');
   if (v) return v;
   const match = url.pathname.match(YOUTUBE_PATH_ID_RE);

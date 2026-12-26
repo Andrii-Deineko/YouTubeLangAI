@@ -30,6 +30,7 @@ import {
   normalizeLemmaKey,
   resolveCardSourceLang
 } from './cardFactory';
+import { getChromeStorageGlobal } from './chromeGlobal';
 import {
   deleteCardMedia,
   deleteVocabularyCardFromDB,
@@ -40,7 +41,14 @@ import {
   putVocabularyCardInDB,
   saveCardMedia
 } from './db';
+import {
+  VOCAB_VERSION_KEY,
+  getKeyValueStorageAdapter,
+  isChromeStorageAvailable
+} from './kvAdapter';
 import { STORAGE_LOCK_NAME, withStorageLock } from './lock';
+
+export { VOCAB_VERSION_KEY };
 
 export const SETTINGS_KEY = 'langai_settings';
 export const MIGRATION_FLAG_KEY = 'langai_migrated_v2';
@@ -48,7 +56,6 @@ export const LEGACY_SETTINGS_KEYS = ['cinelingua_settings', 'yt_lang_ai_settings
 export const LEGACY_VOCABULARY_KEYS = ['cinelingua_vocabulary', 'yt_lang_ai_vocabulary'] as const;
 export const MODELS_CACHE_KEY = 'langai_models_cache';
 export const LEGACY_MODELS_CACHE_KEY = 'cinelingua_models_cache';
-export const VOCAB_VERSION_KEY = 'langai_vocab_version';
 
 const LEGACY_CAPTION_INDEX_KEY = 'ytai_caption_cache_index';
 const LEGACY_CAPTION_PREFIX = 'ytai_cap_';
@@ -78,18 +85,6 @@ let migrationPromise: Promise<void> | null = null;
 
 const vocabListeners = new Set<(cards: VocabularyCard[]) => void>();
 
-function isChromeStorageAvailable(): boolean {
-  try {
-    return (
-      typeof chrome !== 'undefined' &&
-      Boolean(chrome?.storage?.local) &&
-      Boolean(chrome?.runtime?.id)
-    );
-  } catch {
-    return false;
-  }
-}
-
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -104,11 +99,18 @@ export interface CachedModelsState {
 
 export async function getCachedModels(): Promise<CachedModelsState | null> {
   try {
-    if (!isChromeStorageAvailable()) return null;
-    const result = await chrome.storage.local.get([MODELS_CACHE_KEY, LEGACY_MODELS_CACHE_KEY]);
-    const raw = (result[MODELS_CACHE_KEY] ?? result[LEGACY_MODELS_CACHE_KEY]) as
-      | Partial<CachedModelsState>
-      | undefined;
+    let raw: Partial<CachedModelsState> | undefined;
+    const chromeLocal = isChromeStorageAvailable()
+      ? getChromeStorageGlobal()?.storage?.local
+      : undefined;
+    if (chromeLocal) {
+      const result = await chromeLocal.get([MODELS_CACHE_KEY, LEGACY_MODELS_CACHE_KEY]);
+      raw = (result[MODELS_CACHE_KEY] ?? result[LEGACY_MODELS_CACHE_KEY]) as
+        | Partial<CachedModelsState>
+        | undefined;
+    } else {
+      raw = await getKeyValueStorageAdapter().get<Partial<CachedModelsState>>(MODELS_CACHE_KEY);
+    }
     if (!raw || typeof raw.baseUrl !== 'string' || !Array.isArray(raw.models)) {
       return null;
     }
@@ -125,9 +127,7 @@ export async function getCachedModels(): Promise<CachedModelsState | null> {
 export async function saveCachedModels(state: CachedModelsState): Promise<void> {
   return withStorageLock(STORAGE_LOCK_NAME, async () => {
     try {
-      if (isChromeStorageAvailable()) {
-        await chrome.storage.local.set({ [MODELS_CACHE_KEY]: state });
-      }
+      await getKeyValueStorageAdapter().set(MODELS_CACHE_KEY, state);
     } catch {
       // ignore
     }
@@ -792,13 +792,16 @@ export async function migrateLegacyStorageIfNeeded(): Promise<void> {
 
   migrationPromise = withStorageLock(STORAGE_LOCK_NAME, async () => {
     try {
+      const chromeLocal = getChromeStorageGlobal()?.storage?.local;
+      if (!chromeLocal) return;
+
       const keysToRead = [
         MIGRATION_FLAG_KEY,
         SETTINGS_KEY,
         ...LEGACY_SETTINGS_KEYS,
         ...LEGACY_VOCABULARY_KEYS
       ];
-      const result = await chrome.storage.local.get(keysToRead);
+      const result = await chromeLocal.get(keysToRead);
 
       if (result[MIGRATION_FLAG_KEY] === true) {
         migrationInMemoryDone = true;
@@ -810,7 +813,7 @@ export async function migrateLegacyStorageIfNeeded(): Promise<void> {
         const legacyRaw = result[LEGACY_SETTINGS_KEYS[0]] ?? result[LEGACY_SETTINGS_KEYS[1]];
         if (legacyRaw !== undefined) {
           const migratedSettings = mergeSettings(legacyRaw);
-          await chrome.storage.local.set({ [SETTINGS_KEY]: migratedSettings });
+          await chromeLocal.set({ [SETTINGS_KEY]: migratedSettings });
         }
       }
 
@@ -839,18 +842,18 @@ export async function migrateLegacyStorageIfNeeded(): Promise<void> {
 
       // 3. Clean up any orphaned legacy ytai_cap_* keys
       try {
-        const allItems = await chrome.storage.local.get(null);
+        const allItems = await chromeLocal.get(null);
         const orphanKeys = Object.keys(allItems).filter(
           (k) => k === LEGACY_CAPTION_INDEX_KEY || k.startsWith(LEGACY_CAPTION_PREFIX)
         );
         if (orphanKeys.length > 0) {
-          await chrome.storage.local.remove(orphanKeys);
+          await chromeLocal.remove(orphanKeys);
         }
       } catch {
         // Ignore orphan cleanup errors
       }
 
-      await chrome.storage.local.set({ [MIGRATION_FLAG_KEY]: true });
+      await chromeLocal.set({ [MIGRATION_FLAG_KEY]: true });
       migrationInMemoryDone = true;
     } catch {
       // Allow retry on transient failure
@@ -869,12 +872,9 @@ export function resetMigrationStateForTesting(): void {
 
 export async function getSettings(): Promise<UserSettings> {
   try {
-    if (!isChromeStorageAvailable()) {
-      return mergeSettings(undefined);
-    }
     await migrateLegacyStorageIfNeeded();
-    const result = await chrome.storage.local.get(SETTINGS_KEY);
-    return mergeSettings(result[SETTINGS_KEY]);
+    const raw = await getKeyValueStorageAdapter().get<unknown>(SETTINGS_KEY);
+    return mergeSettings(raw);
   } catch {
     return mergeSettings(undefined);
   }
@@ -883,9 +883,14 @@ export async function getSettings(): Promise<UserSettings> {
 export async function saveSettings(partial: Partial<UserSettings>): Promise<UserSettings> {
   await migrateLegacyStorageIfNeeded();
   return withStorageLock(STORAGE_LOCK_NAME, async () => {
-    const current = isChromeStorageAvailable()
-      ? mergeSettings((await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY])
-      : mergeSettings(undefined);
+    const adapter = getKeyValueStorageAdapter();
+    let rawCurrent: unknown;
+    try {
+      rawCurrent = await adapter.get<unknown>(SETTINGS_KEY);
+    } catch {
+      rawCurrent = undefined;
+    }
+    const current = mergeSettings(rawCurrent);
 
     const syncedPartial = { ...partial };
     if (
@@ -917,9 +922,7 @@ export async function saveSettings(partial: Partial<UserSettings>): Promise<User
     });
 
     try {
-      if (isChromeStorageAvailable()) {
-        await chrome.storage.local.set({ [SETTINGS_KEY]: next });
-      }
+      await adapter.set(SETTINGS_KEY, next);
     } catch {
       // ignore
     }
@@ -928,32 +931,9 @@ export async function saveSettings(partial: Partial<UserSettings>): Promise<User
 }
 
 export function onSettingsChanged(callback: (settings: UserSettings) => void): () => void {
-  try {
-    if (!chrome?.storage?.onChanged || !chrome?.runtime?.id) {
-      return () => {};
-    }
-    const listener = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      areaName: string
-    ): void => {
-      if (areaName !== 'local') return;
-      const change = changes[SETTINGS_KEY];
-      if (!change) return;
-      callback(mergeSettings(change.newValue));
-    };
-    chrome.storage.onChanged.addListener(listener);
-    return () => {
-      try {
-        if (chrome?.storage?.onChanged && chrome?.runtime?.id) {
-          chrome.storage.onChanged.removeListener(listener);
-        }
-      } catch {
-        // ignore
-      }
-    };
-  } catch {
-    return () => {};
-  }
+  return getKeyValueStorageAdapter().subscribeKey(SETTINGS_KEY, (newValue) => {
+    callback(mergeSettings(newValue));
+  });
 }
 
 async function notifyVocabularyChanged(cards: VocabularyCard[]): Promise<void> {
@@ -965,9 +945,7 @@ async function notifyVocabularyChanged(cards: VocabularyCard[]): Promise<void> {
     }
   }
   try {
-    if (isChromeStorageAvailable()) {
-      await chrome.storage.local.set({ [VOCAB_VERSION_KEY]: Date.now() });
-    }
+    await getKeyValueStorageAdapter().notifyVocabularyChanged();
   } catch {
     // ignore
   }
@@ -1066,8 +1044,12 @@ export async function saveVocabularyCardAndGetCard(
     let savedMediaKey: string | undefined = incoming.mediaBlobKey;
     if (incoming.screenshotBase64 && incoming.screenshotBase64.startsWith('data:image/')) {
       const targetId = existing ? existing.id : incoming.id;
+      const randomPart =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().slice(0, 8)
+          : Math.random().toString(36).slice(2, 10);
       const encounterSuffix = existing
-        ? `${Date.now().toString(36)}`
+        ? `${Date.now().toString(36)}-${randomPart}`
         : '';
       const mediaKey = existing
         ? `media:${targetId}:${encounterSuffix}`
@@ -1256,61 +1238,45 @@ export async function getSubtitleVocabIndex(lang: string): Promise<SubtitleVocab
  * without rewriting the entire vocabulary collection.
  */
 export async function updateVocabularyCard(card: VocabularyCard): Promise<VocabularyCard[]> {
-  const toStore: VocabularyCard = ensureCardV3Fields(card);
-  if (toStore.screenshotBase64 && toStore.screenshotBase64.startsWith('data:image/')) {
-    const mediaKey = toStore.mediaBlobKey || `media:${toStore.id}`;
-    try {
-      await saveCardMedia(mediaKey, toStore.screenshotBase64);
-      toStore.mediaBlobKey = mediaKey;
-      toStore.screenshotBase64 = null;
-    } catch {
-      // ignore
-    }
-  }
-
-  await putVocabularyCardInDB(toStore);
-  const updated = await getAllVocabularyCardsFromDB();
-  await notifyVocabularyChanged(updated);
-  return updated;
-}
-
-export async function deleteVocabularyCard(cardId: string): Promise<VocabularyCard[]> {
-  await deleteVocabularyCardFromDB(cardId);
-  const updated = await getAllVocabularyCardsFromDB();
-  await notifyVocabularyChanged(updated);
-  return updated;
-}
-
-export function onVocabularyChanged(callback: (cards: VocabularyCard[]) => void): () => void {
-  vocabListeners.add(callback);
-
-  let chromeListener:
-    | ((changes: Record<string, chrome.storage.StorageChange>, areaName: string) => void)
-    | null = null;
-
-  try {
-    if (chrome?.storage?.onChanged && chrome?.runtime?.id) {
-      chromeListener = (changes, areaName) => {
-        if (areaName !== 'local') return;
-        if (!(VOCAB_VERSION_KEY in changes)) return;
-        void getVocabulary().then((cards) => callback(cards));
-      };
-      chrome.storage.onChanged.addListener(chromeListener);
-    }
-  } catch {
-    chromeListener = null;
-  }
-
-  return () => {
-    vocabListeners.delete(callback);
-    if (chromeListener) {
+  await migrateLegacyStorageIfNeeded();
+  return withStorageLock(STORAGE_LOCK_NAME, async () => {
+    const toStore: VocabularyCard = ensureCardV3Fields(card);
+    if (toStore.screenshotBase64 && toStore.screenshotBase64.startsWith('data:image/')) {
+      const mediaKey = toStore.mediaBlobKey || `media:${toStore.id}`;
       try {
-        if (chrome?.storage?.onChanged && chrome?.runtime?.id) {
-          chrome.storage.onChanged.removeListener(chromeListener);
-        }
+        await saveCardMedia(mediaKey, toStore.screenshotBase64);
+        toStore.mediaBlobKey = mediaKey;
+        toStore.screenshotBase64 = null;
       } catch {
         // ignore
       }
     }
+
+    await putVocabularyCardInDB(toStore);
+    const updated = await getAllVocabularyCardsFromDB();
+    await notifyVocabularyChanged(updated);
+    return updated;
+  });
+}
+
+export async function deleteVocabularyCard(cardId: string): Promise<VocabularyCard[]> {
+  await migrateLegacyStorageIfNeeded();
+  return withStorageLock(STORAGE_LOCK_NAME, async () => {
+    await deleteVocabularyCardFromDB(cardId);
+    const updated = await getAllVocabularyCardsFromDB();
+    await notifyVocabularyChanged(updated);
+    return updated;
+  });
+}
+
+export function onVocabularyChanged(callback: (cards: VocabularyCard[]) => void): () => void {
+  vocabListeners.add(callback);
+  const unsubExternal = getKeyValueStorageAdapter().subscribeVocabularyChanged(() => {
+    void getVocabulary().then((cards) => callback(cards));
+  });
+
+  return () => {
+    vocabListeners.delete(callback);
+    unsubExternal();
   };
 }

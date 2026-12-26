@@ -22,9 +22,11 @@ export interface VideoSurfaceProps {
   paused: boolean;
   buffering: boolean;
   controlsHidden: boolean;
+  hasActivePopup?: boolean;
   osdEvent: PlayerOsdEvent | null;
   uiLanguage: UiLanguage;
   onTogglePlay: () => void;
+  onDismissPopup?: () => void;
   onToggleFullscreen: () => void;
   onUserActivity: () => void;
   onHoverChange?: (hovered: boolean) => void;
@@ -35,9 +37,11 @@ export function VideoSurface({
   paused,
   buffering,
   controlsHidden,
+  hasActivePopup = false,
   osdEvent,
   uiLanguage,
   onTogglePlay,
+  onDismissPopup,
   onToggleFullscreen,
   onUserActivity,
   onHoverChange
@@ -78,6 +82,14 @@ export function VideoSurface({
     if (!active) return;
     e.stopPropagation();
     onUserActivity();
+    if (hasActivePopup) {
+      if (clickTimerRef.current !== null) {
+        window.clearTimeout(clickTimerRef.current);
+        clickTimerRef.current = null;
+      }
+      onDismissPopup?.();
+      return;
+    }
     if (clickTimerRef.current !== null) {
       window.clearTimeout(clickTimerRef.current);
       clickTimerRef.current = null;
@@ -98,6 +110,10 @@ export function VideoSurface({
       clickTimerRef.current = null;
     }
     onUserActivity();
+    if (hasActivePopup) {
+      onDismissPopup?.();
+      return;
+    }
     onToggleFullscreen();
   };
 

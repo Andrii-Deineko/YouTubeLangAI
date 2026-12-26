@@ -38,6 +38,9 @@ importers:
       fake-indexeddb:
         specifier: ^6.2.8
         version: 6.2.8
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       postcss:
         specifier: ^8.5.1
         version: 8.5.34
@@ -55,7 +58,7 @@ importers:
         version: 6.4.6(@types/node@22.20.7)(jiti@1.21.7)
       vitest:
         specifier: ^3.0.8
-        version: 3.2.7(@types/node@22.20.7)(jiti@1.21.7)
+        version: 3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)(jiti@1.21.7)
 
   packages/contracts: {}
 
@@ -97,30 +100,9 @@ importers:
       '@langai/players':
         specifier: workspace:*
         version: link:../players
-      '@langai/service-hdrezka':
-        specifier: workspace:*
-        version: link:../services/hdrezka
-      '@langai/service-hianime':
-        specifier: workspace:*
-        version: link:../services/hianime
-      '@langai/service-netflix':
-        specifier: workspace:*
-        version: link:../services/netflix
-      '@langai/service-urplay':
-        specifier: workspace:*
-        version: link:../services/urplay
       '@langai/service-youtube':
         specifier: workspace:*
         version: link:../services/youtube
-      '@langai/storage':
-        specifier: workspace:*
-        version: link:../storage
-      '@langai/subtitle-kit':
-        specifier: workspace:*
-        version: link:../subtitle-kit
-      '@langai/translators':
-        specifier: workspace:*
-        version: link:../translators
       '@langai/ui':
         specifier: workspace:*
         version: link:../ui
@@ -184,54 +166,6 @@ importers:
       zod:
         specifier: ^3.24.2
         version: 3.25.76
-
-  packages/services/hdrezka:
-    dependencies:
-      '@langai/contracts':
-        specifier: workspace:*
-        version: link:../../contracts
-      '@langai/players':
-        specifier: workspace:*
-        version: link:../../players
-      '@langai/subtitle-kit':
-        specifier: workspace:*
-        version: link:../../subtitle-kit
-
-  packages/services/hianime:
-    dependencies:
-      '@langai/contracts':
-        specifier: workspace:*
-        version: link:../../contracts
-      '@langai/players':
-        specifier: workspace:*
-        version: link:../../players
-      '@langai/subtitle-kit':
-        specifier: workspace:*
-        version: link:../../subtitle-kit
-
-  packages/services/netflix:
-    dependencies:
-      '@langai/contracts':
-        specifier: workspace:*
-        version: link:../../contracts
-      '@langai/players':
-        specifier: workspace:*
-        version: link:../../players
-      '@langai/subtitle-kit':
-        specifier: workspace:*
-        version: link:../../subtitle-kit
-
-  packages/services/urplay:
-    dependencies:
-      '@langai/contracts':
-        specifier: workspace:*
-        version: link:../../contracts
-      '@langai/players':
-        specifier: workspace:*
-        version: link:../../players
-      '@langai/subtitle-kit':
-        specifier: workspace:*
-        version: link:../../subtitle-kit
 
   packages/services/youtube:
     dependencies:
@@ -304,6 +238,9 @@ importers:
       '@langai/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@langai/ui':
+        specifier: workspace:*
+        version: link:../ui
       lucide-react:
         specifier: ^0.511.0
         version: 0.511.0(react@19.3.1)
@@ -981,6 +918,12 @@ packages:
   '@types/react@19.3.3':
     resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
 
+  '@types/whatwg-mimetype@3.0.2':
+    resolution: {integrity: sha512-c2AKvDT8ToxLIOUlN51gTiHXflsfIFisS4pO7pDPoKouJCESkhZnEy623gwP9laCy5lnLDAw1vAzu2vM2YLOrA==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
+
   '@typescript-eslint/eslint-plugin@8.74.0':
     resolution: {integrity: sha512-z3KXk1+Vm+d82ZRplOoC89ho4Rf1da5ju6sx8//92GnN532U62DGPjECXkkVqtYzIv0zoJlpO39SX2Z9tk6LVw==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
@@ -1186,6 +1129,10 @@ packages:
     engines: {node: ^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7}
     hasBin: true
 
+  buffer-image-size@0.6.4:
+    resolution: {integrity: sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ==}
+    engines: {node: '>=4.0'}
+
   cac@6.7.14:
     resolution: {integrity: sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ==}
     engines: {node: '>=8'}
@@ -1369,6 +1316,10 @@ packages:
 
   electron-to-chromium@1.5.495:
     resolution: {integrity: sha512-dZcmtNbDI5oeT9uP9Z+D7h/H5C1mvBewDTLgZgo9WgyPmqOXSt2cmoCK99evPygUOn9lyXZ4w0Eb8APrkBjqBA==}
+
+  entities@7.0.1:
+    resolution: {integrity: sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==}
+    engines: {node: '>=0.12'}
 
   es-errors@1.3.0:
     resolution: {integrity: sha512-Zf5H2Kxt2xjTvbJvP2ZWLEICxA6j+hAmMzIlypy4xcBg1vKVnx89Wy0GbS+kf5cwCVFFzdCFh2XSCFNULS6csw==}
@@ -1564,6 +1515,10 @@ packages:
   globals@14.0.0:
     resolution: {integrity: sha512-oahGvuMGQlPw/ivIYBjVSrWAfWLBeku5tpPE2fOPLi+WHffIWbuh2tCjhyQhTBPMf5E9jDEH4FOmTYgYwbKwtQ==}
     engines: {node: '>=18'}
+
+  happy-dom@21.0.4:
+    resolution: {integrity: sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw==}
+    engines: {node: '>=20.0.0'}
 
   has-flag@4.0.0:
     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
@@ -2222,6 +2177,10 @@ packages:
       jsdom:
         optional: true
 
+  whatwg-mimetype@3.0.0:
+    resolution: {integrity: sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q==}
+    engines: {node: '>=12'}
+
   which@2.0.2:
     resolution: {integrity: sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==}
     engines: {node: '>= 8'}
@@ -2235,6 +2194,18 @@ packages:
   word-wrap@1.2.5:
     resolution: {integrity: sha512-BN22B5eaMMI9UMtjrGd5g5eCYPpCPDUy0FJXbYsaT5zYxjFOckS53SQDE3pWkVoWpHXVb3BrYcEN4Twa55B5cA==}
     engines: {node: '>=0.10.0'}
+
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
 
   xtend@4.0.2:
     resolution: {integrity: sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ==}
@@ -2923,6 +2894,12 @@ snapshots:
     dependencies:
       csstype: 3.2.4
 
+  '@types/whatwg-mimetype@3.0.2': {}
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 22.20.7
+
   '@typescript-eslint/eslint-plugin@8.74.0(@typescript-eslint/parser@8.74.0(eslint@9.39.5(jiti@1.21.7))(typescript@5.9.3))(eslint@9.39.5(jiti@1.21.7))(typescript@5.9.3)':
     dependencies:
       '@eslint-community/regexpp': 4.12.4
@@ -3177,6 +3154,10 @@ snapshots:
       node-releases: 2.0.66
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
 
+  buffer-image-size@0.6.4:
+    dependencies:
+      '@types/node': 22.20.7
+
   cac@6.7.14: {}
 
   callsites@3.1.0: {}
@@ -3259,6 +3240,8 @@ snapshots:
       safe-buffer: 5.2.1
 
   electron-to-chromium@1.5.495: {}
+
+  entities@7.0.1: {}
 
   es-errors@1.3.0: {}
 
@@ -3507,6 +3490,19 @@ snapshots:
       is-glob: 4.0.3
 
   globals@14.0.0: {}
+
+  happy-dom@21.0.4:
+    dependencies:
+      '@types/node': 22.20.7
+      '@types/whatwg-mimetype': 3.0.2
+      '@types/ws': 8.18.2
+      buffer-image-size: 0.6.4
+      entities: 7.0.1
+      whatwg-mimetype: 3.0.0
+      ws: 8.23.4
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
 
   has-flag@4.0.0: {}
 
@@ -4070,7 +4066,7 @@ snapshots:
       fsevents: 2.3.3
       jiti: 1.21.7
 
-  vitest@3.2.7(@types/node@22.20.7)(jiti@1.21.7):
+  vitest@3.2.7(@types/node@22.20.7)(happy-dom@21.0.4)(jiti@1.21.7):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/expect': 3.2.7
@@ -4097,6 +4093,7 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 22.20.7
+      happy-dom: 21.0.4
     transitivePeerDependencies:
       - jiti
       - less
@@ -4111,6 +4108,8 @@ snapshots:
       - tsx
       - yaml
 
+  whatwg-mimetype@3.0.0: {}
+
   which@2.0.2:
     dependencies:
       isexe: 2.0.0
@@ -4121,6 +4120,8 @@ snapshots:
       stackback: 0.0.2
 
   word-wrap@1.2.5: {}
+
+  ws@8.23.4: {}
 
   xtend@4.0.2: {}
 

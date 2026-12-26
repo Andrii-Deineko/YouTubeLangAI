@@ -18,17 +18,10 @@
   },
   "dependencies": {
     "@langai/contracts": "workspace:*",
-    "@langai/subtitle-kit": "workspace:*",
     "@langai/players": "workspace:*",
-    "@langai/translators": "workspace:*",
-    "@langai/storage": "workspace:*",
     "@langai/ui": "workspace:*",
     "@langai/core": "workspace:*",
     "@langai/service-youtube": "workspace:*",
-    "@langai/service-netflix": "workspace:*",
-    "@langai/service-urplay": "workspace:*",
-    "@langai/service-hdrezka": "workspace:*",
-    "@langai/service-hianime": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   }

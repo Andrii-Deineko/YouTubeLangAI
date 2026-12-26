@@ -198,6 +198,42 @@ export type RuntimeRequest =
       type: 'SYNC_SERVICE_MODULES';
     }
   | {
+      type: 'ENABLE_CUSTOM_DOMAIN';
+      payload: {
+        hostname: string;
+        originPattern?: string;
+        tabId?: number;
+        parentHostname?: string;
+      };
+    }
+  | {
+      type: 'DISABLE_CUSTOM_DOMAIN';
+      payload: {
+        hostname: string;
+      };
+    }
+  | {
+      type: 'GET_CUSTOM_DOMAINS';
+    }
+  | {
+      type: 'REPORT_ACTIVE_PLAYER';
+      payload: {
+        playerId: string | null;
+        playerName: string | null;
+        serviceId: string;
+        frameHostname: string;
+        isTopFrame: boolean;
+        crossOriginIframeHosts?: string[];
+      };
+    }
+  | {
+      type: 'GET_ACTIVE_TAB_PLAYER_STATUS';
+      payload: {
+        tabId?: number;
+        url: string;
+      };
+    }
+  | {
       type: 'VOCAB_SAVE_CARD';
       payload: {
         card: VocabularyCard;
@@ -287,6 +323,30 @@ export interface ServiceModuleStatus {
   registered: boolean;
 }
 
+export interface CustomDomainEntry {
+  hostname: string;
+  originPattern: string;
+  enabled: boolean;
+  addedAt: string;
+  parentHostname?: string;
+}
+
+export interface ActiveTabPlayerStatus {
+  hostname: string;
+  originPattern: string | null;
+  supported: boolean;
+  builtInServiceId?: string;
+  builtInServiceName?: string;
+  builtInEnabled?: boolean;
+  builtInIsStatic?: boolean;
+  customDomainEnabled: boolean;
+  hasPermission: boolean;
+  detectedPlayerId: string | null;
+  detectedPlayerName: string | null;
+  detectedServiceId: string | null;
+  crossOriginIframeHosts: string[];
+}
+
 export type RuntimeResponse<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export type QuickTranslateResponse = RuntimeResponse<QuickTranslationResult>;
@@ -318,6 +378,13 @@ export type FreeTranslateCuesResponse = RuntimeResponse<{
 
 export type ServiceModuleStatusResponse = RuntimeResponse<ServiceModuleStatus>;
 export type AllServiceStatusesResponse = RuntimeResponse<Record<string, ServiceModuleStatus>>;
+export type CustomDomainActionResponse = RuntimeResponse<{
+  entry?: CustomDomainEntry;
+  domains: CustomDomainEntry[];
+  permissionRevoked?: boolean;
+}>;
+export type CustomDomainsListResponse = RuntimeResponse<CustomDomainEntry[]>;
+export type ActiveTabPlayerStatusResponse = RuntimeResponse<ActiveTabPlayerStatus>;
 export type VocabSaveCardResponse = RuntimeResponse<VocabularyCard>;
 export type VocabGetAllResponse = RuntimeResponse<VocabularyCard[]>;
 export type VocabGetSubtitleIndexResponse = RuntimeResponse<SubtitleVocabIndexEntry[]>;

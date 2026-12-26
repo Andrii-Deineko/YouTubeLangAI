@@ -122,6 +122,58 @@ const syncPullQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).optional()
 });
 
+const ALLOWED_MEDIA_CONTENT_TYPES = ['image/webp', 'image/png', 'image/jpeg'] as const;
+type AllowedMediaContentType = (typeof ALLOWED_MEDIA_CONTENT_TYPES)[number];
+
+const EXTENSION_TO_CONTENT_TYPE: Readonly<Record<string, AllowedMediaContentType>> = {
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg'
+};
+
+function detectRasterImageContentType(bytes: Uint8Array): AllowedMediaContentType | null {
+  if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  if (
+    bytes.byteLength >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  return null;
+}
+
+function isMediaKeyExtensionValid(key: string, contentType: AllowedMediaContentType): boolean {
+  const dotIdx = key.lastIndexOf('.');
+  if (dotIdx === -1) {
+    return true;
+  }
+  const ext = key.slice(dotIdx).toLowerCase();
+  return EXTENSION_TO_CONTENT_TYPE[ext] === contentType;
+}
+
 const mediaUploadSchema = z.object({
   key: z
     .string()
@@ -129,7 +181,7 @@ const mediaUploadSchema = z.object({
     .max(200)
     .regex(/^[a-zA-Z0-9._-]+$/, 'Media key must contain only safe filename characters'),
   base64: z.string().min(1),
-  contentType: z.string().min(1).max(120)
+  contentType: z.enum(ALLOWED_MEDIA_CONTENT_TYPES)
 });
 
 const mediaKeyParamsSchema = z.object({
@@ -293,7 +345,20 @@ export async function registerSyncRoutes(
       return reply.code(401).send({ error: 'Unauthorized' });
     }
 
+    if (!isMediaKeyExtensionValid(parsed.data.key, parsed.data.contentType)) {
+      return reply.code(400).send({
+        error: 'Media key file extension does not match declared image contentType'
+      });
+    }
+
     const bytes = decodeBase64Payload(parsed.data.base64);
+    const detectedType = detectRasterImageContentType(bytes);
+    if (!detectedType || detectedType !== parsed.data.contentType) {
+      return reply.code(400).send({
+        error: 'Uploaded payload binary signature does not match declared image contentType'
+      });
+    }
+
     const scopedKey = `${user.id}/${parsed.data.key}`;
     await mediaStorage.putObject(scopedKey, bytes, parsed.data.contentType);
 
@@ -327,6 +392,7 @@ export async function registerSyncRoutes(
     return reply
       .code(200)
       .header('Content-Type', object.contentType)
+      .header('X-Content-Type-Options', 'nosniff')
       .send(Buffer.from(object.body));
   });
 }

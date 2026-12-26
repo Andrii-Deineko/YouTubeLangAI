@@ -103,6 +103,7 @@ export interface PlayerControlAdapter {
 
 export interface PlayerPlugin {
   readonly id: string; // 'youtube-html5' | 'netflix-cadmium' | 'jwplayer' | 'playerjs' | 'videojs' | 'plyr' | 'html5'
+  readonly displayName?: string; // e.g. 'PlayerJS' | 'JW Player' | 'Video.js' | 'Plyr' | 'HTML5 Video'
   readonly supportsChromeReplacement?: boolean;
   detectContainer(root?: ParentNode): HTMLElement | null;
   findVideo(container: HTMLElement | null, root?: ParentNode): HTMLVideoElement | null;

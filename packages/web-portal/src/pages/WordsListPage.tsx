@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getMasteryLevel, type MasteryLevel, type VocabularyCard } from '@langai/contracts';
+import {
+  getCardContexts,
+  getMasteryLevel,
+  type MasteryLevel,
+  type VocabularyCard
+} from '@langai/contracts';
 import { PortalApiError, portalApi } from '../api/portalApi';
 import { usePortal } from '../context/PortalContext';
 import { t, type PortalTranslationKey } from '../i18n/portalTranslations';
@@ -197,7 +202,7 @@ export function WordsListPage() {
 
           {filteredCards.map((card) => {
             const mastery = getMasteryLevel(card.fsrsState);
-            const encountersCount = card.encounters?.length ?? (card.contextSentence ? 1 : 0);
+            const encountersCount = getCardContexts(card).length;
 
             return (
               <Link

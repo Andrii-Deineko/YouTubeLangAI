@@ -1,15 +1,46 @@
-import type {
-  AIExplanation,
-  CardEncounter,
-  CardOriginDirection,
-  FSRSState,
-  VocabularyCard
+import {
+  CONTEXT_TIMESTAMP_TOLERANCE_SEC,
+  MAX_WORD_CONTEXTS,
+  areWordContextsDuplicate,
+  computeWordContextId,
+  createWordContext,
+  getCardContexts,
+  getPrimaryContext,
+  mergeWordContexts,
+  mergeWordEntry,
+  migrateCardContexts,
+  type AIExplanation,
+  type CardEncounter,
+  type CardOriginDirection,
+  type CreateWordContextInput,
+  type FSRSState,
+  type LegacyVocabularyCardInput,
+  type VocabularyCard,
+  type WordContext,
+  type WordContextSourceType
 } from '@langai/contracts';
 import {
   detectLanguageFromCues,
   normalizeLanguageCode,
   normalizeWord
 } from '@langai/subtitle-kit';
+
+export {
+  CONTEXT_TIMESTAMP_TOLERANCE_SEC,
+  MAX_WORD_CONTEXTS,
+  areWordContextsDuplicate,
+  computeWordContextId,
+  createWordContext,
+  getCardContexts,
+  getPrimaryContext,
+  mergeWordContexts,
+  mergeWordEntry,
+  migrateCardContexts,
+  type CreateWordContextInput,
+  type LegacyVocabularyCardInput,
+  type WordContext,
+  type WordContextSourceType
+};
 
 export interface CreateCardInput {
   word: string;
@@ -21,6 +52,9 @@ export interface CreateCardInput {
   partOfSpeech?: string;
   originDirection?: CardOriginDirection;
   encounters?: CardEncounter[];
+  contexts?: WordContext[];
+  sourceType?: WordContextSourceType;
+  location?: string;
   translation: string;
   aiExplanation?: AIExplanation | null;
   contextSentence: string;
@@ -180,20 +214,48 @@ export function createVocabularyCard(
   const timestampSec = Math.max(0, Math.floor(input.timestampSec));
   const createdAt = now.toISOString();
 
+  const cleanContextSentence = input.contextSentence.trim();
+  const cleanContextTranslation = input.contextTranslation.trim();
+  const cleanSourceUrl = input.sourceUrl?.trim() || undefined;
+  const effectiveSourceTitle = input.sourceTitle ?? input.videoTitle;
+
   const initialEncounter: CardEncounter = {
     id: createEncounterId(),
     surfaceWord: cleanWord,
-    contextSentence: input.contextSentence.trim(),
-    contextTranslation: input.contextTranslation.trim(),
+    contextSentence: cleanContextSentence,
+    contextTranslation: cleanContextTranslation,
     videoId: input.videoId,
     videoTitle: input.videoTitle,
     timestampSec,
     source,
     sourceLabel,
-    ...(input.sourceUrl?.trim() ? { sourceUrl: input.sourceUrl.trim() } : {}),
+    ...(cleanSourceUrl ? { sourceUrl: cleanSourceUrl } : {}),
     ...(mediaBlobKey ? { mediaBlobKey } : {}),
     createdAt
   };
+
+  const initialContexts: WordContext[] =
+    input.contexts !== undefined
+      ? mergeWordContexts(input.contexts)
+      : cleanContextSentence
+        ? [
+            createWordContext({
+              sourceType: input.sourceType,
+              sentence: cleanContextSentence,
+              translation: cleanContextTranslation || undefined,
+              surfaceWord: cleanWord,
+              sourceUrl: cleanSourceUrl,
+              sourceTitle: effectiveSourceTitle || undefined,
+              source,
+              sourceLabel,
+              videoId: input.videoId || undefined,
+              timestampSec,
+              location: input.location,
+              mediaBlobKey,
+              capturedAt: createdAt
+            })
+          ]
+        : [];
 
   return {
     id,
@@ -205,11 +267,12 @@ export function createVocabularyCard(
     acceptedTranslations,
     ...(partOfSpeech ? { partOfSpeech } : {}),
     ...(input.originDirection ? { originDirection: input.originDirection } : {}),
-    encounters: input.encounters ?? [initialEncounter],
+    encounters: input.encounters ?? (cleanContextSentence ? [initialEncounter] : []),
+    contexts: initialContexts,
     translation: cleanTranslation,
     aiExplanation: input.aiExplanation ?? null,
-    contextSentence: input.contextSentence.trim(),
-    contextTranslation: input.contextTranslation.trim(),
+    contextSentence: cleanContextSentence,
+    contextTranslation: cleanContextTranslation,
     videoId: input.videoId,
     videoTitle: input.videoTitle,
     timestampSec,
@@ -221,8 +284,8 @@ export function createVocabularyCard(
     fsrsState: createInitialFsrsState(now),
     source,
     sourceLabel,
-    ...(input.sourceUrl?.trim() ? { sourceUrl: input.sourceUrl.trim() } : {}),
-    sourceTitle: input.sourceTitle ?? input.videoTitle
+    ...(cleanSourceUrl ? { sourceUrl: cleanSourceUrl } : {}),
+    sourceTitle: effectiveSourceTitle
   };
 }
 

@@ -1,17 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  AppVersionMeta,
-  AuthSession,
-  AuthUser,
-  CardEncounter,
-  FSRSState,
-  LexiconEntry,
-  SyncOutboxItem,
-  SyncPullResponse,
-  SyncPushResponse,
-  VocabularyCard,
-  WatchHistoryItem,
-  WordPagePayload
+import {
+  migrateCardContexts,
+  type AppVersionMeta,
+  type AuthSession,
+  type AuthUser,
+  type CardEncounter,
+  type FSRSState,
+  type LexiconEntry,
+  type SyncOutboxItem,
+  type SyncPullResponse,
+  type SyncPushResponse,
+  type VocabularyCard,
+  type WatchHistoryItem,
+  type WordPagePayload
 } from '@langai/contracts';
 import {
   ApiError,
@@ -85,7 +86,7 @@ function makeEncounter(overrides: Partial<CardEncounter> = {}): CardEncounter {
 }
 
 function makeCard(overrides: Partial<VocabularyCard> = {}): VocabularyCard {
-  return {
+  return migrateCardContexts({
     id: 'card-1',
     word: 'sprang',
     lemma: 'springa',
@@ -109,7 +110,7 @@ function makeCard(overrides: Partial<VocabularyCard> = {}): VocabularyCard {
     source: 'youtube',
     sourceLabel: 'YouTube',
     ...overrides
-  };
+  });
 }
 
 function createMemoryStorage(): {
@@ -348,17 +349,19 @@ describe('mergeVocabularyCards', () => {
     });
 
     const mergedOnce = mergeVocabularyCards(local, remote);
+    const mergedReverse = mergeVocabularyCards(remote, local);
     const mergedTwice = mergeVocabularyCards(mergedOnce, remote);
     const mergedWithLocal = mergeVocabularyCards(mergedOnce, local);
 
     expect(mergedOnce.surfaceForms).toEqual(['Sprang', 'springa', 'springer']);
-    expect(mergedOnce.synonyms).toEqual(['Lopa', 'kuta', 'rusa']);
-    expect(mergedOnce.acceptedTranslations).toEqual(['run', 'sprint', 'dash']);
+    expect(mergedOnce.synonyms).toEqual(['kuta', 'Lopa', 'rusa']);
+    expect(mergedOnce.acceptedTranslations).toEqual(['dash', 'RUN', 'sprint']);
     expect(mergedOnce.partOfSpeech).toBe('verb');
     expect(mergedOnce.mediaBlobKey).toBe('blob-key-123');
     expect(mergedOnce.sourceUrl).toBe('https://youtube.com/watch?v=vid-1&t=42');
     expect(mergedOnce.aiExplanation?.grammarNote).toContain('Irregular verb');
 
+    expect(mergedReverse).toEqual(mergedOnce);
     expect(mergedTwice).toEqual(mergedOnce);
     expect(mergedWithLocal).toEqual(mergedOnce);
   });

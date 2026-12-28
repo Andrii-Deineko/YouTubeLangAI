@@ -1,12 +1,13 @@
 import crypto from 'node:crypto';
-import { and, desc, eq, gt, ilike, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, ilike, isNull, or, sql } from 'drizzle-orm';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import {
   getTierCapabilities,
+  mergeWordEntry,
+  migrateCardContexts,
   type AppVersionMeta,
   type AuthUser,
-  type CardEncounter,
   type LexiconEntry,
   type LexiconExample,
   type SyncCardRecord,
@@ -14,6 +15,7 @@ import {
   type VocabularyCard,
   type WatchHistoryItem
 } from '@langai/contracts';
+import { WORD_CONTEXTS_MIGRATION_SQL } from './migrations';
 import * as schema from './schema';
 
 export function normalizeLemma(value: string): string {
@@ -144,49 +146,109 @@ export function isMeaningfulWatchHistoryItem(item: WatchHistoryItem): boolean {
   return item.translatedWordsCount > 0 || item.savedCardsCount > 0;
 }
 
-function mergeEncounters(
-  existing: readonly CardEncounter[] | undefined,
-  incoming: readonly CardEncounter[] | undefined
-): CardEncounter[] | undefined {
-  if (!existing?.length && !incoming?.length) {
-    return undefined;
+function pickNewerIso(a: string, b: string): string {
+  const aMs = Date.parse(a);
+  const bMs = Date.parse(b);
+  if (Number.isFinite(aMs) && Number.isFinite(bMs)) {
+    if (bMs !== aMs) {
+      return bMs > aMs ? b : a;
+    }
+    return b >= a ? b : a;
   }
-  const byId = new Map<string, CardEncounter>();
-  for (const enc of existing ?? []) {
-    byId.set(enc.id, enc);
-  }
-  for (const enc of incoming ?? []) {
-    byId.set(enc.id, enc);
-  }
-  return Array.from(byId.values())
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .slice(0, 10);
+  if (Number.isFinite(bMs)) return b;
+  if (Number.isFinite(aMs)) return a;
+  return b || a;
+}
+
+function createTombstoneVocabularyCard(cardId: string, timestamp: string): VocabularyCard {
+  return {
+    id: cardId,
+    word: '',
+    lemma: '',
+    normalizedLemma: '',
+    surfaceForms: [],
+    synonyms: [],
+    acceptedTranslations: [],
+    contexts: [],
+    translation: '',
+    aiExplanation: null,
+    contextSentence: '',
+    contextTranslation: '',
+    videoId: '',
+    videoTitle: '',
+    timestampSec: 0,
+    sourceLang: '',
+    nativeLang: '',
+    createdAt: timestamp,
+    fsrsState: {
+      due: timestamp,
+      stability: 0,
+      difficulty: 0,
+      elapsed_days: 0,
+      scheduled_days: 0,
+      learning_steps: 0,
+      reps: 0,
+      lapses: 0,
+      state: 0
+    },
+    source: ''
+  };
 }
 
 function mergeCardRecord(
   existing: SyncCardRecord | undefined,
   incoming: SyncCardRecord
 ): SyncCardRecord {
+  const normalizedIncomingCard = migrateCardContexts(incoming.card);
   if (!existing) {
     return {
-      card: { ...incoming.card },
+      card: normalizedIncomingCard,
       updatedAt: incoming.updatedAt,
       deletedAt: incoming.deletedAt ?? null
     };
   }
+
+  const normalizedExistingCard = migrateCardContexts(existing.card);
   const existingTs = Date.parse(existing.updatedAt);
   const incomingTs = Date.parse(incoming.updatedAt);
-  const mergedEncounters = mergeEncounters(existing.card.encounters, incoming.card.encounters);
-  if (Number.isFinite(existingTs) && Number.isFinite(incomingTs) && incomingTs < existingTs) {
+  const incomingIsOlder =
+    Number.isFinite(existingTs) && Number.isFinite(incomingTs) && incomingTs < existingTs;
+
+  // Handle tombstones deterministically by updatedAt
+  if (incoming.deletedAt) {
+    if (incomingIsOlder) {
+      return {
+        ...existing,
+        card: normalizedExistingCard
+      };
+    }
     return {
-      ...existing,
-      card: mergedEncounters ? { ...existing.card, encounters: mergedEncounters } : existing.card
+      card: normalizedIncomingCard,
+      updatedAt: incoming.updatedAt,
+      deletedAt: incoming.deletedAt
     };
   }
+
+  if (existing.deletedAt) {
+    if (incomingIsOlder) {
+      return {
+        ...existing,
+        card: normalizedExistingCard
+      };
+    }
+    return {
+      card: normalizedIncomingCard,
+      updatedAt: incoming.updatedAt,
+      deletedAt: null
+    };
+  }
+
+  // Both active: commutative & idempotent merge preserving all contexts and FSRS state
+  const mergedCard = mergeWordEntry(normalizedExistingCard, normalizedIncomingCard);
   return {
-    card: mergedEncounters ? { ...incoming.card, encounters: mergedEncounters } : { ...incoming.card },
-    updatedAt: incoming.updatedAt,
-    deletedAt: incoming.deletedAt ?? null
+    card: mergedCard,
+    updatedAt: pickNewerIso(existing.updatedAt, incoming.updatedAt),
+    deletedAt: null
   };
 }
 
@@ -515,9 +577,40 @@ export class InMemoryRepository implements ServerRepository {
     }
     let accepted = 0;
     for (const record of records) {
-      const existing = userMap.get(record.card.id);
+      let existing = userMap.get(record.card.id);
+      if (
+        !existing &&
+        !record.deletedAt &&
+        record.card.sourceLang.trim() &&
+        record.card.normalizedLemma.trim()
+      ) {
+        const targetLang = record.card.sourceLang.trim().toLowerCase();
+        const targetLemma = record.card.normalizedLemma.trim().toLowerCase();
+        for (const candidate of userMap.values()) {
+          if (
+            !candidate.deletedAt &&
+            candidate.card.sourceLang.trim().toLowerCase() === targetLang &&
+            candidate.card.normalizedLemma.trim().toLowerCase() === targetLemma
+          ) {
+            existing = candidate;
+            break;
+          }
+        }
+      }
+
       const merged = mergeCardRecord(existing, record);
-      userMap.set(record.card.id, merged);
+      userMap.set(merged.card.id, merged);
+
+      // Tombstone any superseded duplicate card IDs created offline on separate devices
+      for (const obsoleteId of [existing?.card.id, record.card.id]) {
+        if (obsoleteId && obsoleteId !== merged.card.id && userMap.has(obsoleteId)) {
+          userMap.set(obsoleteId, {
+            card: createTombstoneVocabularyCard(obsoleteId, merged.updatedAt),
+            updatedAt: merged.updatedAt,
+            deletedAt: merged.updatedAt
+          });
+        }
+      }
       accepted += 1;
     }
     return accepted;
@@ -536,7 +629,11 @@ export class InMemoryRepository implements ServerRepository {
         }
         return Date.parse(record.updatedAt) > cursorTs;
       })
-      .sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt));
+      .sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt))
+      .map((record) => ({
+        ...record,
+        card: migrateCardContexts(record.card)
+      }));
 
     const hasMore = filtered.length > limit;
     return {
@@ -553,7 +650,7 @@ export class InMemoryRepository implements ServerRepository {
     return Array.from(userMap.values())
       .filter((record) => !record.deletedAt)
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-      .map((record) => ({ ...record.card }));
+      .map((record) => migrateCardContexts(record.card));
   }
 
   async getUserCardById(userId: string, cardId: string): Promise<VocabularyCard | null> {
@@ -561,7 +658,7 @@ export class InMemoryRepository implements ServerRepository {
     if (!record || record.deletedAt) {
       return null;
     }
-    return { ...record.card };
+    return migrateCardContexts(record.card);
   }
 
   async upsertWatchHistory(userId: string, items: readonly WatchHistoryItem[]): Promise<number> {
@@ -941,6 +1038,8 @@ export class PostgresRepository implements ServerRepository {
       );
     `);
 
+    await this.sqlClient.unsafe(WORD_CONTEXTS_MIGRATION_SQL);
+
     if (this.initialLexicon.length > 0) {
       const existing = await this.db.select({ id: schema.lexiconEntries.id }).from(schema.lexiconEntries).limit(1);
       if (existing.length === 0) {
@@ -1101,11 +1200,31 @@ export class PostgresRepository implements ServerRepository {
   async upsertUserCards(userId: string, records: readonly SyncCardRecord[]): Promise<number> {
     let accepted = 0;
     for (const record of records) {
-      const existingRows = await this.db
+      let existingRows = await this.db
         .select()
         .from(schema.userCards)
         .where(and(eq(schema.userCards.userId, userId), eq(schema.userCards.cardId, record.card.id)))
         .limit(1);
+
+      if (
+        existingRows.length === 0 &&
+        !record.deletedAt &&
+        record.card.sourceLang.trim() &&
+        record.card.normalizedLemma.trim()
+      ) {
+        existingRows = await this.db
+          .select()
+          .from(schema.userCards)
+          .where(
+            and(
+              eq(schema.userCards.userId, userId),
+              eq(schema.userCards.sourceLang, record.card.sourceLang.trim()),
+              eq(schema.userCards.normalizedLemma, record.card.normalizedLemma.trim()),
+              isNull(schema.userCards.deletedAt)
+            )
+          )
+          .limit(1);
+      }
 
       const existing: SyncCardRecord | undefined = existingRows[0]
         ? {
@@ -1140,6 +1259,67 @@ export class PostgresRepository implements ServerRepository {
             deletedAt: deletedAtDate
           }
         });
+
+      for (const obsoleteId of [existing?.card.id, record.card.id]) {
+        if (obsoleteId && obsoleteId !== merged.card.id) {
+          await this.db
+            .update(schema.userCards)
+            .set({
+              cardJson: createTombstoneVocabularyCard(obsoleteId, merged.updatedAt),
+              updatedAt: updatedAtDate,
+              deletedAt: updatedAtDate
+            })
+            .where(
+              and(eq(schema.userCards.userId, userId), eq(schema.userCards.cardId, obsoleteId))
+            );
+        }
+      }
+
+      if (!merged.deletedAt && merged.card.contexts.length > 0) {
+        for (const ctx of merged.card.contexts) {
+          await this.db
+            .insert(schema.wordContexts)
+            .values({
+              userId,
+              cardId: merged.card.id,
+              id: ctx.id,
+              sourceType: ctx.sourceType,
+              sentence: ctx.sentence,
+              translation: ctx.translation ?? null,
+              surfaceWord: ctx.surfaceWord ?? null,
+              sourceUrl: ctx.sourceUrl ?? null,
+              sourceTitle: ctx.sourceTitle ?? null,
+              source: ctx.source ?? null,
+              sourceLabel: ctx.sourceLabel ?? null,
+              videoId: ctx.videoId ?? null,
+              timestampSec: ctx.timestampSec ?? null,
+              location: ctx.location ?? null,
+              mediaBlobKey: ctx.mediaBlobKey ?? null,
+              capturedAt: new Date(ctx.capturedAt)
+            })
+            .onConflictDoUpdate({
+              target: [
+                schema.wordContexts.userId,
+                schema.wordContexts.cardId,
+                schema.wordContexts.id
+              ],
+              set: {
+                sentence: ctx.sentence,
+                translation: ctx.translation ?? null,
+                surfaceWord: ctx.surfaceWord ?? null,
+                sourceUrl: ctx.sourceUrl ?? null,
+                sourceTitle: ctx.sourceTitle ?? null,
+                source: ctx.source ?? null,
+                sourceLabel: ctx.sourceLabel ?? null,
+                videoId: ctx.videoId ?? null,
+                timestampSec: ctx.timestampSec ?? null,
+                location: ctx.location ?? null,
+                mediaBlobKey: ctx.mediaBlobKey ?? null,
+                capturedAt: new Date(ctx.capturedAt)
+              }
+            });
+        }
+      }
 
       if (merged.card.encounters?.length) {
         for (const enc of merged.card.encounters) {
@@ -1185,7 +1365,7 @@ export class PostgresRepository implements ServerRepository {
 
     const hasMore = rows.length > limit;
     const records: SyncCardRecord[] = rows.slice(0, limit).map((row) => ({
-      card: row.cardJson,
+      card: migrateCardContexts(row.cardJson),
       updatedAt: row.updatedAt.toISOString(),
       deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null
     }));
@@ -1199,7 +1379,9 @@ export class PostgresRepository implements ServerRepository {
       .where(eq(schema.userCards.userId, userId))
       .orderBy(desc(schema.userCards.updatedAt));
 
-    return rows.filter((row) => row.deletedAt === null).map((row) => row.cardJson);
+    return rows
+      .filter((row) => row.deletedAt === null)
+      .map((row) => migrateCardContexts(row.cardJson));
   }
 
   async getUserCardById(userId: string, cardId: string): Promise<VocabularyCard | null> {
@@ -1211,7 +1393,7 @@ export class PostgresRepository implements ServerRepository {
     if (!rows[0] || rows[0].deletedAt !== null) {
       return null;
     }
-    return rows[0].cardJson;
+    return migrateCardContexts(rows[0].cardJson);
   }
 
   async upsertWatchHistory(userId: string, items: readonly WatchHistoryItem[]): Promise<number> {

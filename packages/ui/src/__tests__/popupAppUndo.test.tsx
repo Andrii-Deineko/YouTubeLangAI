@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, type VocabularyCard } from '@langai/contracts';
+import { DEFAULT_SETTINGS, migrateCardContexts, type VocabularyCard } from '@langai/contracts';
 
 const mockGetSettings = vi.fn();
 const mockGetVocabulary = vi.fn();
@@ -24,7 +24,7 @@ import { createInitialFsrsState } from '@langai/storage';
 import { PopupApp } from '../popup/App';
 
 function makeSampleCard(id = 'undo-card-1', word = 'ephemeral'): VocabularyCard {
-  return {
+  return migrateCardContexts({
     id,
     word,
     lemma: word,
@@ -49,7 +49,7 @@ function makeSampleCard(id = 'undo-card-1', word = 'ephemeral'): VocabularyCard 
       due: new Date(Date.now() - 60_000).toISOString()
     },
     createdAt: new Date().toISOString()
-  };
+  });
 }
 
 async function flushMicrotasks(): Promise<void> {

@@ -1,11 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type {
-  SyncCardRecord,
-  SyncPullResponse,
-  SyncPushResponse,
-  VocabularyCard,
-  WatchHistoryItem
+import {
+  migrateCardContexts,
+  type SyncCardRecord,
+  type SyncPullResponse,
+  type SyncPushResponse,
+  type VocabularyCard,
+  type WatchHistoryItem,
+  type WordContext
 } from '@langai/contracts';
 import type { AuthService } from '../auth/authService';
 import { isMeaningfulWatchHistoryItem, type ServerRepository } from '../db/repository';
@@ -59,9 +61,26 @@ const cardEncounterSchema = z.object({
   createdAt: z.string()
 });
 
-const vocabularyCardSchema: z.ZodType<VocabularyCard> = z.object({
+const wordContextSchema: z.ZodType<WordContext> = z.object({
   id: z.string().min(1),
-  word: z.string().min(1),
+  sourceType: z.enum(['video', 'web', 'book', 'manual']),
+  sentence: z.string(),
+  translation: z.string().optional(),
+  surfaceWord: z.string().optional(),
+  sourceUrl: z.string().optional(),
+  sourceTitle: z.string().optional(),
+  source: z.string().optional(),
+  sourceLabel: z.string().optional(),
+  videoId: z.string().optional(),
+  timestampSec: z.number().optional(),
+  location: z.string().optional(),
+  mediaBlobKey: z.string().optional(),
+  capturedAt: z.string()
+});
+
+const rawVocabularyCardSchema = z.object({
+  id: z.string().min(1),
+  word: z.string(),
   lemma: z.string(),
   normalizedLemma: z.string(),
   surfaceForms: z.array(z.string()),
@@ -70,10 +89,14 @@ const vocabularyCardSchema: z.ZodType<VocabularyCard> = z.object({
   partOfSpeech: z.string().optional(),
   originDirection: z.enum(['from-foreign', 'from-native']).optional(),
   encounters: z.array(cardEncounterSchema).optional(),
+  contexts: z.array(wordContextSchema).optional(),
   translation: z.string(),
   aiExplanation: aiExplanationSchema.nullable(),
-  contextSentence: z.string(),
-  contextTranslation: z.string(),
+  contextSentence: z.string().optional(),
+  contextTranslation: z.string().optional(),
+  sentence: z.string().optional(),
+  context: z.string().optional(),
+  videoUrl: z.string().optional(),
   videoId: z.string(),
   videoTitle: z.string(),
   timestampSec: z.number(),
@@ -89,11 +112,19 @@ const vocabularyCardSchema: z.ZodType<VocabularyCard> = z.object({
   sourceTitle: z.string().optional()
 });
 
-const syncCardRecordSchema: z.ZodType<SyncCardRecord> = z.object({
-  card: vocabularyCardSchema,
-  updatedAt: z.string(),
-  deletedAt: z.string().nullable().optional()
-});
+const vocabularyCardSchema: z.ZodType<VocabularyCard, z.ZodTypeDef, unknown> =
+  rawVocabularyCardSchema.transform((raw) => migrateCardContexts(raw));
+
+const syncCardRecordSchema: z.ZodType<SyncCardRecord, z.ZodTypeDef, unknown> = z
+  .object({
+    card: vocabularyCardSchema,
+    updatedAt: z.string(),
+    deletedAt: z.string().nullable().optional()
+  })
+  .refine((record) => Boolean(record.deletedAt) || record.card.word.trim().length > 0, {
+    message: 'Active vocabulary card must have a non-empty word',
+    path: ['card', 'word']
+  });
 
 const watchHistoryItemSchema: z.ZodType<WatchHistoryItem> = z.object({
   id: z.string().min(1),

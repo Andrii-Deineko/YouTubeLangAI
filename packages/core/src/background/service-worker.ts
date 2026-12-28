@@ -1,5 +1,6 @@
 import {
   appendDeepLinkTimestamp,
+  createWordContext,
   extractDeepLinkTimestamp,
   isValidTranslationText,
   stripUrlHash,
@@ -390,13 +391,41 @@ export function initServiceWorker(
     }
     const next: VocabularyCard = { ...card };
     const tabUrl = sender.tab?.url;
+    let enrichedUrl: string | undefined;
     if (isValidHttpUrl(tabUrl)) {
-      next.sourceUrl = appendDeepLinkTimestamp(tabUrl, card.timestampSec);
+      enrichedUrl = appendDeepLinkTimestamp(tabUrl, card.timestampSec);
+      next.sourceUrl = enrichedUrl;
     }
     const tabTitle = sender.tab?.title?.trim();
+    let enrichedTitle: string | undefined;
     if (tabTitle && isTechnicalTitle(card.videoTitle)) {
+      enrichedTitle = tabTitle;
       next.videoTitle = tabTitle;
       next.sourceTitle = tabTitle;
+    }
+    if (enrichedUrl || enrichedTitle) {
+      if (Array.isArray(next.contexts) && next.contexts.length > 0) {
+        next.contexts = next.contexts.map((ctx, idx) =>
+          idx === 0
+            ? createWordContext({
+                ...ctx,
+                sourceUrl: enrichedUrl ?? ctx.sourceUrl,
+                sourceTitle: enrichedTitle ?? ctx.sourceTitle
+              })
+            : ctx
+        );
+      }
+      if (Array.isArray(next.encounters) && next.encounters.length > 0) {
+        next.encounters = next.encounters.map((enc, idx) =>
+          idx === 0
+            ? {
+                ...enc,
+                ...(enrichedUrl ? { sourceUrl: enrichedUrl } : {}),
+                ...(enrichedTitle ? { videoTitle: enrichedTitle } : {})
+              }
+            : enc
+        );
+      }
     }
     return next;
   }

@@ -1,3 +1,7 @@
+import type { WordContext } from './contexts';
+
+export * from './contexts';
+
 export interface AIExample {
   source: string;
   translation: string;
@@ -119,8 +123,10 @@ export interface VocabularyCard {
   acceptedTranslations: string[];
   partOfSpeech?: string;
   originDirection?: CardOriginDirection;
-  /** Recent video encounters (capped at 10). */
+  /** Recent video encounters (legacy mirror preserved for compatibility). */
   encounters?: CardEncounter[];
+  /** Ordered encounter contexts across video, web, book, and manual sources (newest first). */
+  contexts: WordContext[];
   translation: string;
   aiExplanation: AIExplanation | null;
   contextSentence: string;

@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, type VocabularyCard } from '@langai/contracts';
+import { DEFAULT_SETTINGS, migrateCardContexts, type VocabularyCard } from '@langai/contracts';
 import { State, createInitialFsrsState } from '@langai/storage';
 import { getLocalizedCardStateLabel, getUiStrings, pluralizeUk } from '../i18n/translations';
 import { FlashcardTrainer } from '../popup/FlashcardTrainer';
@@ -13,7 +13,7 @@ import { HotkeysTab } from '../popup/settings/HotkeysTab';
 import { ClozeSentence, buildClozeRegex } from '../popup/trainer/ClozeSentence';
 
 function makeCard(overrides: Partial<VocabularyCard> = {}): VocabularyCard {
-  return {
+  return migrateCardContexts({
     id: 'card-w3-1',
     word: 'persevere',
     lemma: 'persevere',
@@ -39,7 +39,7 @@ function makeCard(overrides: Partial<VocabularyCard> = {}): VocabularyCard {
     },
     createdAt: new Date().toISOString(),
     ...overrides
-  };
+  });
 }
 
 describe('Impeccable Wave 3 — Smoked-Glass Field Notebook, harden, audit & polish', () => {

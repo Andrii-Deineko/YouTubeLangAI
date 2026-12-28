@@ -1,4 +1,9 @@
-import type { AnkiExportResult, VocabularyCard } from '@langai/contracts';
+import {
+  getPrimaryContext,
+  type AnkiExportResult,
+  type LegacyVocabularyCardInput,
+  type VocabularyCard
+} from '@langai/contracts';
 import { getCardMediaDataUrl } from './db';
 import { getCardStateLabel } from './srs';
 
@@ -21,21 +26,33 @@ export function buildYouTubeTimestampUrl(videoId: string, timestampSec: number):
 }
 
 /**
- * Resolves the canonical source URL for a vocabulary card.
- * Uses `card.sourceUrl` when present and only falls back to a YouTube URL
- * if `card.source === 'youtube'` and `card.sourceUrl` is missing.
+ * Resolves the canonical source URL for a vocabulary card via its primary context
+ * (or legacy `sourceUrl` / `videoUrl`), falling back to a YouTube URL only when
+ * `source === 'youtube'` and `videoId` is present.
  */
-export function resolveCardSourceUrl(card: VocabularyCard): string {
-  if (typeof card.sourceUrl === 'string' && card.sourceUrl.trim()) {
-    return card.sourceUrl.trim();
+export function resolveCardSourceUrl(
+  card: VocabularyCard | LegacyVocabularyCardInput
+): string {
+  const primary = getPrimaryContext(card);
+  const directUrl =
+    primary?.sourceUrl ??
+    card.sourceUrl ??
+    (card as LegacyVocabularyCardInput).videoUrl;
+  if (typeof directUrl === 'string' && directUrl.trim()) {
+    return directUrl.trim();
   }
-  if (card.source === 'youtube' && card.videoId) {
-    return buildYouTubeTimestampUrl(card.videoId, card.timestampSec);
+  const source = primary?.source || card.source;
+  const videoId = primary?.videoId || card.videoId;
+  const timestampSec = primary?.timestampSec ?? card.timestampSec ?? 0;
+  if (source === 'youtube' && videoId) {
+    return buildYouTubeTimestampUrl(videoId, timestampSec);
   }
   return '';
 }
 
-export function generateVocabularyCsv(cards: VocabularyCard[]): string {
+export function generateVocabularyCsv(
+  cards: Array<VocabularyCard | LegacyVocabularyCardInput>
+): string {
   const headers = [
     'Word',
     'Lemma',
@@ -56,6 +73,21 @@ export function generateVocabularyCsv(cards: VocabularyCard[]): string {
 
   const rows = cards.map((card) => {
     const ai = card.aiExplanation;
+    const primary = getPrimaryContext(card);
+    const sentence =
+      primary?.sentence ??
+      card.contextSentence ??
+      (card as LegacyVocabularyCardInput).sentence ??
+      (card as LegacyVocabularyCardInput).context ??
+      '';
+    const sentenceTranslation =
+      primary?.translation ?? card.contextTranslation ?? '';
+    const sourceLabel =
+      primary?.sourceLabel || card.sourceLabel || primary?.source || card.source || '';
+    const sourceTitle =
+      primary?.sourceTitle || card.sourceTitle || card.videoTitle || '';
+    const timestampSec = primary?.timestampSec ?? card.timestampSec ?? 0;
+
     const cells = [
       card.word,
       card.lemma,
@@ -64,11 +96,11 @@ export function generateVocabularyCsv(cards: VocabularyCard[]): string {
       ai?.contextualTranslation ?? '',
       ai?.grammarNote ?? '',
       ai?.nuanceExplanation ?? '',
-      card.contextSentence,
-      card.contextTranslation,
-      card.sourceLabel || card.source || '',
-      card.videoTitle,
-      String(Math.floor(card.timestampSec)),
+      sentence,
+      sentenceTranslation,
+      sourceLabel,
+      sourceTitle,
+      String(Math.floor(timestampSec)),
       resolveCardSourceUrl(card),
       getCardStateLabel(card.fsrsState.state),
       card.fsrsState.due
@@ -146,9 +178,10 @@ async function resolveCardScreenshotDataUrl(card: VocabularyCard): Promise<strin
   if (card.screenshotBase64) {
     return card.screenshotBase64;
   }
-  if (card.mediaBlobKey) {
+  const mediaKey = card.mediaBlobKey ?? getPrimaryContext(card)?.mediaBlobKey;
+  if (mediaKey) {
     try {
-      return await getCardMediaDataUrl(card.mediaBlobKey);
+      return await getCardMediaDataUrl(mediaKey);
     } catch {
       return null;
     }
@@ -200,13 +233,17 @@ export async function exportCardsToAnki(
         }
       }
 
+      const primary = getPrimaryContext(card);
+      const sentence = primary?.sentence ?? card.contextSentence;
+      const sentenceTranslation = primary?.translation ?? card.contextTranslation;
+      const sourceTitle = primary?.sourceTitle || card.videoTitle || card.videoId;
       const sourceUrl = resolveCardSourceUrl(card);
-      const sourceName = card.sourceLabel || card.source || 'Source';
+      const sourceName = primary?.sourceLabel || card.sourceLabel || primary?.source || card.source || 'Source';
       const frontHtml = [
         `<div style="font-size:24px;font-weight:700;">${escapeHtml(card.word)}</div>`,
-        card.contextSentence
+        sentence
           ? `<div style="margin-top:10px;font-size:16px;line-height:1.4;">${highlightWordInSentence(
-              card.contextSentence,
+              sentence,
               card.word
             )}</div>`
           : '',
@@ -234,10 +271,10 @@ export async function exportCardsToAnki(
         );
       }
 
-      if (card.contextTranslation) {
+      if (sentenceTranslation) {
         backParts.push(
           `<div style="margin-top:8px;font-style:italic;color:#475569;">${escapeHtml(
-            card.contextTranslation
+            sentenceTranslation
           )}</div>`
         );
       }
@@ -269,14 +306,14 @@ export async function exportCardsToAnki(
           `<div style="margin-top:12px;font-size:12px;"><a href="${escapeHtml(
             sourceUrl
           )}">▶ Watch on ${escapeHtml(sourceName)} (${escapeHtml(
-            card.videoTitle || card.videoId
+            sourceTitle
           )})</a></div>`
         );
-      } else if (card.videoTitle || card.videoId) {
+      } else if (sourceTitle) {
         backParts.push(
           `<div style="margin-top:12px;font-size:12px;color:#64748b;">${escapeHtml(
             sourceName
-          )}: ${escapeHtml(card.videoTitle || card.videoId)}</div>`
+          )}: ${escapeHtml(sourceTitle)}</div>`
         );
       }
 
@@ -335,17 +372,27 @@ export async function exportCardsToAnki(
   return { added, skipped, errors };
 }
 
-export function formatCardsForTelegram(cards: VocabularyCard[]): string {
+export function formatCardsForTelegram(
+  cards: Array<VocabularyCard | LegacyVocabularyCardInput>
+): string {
   if (cards.length === 0) return '';
   const blocks = cards.slice(0, 20).map((card, index) => {
+    const primary = getPrimaryContext(card);
+    const sentence =
+      primary?.sentence ??
+      card.contextSentence ??
+      (card as LegacyVocabularyCardInput).sentence ??
+      (card as LegacyVocabularyCardInput).context ??
+      '';
+    const sourceTitle = primary?.sourceTitle || card.sourceTitle || card.videoTitle;
     const lines = [
       `${index + 1}. *${card.word}* — ${card.aiExplanation?.contextualTranslation || card.translation}`
     ];
     if (card.lemma && card.lemma.toLowerCase() !== card.word.toLowerCase()) {
       lines.push(`   _${card.lemma}_ (${card.aiExplanation?.partOfSpeech ?? 'word'})`);
     }
-    if (card.contextSentence) {
-      lines.push(`   "${card.contextSentence}"`);
+    if (sentence) {
+      lines.push(`   "${sentence}"`);
     }
     if (card.aiExplanation?.nuanceExplanation) {
       lines.push(`   💡 ${card.aiExplanation.nuanceExplanation}`);
@@ -353,9 +400,9 @@ export function formatCardsForTelegram(cards: VocabularyCard[]): string {
     const sourceUrl = resolveCardSourceUrl(card);
     if (sourceUrl) {
       lines.push(`   ▶ ${sourceUrl}`);
-    } else if (card.videoTitle) {
-      const sourceName = card.sourceLabel || card.source;
-      lines.push(`   📺 ${sourceName ? `${sourceName}: ` : ''}${card.videoTitle}`);
+    } else if (sourceTitle) {
+      const sourceName = primary?.sourceLabel || card.sourceLabel || primary?.source || card.source;
+      lines.push(`   📺 ${sourceName ? `${sourceName}: ` : ''}${sourceTitle}`);
     }
     return lines.join('\n');
   });

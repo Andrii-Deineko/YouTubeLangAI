@@ -1,11 +1,12 @@
-import type {
-  SyncCardRecord,
-  SyncOutboxItem,
-  SyncPullResponse,
-  SyncPushPayload,
-  SyncPushResponse,
-  VocabularyCard,
-  WatchHistoryItem
+import {
+  migrateCardContexts,
+  type SyncCardRecord,
+  type SyncOutboxItem,
+  type SyncPullResponse,
+  type SyncPushPayload,
+  type SyncPushResponse,
+  type VocabularyCard,
+  type WatchHistoryItem
 } from '@langai/contracts';
 import type { AuthClient } from './authClient';
 import { mergeVocabularyCards } from './cardMerge';
@@ -182,8 +183,19 @@ export class SyncEngine {
 
     const localCards = await this.storage.getAllCards();
     const localCardMap = new Map<string, VocabularyCard>(
-      localCards.map((card) => [card.id, card])
+      localCards.map((card) => [card.id, migrateCardContexts(card)])
     );
+    const makeLemmaKey = (c: VocabularyCard): string =>
+      c.sourceLang && c.normalizedLemma
+        ? `${c.sourceLang.trim().toLowerCase()}:${c.normalizedLemma.trim().toLowerCase()}`
+        : '';
+    const localLemmaMap = new Map<string, string>();
+    for (const card of localCardMap.values()) {
+      const key = makeLemmaKey(card);
+      if (key) {
+        localLemmaMap.set(key, card.id);
+      }
+    }
 
     const localHistory = await this.storage.getAllWatchHistory();
     const localHistoryMap = new Map<string, WatchHistoryItem>(
@@ -206,15 +218,40 @@ export class SyncEngine {
 
       for (const record of data.cards) {
         if (record.deletedAt) {
+          const prev = localCardMap.get(record.card.id);
           await this.storage.deleteCard(record.card.id);
           localCardMap.delete(record.card.id);
+          if (prev) {
+            const key = makeLemmaKey(prev);
+            if (key && localLemmaMap.get(key) === prev.id) {
+              localLemmaMap.delete(key);
+            }
+          }
         } else {
-          const existing = localCardMap.get(record.card.id);
+          const normalizedRemote = migrateCardContexts(record.card);
+          const remoteLemmaKey = makeLemmaKey(normalizedRemote);
+          const existingById = localCardMap.get(normalizedRemote.id);
+          const existingByLemmaId =
+            !existingById && remoteLemmaKey ? localLemmaMap.get(remoteLemmaKey) : undefined;
+          const existing =
+            existingById ??
+            (existingByLemmaId ? localCardMap.get(existingByLemmaId) : undefined);
+
           const nextCard = existing
-            ? mergeVocabularyCards(existing, record.card)
-            : record.card;
+            ? mergeVocabularyCards(existing, normalizedRemote)
+            : normalizedRemote;
+
+          if (existing && existing.id !== nextCard.id) {
+            await this.storage.deleteCard(existing.id);
+            localCardMap.delete(existing.id);
+          }
+
           await this.storage.upsertCard(nextCard);
           localCardMap.set(nextCard.id, nextCard);
+          const nextKey = makeLemmaKey(nextCard);
+          if (nextKey) {
+            localLemmaMap.set(nextKey, nextCard.id);
+          }
         }
         pulledCards += 1;
       }
@@ -316,6 +353,7 @@ function createTombstoneCard(cardId: string, timestamp: string): VocabularyCard 
     surfaceForms: [],
     synonyms: [],
     acceptedTranslations: [],
+    contexts: [],
     translation: '',
     aiExplanation: null,
     contextSentence: '',

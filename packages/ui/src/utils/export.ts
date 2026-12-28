@@ -1,4 +1,8 @@
-import type { VocabularyCard } from '@langai/contracts';
+import {
+  getPrimaryContext,
+  type LegacyVocabularyCardInput,
+  type VocabularyCard
+} from '@langai/contracts';
 import { getCardStateLabel } from '@langai/storage';
 
 function escapeCsvCell(value: string): string {
@@ -21,8 +25,15 @@ export function formatTimestamp(totalSeconds: number): string {
   return `${minutes}:${paddedSec}`;
 }
 
-export function resolveCardSourceUrl(card: VocabularyCard): string | null {
-  const raw = card.sourceUrl?.trim();
+export function resolveCardSourceUrl(
+  card: VocabularyCard | LegacyVocabularyCardInput
+): string | null {
+  const primary = getPrimaryContext(card);
+  const raw = (
+    primary?.sourceUrl ??
+    card.sourceUrl ??
+    (card as LegacyVocabularyCardInput).videoUrl
+  )?.trim();
   if (!raw) return null;
   try {
     const parsed = new URL(raw);
@@ -35,7 +46,9 @@ export function resolveCardSourceUrl(card: VocabularyCard): string | null {
   return null;
 }
 
-export function generateVocabularyCsv(cards: readonly VocabularyCard[]): string {
+export function generateVocabularyCsv(
+  cards: ReadonlyArray<VocabularyCard | LegacyVocabularyCardInput>
+): string {
   const headers = [
     'Word',
     'Lemma',
@@ -56,6 +69,17 @@ export function generateVocabularyCsv(cards: readonly VocabularyCard[]): string 
 
   const rows = cards.map((card) => {
     const ai = card.aiExplanation;
+    const primary = getPrimaryContext(card);
+    const sentence =
+      primary?.sentence ??
+      card.contextSentence ??
+      (card as LegacyVocabularyCardInput).sentence ??
+      (card as LegacyVocabularyCardInput).context ??
+      '';
+    const sentenceTranslation = primary?.translation ?? card.contextTranslation ?? '';
+    const sourceLabel = primary?.sourceLabel || card.sourceLabel || primary?.source || card.source;
+    const sourceTitle = primary?.sourceTitle || card.sourceTitle || card.videoTitle;
+    const timestampSec = primary?.timestampSec ?? card.timestampSec ?? 0;
     const cells = [
       card.word,
       card.lemma,
@@ -64,11 +88,11 @@ export function generateVocabularyCsv(cards: readonly VocabularyCard[]): string 
       ai?.contextualTranslation ?? '',
       ai?.grammarNote ?? '',
       ai?.nuanceExplanation ?? '',
-      card.contextSentence,
-      card.contextTranslation,
-      card.sourceLabel || card.source,
-      card.sourceTitle || card.videoTitle,
-      String(Math.floor(card.timestampSec)),
+      sentence,
+      sentenceTranslation,
+      sourceLabel,
+      sourceTitle,
+      String(Math.floor(timestampSec)),
       resolveCardSourceUrl(card) ?? '',
       getCardStateLabel(card.fsrsState.state),
       card.fsrsState.due
@@ -80,7 +104,7 @@ export function generateVocabularyCsv(cards: readonly VocabularyCard[]): string 
 }
 
 export function downloadVocabularyCsv(
-  cards: readonly VocabularyCard[],
+  cards: ReadonlyArray<VocabularyCard | LegacyVocabularyCardInput>,
   filename = `lang-ai-vocab-${new Date().toISOString().slice(0, 10)}.csv`
 ): void {
   const csv = generateVocabularyCsv(cards);
@@ -95,17 +119,26 @@ export function downloadVocabularyCsv(
   URL.revokeObjectURL(url);
 }
 
-export function formatCardsForTelegram(cards: readonly VocabularyCard[]): string {
+export function formatCardsForTelegram(
+  cards: ReadonlyArray<VocabularyCard | LegacyVocabularyCardInput>
+): string {
   if (cards.length === 0) return '';
   const blocks = cards.slice(0, 20).map((card, index) => {
+    const primary = getPrimaryContext(card);
+    const sentence =
+      primary?.sentence ??
+      card.contextSentence ??
+      (card as LegacyVocabularyCardInput).sentence ??
+      (card as LegacyVocabularyCardInput).context ??
+      '';
     const lines = [
       `${index + 1}. *${card.word}* — ${card.aiExplanation?.contextualTranslation || card.translation}`
     ];
     if (card.lemma && card.lemma.toLowerCase() !== card.word.toLowerCase()) {
       lines.push(`   _${card.lemma}_ (${card.aiExplanation?.partOfSpeech ?? 'word'})`);
     }
-    if (card.contextSentence) {
-      lines.push(`   "${card.contextSentence}"`);
+    if (sentence) {
+      lines.push(`   "${sentence}"`);
     }
     if (card.aiExplanation?.nuanceExplanation) {
       lines.push(`   💡 ${card.aiExplanation.nuanceExplanation}`);
@@ -123,7 +156,9 @@ export function formatCardsForTelegram(cards: readonly VocabularyCard[]): string
   return `📚 *Lang AI Vocabulary (${cards.length})*\n\n${blocks.join('\n\n')}${footer}`;
 }
 
-export function buildTelegramShareUrl(cards: readonly VocabularyCard[]): string {
+export function buildTelegramShareUrl(
+  cards: ReadonlyArray<VocabularyCard | LegacyVocabularyCardInput>
+): string {
   const slice = cards.slice(0, 8);
   const text = formatCardsForTelegram(slice);
   const firstUrl = slice.map(resolveCardSourceUrl).find((u): u is string => u !== null);

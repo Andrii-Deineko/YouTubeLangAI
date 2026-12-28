@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_SETTINGS,
+  migrateCardContexts,
   type VocabularyCard
 } from '@langai/contracts';
 import { Rating, createInitialFsrsState, previewCardGrades } from '@langai/storage';
@@ -15,7 +16,7 @@ import { AnswerRevealPanel } from '../popup/trainer/AnswerRevealPanel';
 import { THEMES } from '../styles/themes';
 
 function makeMockCard(overrides: Partial<VocabularyCard> = {}): VocabularyCard {
-  return {
+  return migrateCardContexts({
     id: 'card-1',
     word: 'persevere',
     lemma: 'persevere',
@@ -41,7 +42,7 @@ function makeMockCard(overrides: Partial<VocabularyCard> = {}): VocabularyCard {
     },
     createdAt: new Date().toISOString(),
     ...overrides
-  };
+  });
 }
 
 describe('Impeccable Wave 1 — PopupApp UI distill, adapt, bolder & colorize', () => {

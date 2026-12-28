@@ -15,7 +15,8 @@ import type {
   LexiconIdiom,
   LexiconSense,
   LexiconSource,
-  VocabularyCard
+  VocabularyCard,
+  WordContextSourceType
 } from '@langai/contracts';
 
 export const users = pgTable(
@@ -74,6 +75,34 @@ export const userCards = pgTable(
     primaryKey({ columns: [table.userId, table.cardId] }),
     index('user_cards_updated_idx').on(table.userId, table.updatedAt),
     index('user_cards_lemma_idx').on(table.userId, table.sourceLang, table.normalizedLemma)
+  ]
+);
+
+export const wordContexts = pgTable(
+  'word_contexts',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    cardId: text('card_id').notNull(),
+    id: text('id').notNull(),
+    sourceType: text('source_type').$type<WordContextSourceType>().notNull(),
+    sentence: text('sentence').notNull(),
+    translation: text('translation'),
+    surfaceWord: text('surface_word'),
+    sourceUrl: text('source_url'),
+    sourceTitle: text('source_title'),
+    source: text('source'),
+    sourceLabel: text('source_label'),
+    videoId: text('video_id'),
+    timestampSec: doublePrecision('timestamp_sec'),
+    location: text('location'),
+    mediaBlobKey: text('media_blob_key'),
+    capturedAt: timestamp('captured_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.cardId, table.id] }),
+    index('word_contexts_user_card_idx').on(table.userId, table.cardId, table.capturedAt)
   ]
 );
 

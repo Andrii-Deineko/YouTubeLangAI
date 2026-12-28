@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { SubtitleVocabIndexEntry, VocabularyCard } from '@langai/contracts';
+import {
+  migrateCardContexts,
+  type SubtitleVocabIndexEntry,
+  type VocabularyCard
+} from '@langai/contracts';
 import {
   damerauLevenshtein,
   evaluateTrainerSubmission,
@@ -13,7 +17,7 @@ import {
 function makeCard(overrides: Partial<VocabularyCard>): VocabularyCard {
   const word = overrides.word ?? 'fönster';
   const lemma = overrides.lemma ?? word;
-  return {
+  return migrateCardContexts({
     id: overrides.id ?? `card-${word}`,
     word,
     lemma,
@@ -44,7 +48,7 @@ function makeCard(overrides: Partial<VocabularyCard>): VocabularyCard {
     },
     source: 'universal',
     ...overrides
-  };
+  });
 }
 
 describe('matchSubtitleTokensWithVocab', () => {

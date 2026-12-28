@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, type VocabularyCard } from '@langai/contracts';
+import { DEFAULT_SETTINGS, migrateCardContexts, type VocabularyCard } from '@langai/contracts';
 import { createInitialFsrsState } from '@langai/storage';
 import { BrandMark } from '../popup/BrandMark';
 import { FlashcardTrainer } from '../popup/FlashcardTrainer';
@@ -12,7 +12,7 @@ import { Level1McqStage } from '../popup/trainer/Level1McqStage';
 import { formatTimestamp } from '../utils/export';
 
 function makeCard(overrides: Partial<VocabularyCard> = {}): VocabularyCard {
-  return {
+  return migrateCardContexts({
     id: 'card-w2-1',
     word: 'persevere',
     lemma: 'persevere',
@@ -38,7 +38,7 @@ function makeCard(overrides: Partial<VocabularyCard> = {}): VocabularyCard {
     },
     createdAt: new Date().toISOString(),
     ...overrides
-  };
+  });
 }
 
 describe('Impeccable Wave 2 — minimal logo, export dropdown, clarity, typeset & onboard', () => {

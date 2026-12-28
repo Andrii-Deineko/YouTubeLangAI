@@ -1,23 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type {
-  AppVersionMeta,
-  AuthSession,
-  AuthUser,
-  LexiconEntry,
-  LexiconExample,
-  ProAiExampleItem,
-  SyncCardRecord,
-  SyncPullResponse,
-  SyncPushResponse,
-  VocabularyCard,
-  WatchHistoryItem,
-  WordPagePayload
+import {
+  migrateCardContexts,
+  type AppVersionMeta,
+  type AuthSession,
+  type AuthUser,
+  type LexiconEntry,
+  type LexiconExample,
+  type ProAiExampleItem,
+  type SyncCardRecord,
+  type SyncPullResponse,
+  type SyncPushResponse,
+  type VocabularyCard,
+  type WatchHistoryItem,
+  type WordPagePayload
 } from '@langai/contracts';
 import { buildServer, InMemoryMediaStorage, InMemoryRepository } from '../index';
 
 function createSampleCard(overrides: Partial<VocabularyCard> = {}): VocabularyCard {
-  return {
+  return migrateCardContexts({
     id: 'card-lagom-1',
     word: 'lagom',
     lemma: 'lagom',
@@ -61,7 +62,7 @@ function createSampleCard(overrides: Partial<VocabularyCard> = {}): VocabularyCa
     sourceLabel: 'YouTube',
     sourceUrl: 'https://www.youtube.com/watch?v=yt-vid-1&t=42s',
     ...overrides
-  };
+  });
 }
 
 function createSampleHistory(overrides: Partial<WatchHistoryItem> = {}): WatchHistoryItem {
@@ -689,5 +690,136 @@ describe('@langai/server', () => {
     } finally {
       process.env.NODE_ENV = prevNodeEnv;
     }
+  });
+
+  it('migrates legacy cards without contexts[] on sync push and merges conflicting pushes commutatively', async () => {
+    const { app: appOrderAB } = await createTestApp();
+    const { app: appOrderBA } = await createTestApp();
+    const sessionAB = await registerUser(appOrderAB, 'sync-ab@example.com');
+    const sessionBA = await registerUser(appOrderBA, 'sync-ba@example.com');
+
+    // Legacy payload lacking `contexts` property (simulating an older extension client)
+    const baseCardA = createSampleCard({
+      id: 'device-a-card',
+      createdAt: '2026-02-01T10:00:00.000Z',
+      contextSentence: 'Kaffet är lagom varmt.',
+      contextTranslation: 'The coffee is just warm enough.',
+      videoId: 'yt-vid-1',
+      videoTitle: 'Swedish Daily Vlogs',
+      timestampSec: 42,
+      sourceUrl: 'https://www.youtube.com/watch?v=yt-vid-1&t=42s',
+      fsrsState: {
+        due: '2026-02-10T10:00:00.000Z',
+        stability: 14.2,
+        difficulty: 4.1,
+        elapsed_days: 3,
+        scheduled_days: 14,
+        learning_steps: 0,
+        reps: 4,
+        lapses: 0,
+        state: 2,
+        last_review: '2026-02-03T10:00:00.000Z'
+      }
+    });
+    const { contexts: _omittedContexts, ...legacyPayloadWithoutContexts } = baseCardA;
+
+    const deviceBCard = createSampleCard({
+      id: 'device-b-card',
+      createdAt: '2026-02-02T12:00:00.000Z',
+      contextSentence: 'Det är lagom långt till stranden.',
+      contextTranslation: 'It is a reasonable distance to the beach.',
+      videoId: 'yt-vid-2',
+      videoTitle: 'Summer in Halland',
+      timestampSec: 115,
+      sourceUrl: 'https://www.youtube.com/watch?v=yt-vid-2&t=115s',
+      fsrsState: {
+        due: '2026-02-03T12:00:00.000Z',
+        stability: 2.0,
+        difficulty: 5.0,
+        elapsed_days: 0,
+        scheduled_days: 1,
+        learning_steps: 0,
+        reps: 1,
+        lapses: 0,
+        state: 1,
+        last_review: '2026-02-02T12:00:00.000Z'
+      }
+    });
+
+    const recordA = {
+      card: legacyPayloadWithoutContexts,
+      updatedAt: '2026-02-03T10:00:00.000Z'
+    };
+    const recordB: SyncCardRecord = {
+      card: deviceBCard,
+      updatedAt: '2026-02-04T12:00:00.000Z'
+    };
+
+    // Server 1 receives A then B
+    expect(
+      (
+        await appOrderAB.inject({
+          method: 'POST',
+          url: '/api/v1/sync/push',
+          headers: { authorization: `Bearer ${sessionAB.accessToken}` },
+          payload: { cards: [recordA] }
+        })
+      ).statusCode
+    ).toBe(200);
+    expect(
+      (
+        await appOrderAB.inject({
+          method: 'POST',
+          url: '/api/v1/sync/push',
+          headers: { authorization: `Bearer ${sessionAB.accessToken}` },
+          payload: { cards: [recordB] }
+        })
+      ).statusCode
+    ).toBe(200);
+
+    // Server 2 receives B then A
+    expect(
+      (
+        await appOrderBA.inject({
+          method: 'POST',
+          url: '/api/v1/sync/push',
+          headers: { authorization: `Bearer ${sessionBA.accessToken}` },
+          payload: { cards: [recordB] }
+        })
+      ).statusCode
+    ).toBe(200);
+    expect(
+      (
+        await appOrderBA.inject({
+          method: 'POST',
+          url: '/api/v1/sync/push',
+          headers: { authorization: `Bearer ${sessionBA.accessToken}` },
+          payload: { cards: [recordA] }
+        })
+      ).statusCode
+    ).toBe(200);
+
+    const cardsAB = (
+      await appOrderAB.inject({
+        method: 'GET',
+        url: '/api/v1/cards',
+        headers: { authorization: `Bearer ${sessionAB.accessToken}` }
+      })
+    ).json<VocabularyCard[]>();
+
+    const cardsBA = (
+      await appOrderBA.inject({
+        method: 'GET',
+        url: '/api/v1/cards',
+        headers: { authorization: `Bearer ${sessionBA.accessToken}` }
+      })
+    ).json<VocabularyCard[]>();
+
+    expect(cardsAB).toHaveLength(1);
+    expect(cardsBA).toHaveLength(1);
+    expect(cardsAB[0]).toEqual(cardsBA[0]);
+    expect(cardsAB[0]?.contexts).toHaveLength(2);
+    expect(cardsAB[0]?.fsrsState.reps).toBe(4);
+    expect(cardsAB[0]?.fsrsState.stability).toBe(14.2);
   });
 });

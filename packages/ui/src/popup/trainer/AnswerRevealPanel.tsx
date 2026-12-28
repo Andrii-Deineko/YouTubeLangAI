@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { Volume2 } from 'lucide-react';
-import type { UiLanguage, VocabularyCard } from '@langai/contracts';
+import { getPrimaryContext, type UiLanguage, type VocabularyCard } from '@langai/contracts';
 import type { Grade, GradePreview } from '@langai/storage';
 import type { TypoDiffChar } from '@langai/subtitle-kit';
 import { getUiStrings } from '../../i18n/translations';
@@ -164,12 +164,12 @@ export function AnswerRevealPanel({
           {card.aiExplanation?.contextualTranslation || card.translation}
         </div>
 
-        {card.contextTranslation && (
+        {(getPrimaryContext(card)?.translation || card.contextTranslation) && (
           <div
             className="mt-1 text-xs italic"
             style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
           >
-            {card.contextTranslation}
+            {getPrimaryContext(card)?.translation || card.contextTranslation}
           </div>
         )}
 

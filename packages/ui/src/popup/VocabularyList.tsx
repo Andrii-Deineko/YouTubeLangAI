@@ -17,7 +17,9 @@ import {
   X
 } from 'lucide-react';
 import {
+  getCardContexts,
   getMasteryLevel,
+  getPrimaryContext,
   type AnkiExportResponse,
   type MasteryLevel,
   type RuntimeRequest,
@@ -206,13 +208,21 @@ export function VocabularyList({
       }
 
       if (!q) return true;
+      const contexts = getCardContexts(card);
+      const inContexts = contexts.some(
+        (ctx) =>
+          ctx.sentence.toLowerCase().includes(q) ||
+          (ctx.translation?.toLowerCase().includes(q) ?? false) ||
+          (ctx.sourceTitle?.toLowerCase().includes(q) ?? false)
+      );
       return (
         card.word.toLowerCase().includes(q) ||
         card.lemma.toLowerCase().includes(q) ||
         card.translation.toLowerCase().includes(q) ||
         card.contextSentence.toLowerCase().includes(q) ||
         card.videoTitle.toLowerCase().includes(q) ||
-        (card.sourceTitle?.toLowerCase().includes(q) ?? false)
+        (card.sourceTitle?.toLowerCase().includes(q) ?? false) ||
+        inContexts
       );
     });
 
@@ -751,24 +761,42 @@ export function VocabularyList({
                       </div>
                     </div>
 
-                    {card.contextSentence && (
-                      <p
-                        className="mt-1.5 line-clamp-2 text-[11px]"
-                        style={{ color: 'var(--ytai-text-primary)', opacity: 0.86 }}
-                      >
-                        {card.contextSentence}
-                      </p>
-                    )}
+                    {(() => {
+                      const primaryCtx = getPrimaryContext(card);
+                      const displaySentence = primaryCtx?.sentence ?? card.contextSentence;
+                      const displayTitle =
+                        primaryCtx?.sourceTitle || card.sourceTitle || card.videoTitle;
+                      const displayPos =
+                        primaryCtx?.sourceType &&
+                        primaryCtx.sourceType !== 'video' &&
+                        primaryCtx.timestampSec === undefined
+                          ? (primaryCtx.location ?? '')
+                          : formatTimestamp(primaryCtx?.timestampSec ?? card.timestampSec);
+                      return (
+                        <>
+                          {displaySentence && (
+                            <p
+                              className="mt-1.5 line-clamp-2 text-[11px]"
+                              style={{ color: 'var(--ytai-text-primary)', opacity: 0.86 }}
+                            >
+                              {displaySentence}
+                            </p>
+                          )}
 
-                    <div
-                      className="mt-1.5 flex items-center justify-between text-[10px]"
-                      style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
-                    >
-                      <span className="truncate pr-2">{card.sourceTitle || card.videoTitle}</span>
-                      <span className="shrink-0 font-mono tabular-nums">
-                        {formatTimestamp(card.timestampSec)}
-                      </span>
-                    </div>
+                          <div
+                            className="mt-1.5 flex items-center justify-between text-[10px]"
+                            style={{ color: 'var(--ytai-text-muted, var(--ytai-text-secondary))' }}
+                          >
+                            <span className="truncate pr-2">{displayTitle}</span>
+                            {displayPos && (
+                              <span className="shrink-0 font-mono tabular-nums">
+                                {displayPos}
+                              </span>
+                            )}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
 

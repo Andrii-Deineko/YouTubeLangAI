@@ -9,7 +9,12 @@ import {
   Subtitles,
   Undo2
 } from 'lucide-react';
-import type { UiLanguage, UserSettings, VocabularyCard } from '@langai/contracts';
+import {
+  getPrimaryContext,
+  type UiLanguage,
+  type UserSettings,
+  type VocabularyCard
+} from '@langai/contracts';
 import {
   Rating,
   getDueCards,
@@ -1081,7 +1086,11 @@ export function FlashcardTrainer({
                 >
                   {sourceBadgeLabel}
                 </span>
-                <span className="truncate">{activeCard.sourceTitle || activeCard.videoTitle}</span>
+                <span className="truncate">
+                  {getPrimaryContext(activeCard)?.sourceTitle ||
+                    activeCard.sourceTitle ||
+                    activeCard.videoTitle}
+                </span>
               </div>
               {externalUrl && (
                 <a
@@ -1091,7 +1100,11 @@ export function FlashcardTrainer({
                   className="flex shrink-0 items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 font-mono font-medium text-white hover:bg-white/25"
                 >
                   <ExternalLink className="h-3 w-3" />
-                  <span>{formatTimestamp(activeCard.timestampSec)}</span>
+                  <span>
+                    {formatTimestamp(
+                      getPrimaryContext(activeCard)?.timestampSec ?? activeCard.timestampSec
+                    )}
+                  </span>
                 </a>
               )}
             </div>
@@ -1126,7 +1139,11 @@ export function FlashcardTrainer({
                 >
                   {sourceBadgeLabel}
                 </span>
-                <span className="truncate">{activeCard.sourceTitle || activeCard.videoTitle}</span>
+                <span className="truncate">
+                  {getPrimaryContext(activeCard)?.sourceTitle ||
+                    activeCard.sourceTitle ||
+                    activeCard.videoTitle}
+                </span>
               </div>
               {externalUrl && (
                 <a
@@ -1137,7 +1154,11 @@ export function FlashcardTrainer({
                   style={{ color: 'var(--ytai-accent)' }}
                 >
                   <ExternalLink className="h-3 w-3" />
-                  <span>{formatTimestamp(activeCard.timestampSec)}</span>
+                  <span>
+                    {formatTimestamp(
+                      getPrimaryContext(activeCard)?.timestampSec ?? activeCard.timestampSec
+                    )}
+                  </span>
                 </a>
               )}
             </div>
@@ -1177,7 +1198,7 @@ export function FlashcardTrainer({
             }}
           >
             <ClozeSentence
-              sentence={activeCard.contextSentence}
+              sentence={getPrimaryContext(activeCard)?.sentence ?? activeCard.contextSentence}
               targetWord={activeCard.word}
               revealed={revealed}
               emptySentenceText={t.noContextSentence}

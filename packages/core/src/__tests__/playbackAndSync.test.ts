@@ -390,7 +390,7 @@ describe('@langai/storage IndexedDB v4 watch_history, sync_outbox, and sync curs
 
     const upgradedDb = await getDB();
     expect(upgradedDb.version).toBe(DB_VERSION);
-    expect(upgradedDb.version).toBe(5);
+    expect(upgradedDb.version).toBe(6);
     expect(upgradedDb.objectStoreNames.contains('vocabulary_cards')).toBe(true);
     expect(upgradedDb.objectStoreNames.contains('watch_history')).toBe(true);
     expect(upgradedDb.objectStoreNames.contains('sync_outbox')).toBe(true);

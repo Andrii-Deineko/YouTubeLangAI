@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react';
-import type { VocabularyCard } from '@langai/contracts';
+import { getPrimaryContext, type VocabularyCard } from '@langai/contracts';
 import { getCardMediaDataUrl } from '@langai/storage';
 
 export interface CardThumbnailProps {
@@ -16,6 +16,10 @@ export function useCardMediaUrl(card: VocabularyCard | null): string | null {
     card?.screenshotBase64 ?? null
   );
 
+  const effectiveMediaKey = card
+    ? (card.mediaBlobKey ?? getPrimaryContext(card)?.mediaBlobKey)
+    : undefined;
+
   useEffect(() => {
     if (!card) {
       setHydratedUrl(null);
@@ -25,14 +29,14 @@ export function useCardMediaUrl(card: VocabularyCard | null): string | null {
       setHydratedUrl(card.screenshotBase64);
       return;
     }
-    if (!card.mediaBlobKey) {
+    if (!effectiveMediaKey) {
       setHydratedUrl(null);
       return;
     }
 
     let cancelled = false;
     setHydratedUrl(null);
-    void getCardMediaDataUrl(card.mediaBlobKey)
+    void getCardMediaDataUrl(effectiveMediaKey)
       .then((url) => {
         if (!cancelled) {
           setHydratedUrl(url);
@@ -47,7 +51,7 @@ export function useCardMediaUrl(card: VocabularyCard | null): string | null {
     return () => {
       cancelled = true;
     };
-  }, [card, card?.id, card?.mediaBlobKey, card?.screenshotBase64]);
+  }, [card, card?.id, effectiveMediaKey, card?.screenshotBase64]);
 
   return hydratedUrl;
 }

@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Volume2 } from 'lucide-react';
 import {
+  getCardContexts,
   getTierCapabilities,
-  type CardEncounter,
   type LexiconEntry,
   type LexiconExample,
   type ProAiExampleItem,
-  type VocabularyCard,
+  type WordContext,
   type WordPagePayload
 } from '@langai/contracts';
 import { PortalApiError, portalApi } from '../api/portalApi';
@@ -19,33 +19,6 @@ import {
   formatTimestampMMSS,
   splitSentenceWithHighlight
 } from '../utils/formatters';
-
-function buildFallbackEncounters(card: VocabularyCard | null): CardEncounter[] {
-  if (!card) {
-    return [];
-  }
-  if (card.encounters && card.encounters.length > 0) {
-    return card.encounters;
-  }
-  if (!card.contextSentence) {
-    return [];
-  }
-  return [
-    {
-      id: `${card.id}-primary`,
-      surfaceWord: card.word,
-      contextSentence: card.contextSentence,
-      contextTranslation: card.contextTranslation,
-      videoId: card.videoId,
-      videoTitle: card.videoTitle,
-      timestampSec: card.timestampSec,
-      source: card.source,
-      sourceLabel: card.sourceLabel,
-      sourceUrl: card.sourceUrl,
-      createdAt: card.createdAt
-    }
-  ];
-}
 
 function mergeAcademicExamples(
   lexicon: LexiconEntry | null,
@@ -169,7 +142,7 @@ export function WordDetailPage() {
     [lexicon, payload?.korpExamples]
   );
 
-  const encounters = useMemo(() => buildFallbackEncounters(card), [card]);
+  const contexts: WordContext[] = useMemo(() => getCardContexts(card), [card]);
 
   const handlePlayAudio = (): void => {
     if (lexicon?.audioUrl) {
@@ -392,38 +365,48 @@ export function WordDetailPage() {
       <section className="py-6 portal-rule space-y-4">
         <h2 className="portal-section-label">{t(uiLang, 'sectionEncounters')}</h2>
 
-        {encounters.length === 0 ? (
+        {contexts.length === 0 ? (
           <p className="text-[14px] text-[var(--portal-text-secondary)]">
             {t(uiLang, 'noEncounters')}
           </p>
         ) : (
           <div className="divide-y divide-[var(--portal-border)]">
-            {encounters.map((enc) => {
-              const segments = splitSentenceWithHighlight(enc.contextSentence, enc.surfaceWord);
-              const ts = formatTimestampMMSS(enc.timestampSec);
+            {contexts.map((ctx) => {
+              const highlightTarget = ctx.surfaceWord || card?.word || headword;
+              const segments = splitSentenceWithHighlight(ctx.sentence, highlightTarget);
+              const positionLabel =
+                typeof ctx.timestampSec === 'number'
+                  ? formatTimestampMMSS(ctx.timestampSec)
+                  : (ctx.location ?? '');
+              const badgeText = ctx.sourceLabel || ctx.source || ctx.sourceType;
+              const titleText = ctx.sourceTitle || '';
 
               return (
-                <div key={enc.id} className="py-4 first:pt-0 last:pb-0 space-y-1.5">
+                <div key={ctx.id} className="py-4 first:pt-0 last:pb-0 space-y-1.5">
                   <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[12px]">
                     <span className="uppercase tracking-[0.08em] font-semibold text-[var(--portal-text-secondary)]">
-                      {enc.sourceLabel || enc.source}
+                      {badgeText}
                     </span>
-                    <span className="text-[var(--portal-text-secondary)]">·</span>
-                    <span className="text-[var(--portal-text)] font-medium">{enc.videoTitle}</span>
-                    {enc.sourceUrl ? (
+                    {titleText && (
+                      <>
+                        <span className="text-[var(--portal-text-secondary)]">·</span>
+                        <span className="text-[var(--portal-text)] font-medium">{titleText}</span>
+                      </>
+                    )}
+                    {ctx.sourceUrl ? (
                       <a
-                        href={enc.sourceUrl}
+                        href={ctx.sourceUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="font-mono text-[12px] text-[var(--portal-accent)]"
                       >
-                        {ts}
+                        {positionLabel || ctx.sourceUrl}
                       </a>
-                    ) : (
+                    ) : positionLabel ? (
                       <span className="font-mono text-[12px] text-[var(--portal-text-secondary)]">
-                        {ts}
+                        {positionLabel}
                       </span>
-                    )}
+                    ) : null}
                   </div>
 
                   <p className="m-0 text-[15px] text-[var(--portal-text)]">
@@ -438,9 +421,9 @@ export function WordDetailPage() {
                     )}
                   </p>
 
-                  {enc.contextTranslation && (
+                  {ctx.translation && (
                     <p className="m-0 text-[14px] text-[var(--portal-text-secondary)]">
-                      {enc.contextTranslation}
+                      {ctx.translation}
                     </p>
                   )}
                 </div>

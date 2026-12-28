@@ -3,6 +3,8 @@ import {
   DEFAULT_KEYBINDINGS,
   DEFAULT_SETTINGS,
   getMasteryLevel,
+  mergeWordEntry,
+  migrateCardContexts,
   type ActiveListeningMode,
   type AuthSession,
   type CardEncounter,
@@ -12,6 +14,7 @@ import {
   type KeybindAction,
   type KeybindingsMap,
   type LLMConfig,
+  type LegacyVocabularyCardInput,
   type PlayerUiMode,
   type SubtitleBoxSize,
   type SubtitlePosition,
@@ -21,7 +24,9 @@ import {
   type ThemeId,
   type TranslationProvider,
   type UserSettings,
-  type VocabularyCard
+  type VocabularyCard,
+  type WordContext,
+  type WordContextSourceType
 } from '@langai/contracts';
 import { normalizeLanguageCode } from '@langai/subtitle-kit';
 import {
@@ -693,7 +698,20 @@ function normalizeLegacyVocabularyCard(raw: unknown): VocabularyCard | null {
     typeof obj.normalizedLemma === 'string' && obj.normalizedLemma.trim()
       ? obj.normalizedLemma.trim().toLowerCase()
       : normalizeLemmaKey(lemma || obj.word);
-  const contextSentence = typeof obj.contextSentence === 'string' ? obj.contextSentence : '';
+  const contextSentence =
+    typeof obj.contextSentence === 'string'
+      ? obj.contextSentence
+      : typeof obj.sentence === 'string'
+        ? obj.sentence
+        : typeof obj.context === 'string'
+          ? obj.context
+          : '';
+  const rawSourceUrl =
+    typeof obj.sourceUrl === 'string' && obj.sourceUrl.trim()
+      ? obj.sourceUrl.trim()
+      : typeof obj.videoUrl === 'string' && obj.videoUrl.trim()
+        ? obj.videoUrl.trim()
+        : undefined;
   const translation = typeof obj.translation === 'string' ? obj.translation : '';
   const aiExplanation = (obj.aiExplanation as VocabularyCard['aiExplanation']) ?? null;
   const resolvedSourceLang = resolveCardSourceLang(
@@ -701,7 +719,7 @@ function normalizeLegacyVocabularyCard(raw: unknown): VocabularyCard | null {
     `${contextSentence} ${obj.word}`.trim()
   );
 
-  return {
+  return migrateCardContexts({
     id: obj.id,
     word: obj.word,
     lemma,
@@ -727,6 +745,16 @@ function normalizeLegacyVocabularyCard(raw: unknown): VocabularyCard | null {
       ? { originDirection: obj.originDirection }
       : {}),
     ...(Array.isArray(obj.encounters) ? { encounters: obj.encounters as CardEncounter[] } : {}),
+    ...(Array.isArray(obj.contexts) ? { contexts: obj.contexts as WordContext[] } : {}),
+    ...(typeof obj.location === 'string' && obj.location.trim()
+      ? { location: obj.location.trim() }
+      : {}),
+    ...(obj.sourceType === 'video' ||
+    obj.sourceType === 'web' ||
+    obj.sourceType === 'book' ||
+    obj.sourceType === 'manual'
+      ? { sourceType: obj.sourceType as WordContextSourceType }
+      : {}),
     translation,
     aiExplanation,
     contextSentence,
@@ -757,11 +785,9 @@ function normalizeLegacyVocabularyCard(raw: unknown): VocabularyCard | null {
     },
     source,
     sourceLabel,
-    ...(typeof obj.sourceUrl === 'string' && obj.sourceUrl.trim()
-      ? { sourceUrl: obj.sourceUrl.trim() }
-      : {}),
+    ...(rawSourceUrl ? { sourceUrl: rawSourceUrl } : {}),
     ...(typeof obj.sourceTitle === 'string' ? { sourceTitle: obj.sourceTitle } : {})
-  };
+  });
 }
 
 /**
@@ -948,15 +974,21 @@ export async function getVocabulary(): Promise<VocabularyCard[]> {
 }
 
 const MAX_ENCOUNTERS = 10;
+const MAX_CARD_MEDIA_BLOBS = 10;
 
-function ensureCardV3Fields(card: VocabularyCard): VocabularyCard {
+function ensureCardV3Fields(card: VocabularyCard | LegacyVocabularyCardInput): VocabularyCard {
   const cleanWord = card.word.trim();
   const cleanLemma = (card.lemma || card.aiExplanation?.lemma || cleanWord).trim() || cleanWord;
   const normalizedLemma =
     card.normalizedLemma?.trim().toLowerCase() || normalizeLemmaKey(cleanLemma || cleanWord);
+  const rawSentence =
+    card.contextSentence ??
+    (card as LegacyVocabularyCardInput).sentence ??
+    (card as LegacyVocabularyCardInput).context ??
+    '';
   const resolvedSourceLang = resolveCardSourceLang(
     card.sourceLang,
-    `${card.contextSentence || ''} ${cleanWord}`.trim()
+    `${rawSentence} ${cleanWord}`.trim()
   );
   const resolvedNativeLang = normalizeLanguageCode(card.nativeLang || 'uk');
 
@@ -972,7 +1004,7 @@ function ensureCardV3Fields(card: VocabularyCard): VocabularyCard {
   ]);
   const partOfSpeech = card.partOfSpeech?.trim() || card.aiExplanation?.partOfSpeech?.trim();
 
-  return {
+  return migrateCardContexts({
     ...card,
     word: cleanWord,
     lemma: cleanLemma,
@@ -984,7 +1016,7 @@ function ensureCardV3Fields(card: VocabularyCard): VocabularyCard {
     sourceLang: resolvedSourceLang,
     nativeLang: resolvedNativeLang === 'auto' ? 'en' : resolvedNativeLang,
     timestampSec: Math.max(0, Math.floor(card.timestampSec || 0))
-  };
+  });
 }
 
 function buildEncounterFromCard(card: VocabularyCard, mediaBlobKey?: string): CardEncounter {
@@ -1000,7 +1032,108 @@ function buildEncounterFromCard(card: VocabularyCard, mediaBlobKey?: string): Ca
     ...(card.sourceLabel ? { sourceLabel: card.sourceLabel } : {}),
     ...(card.sourceUrl ? { sourceUrl: card.sourceUrl } : {}),
     ...(mediaBlobKey ? { mediaBlobKey } : {}),
-    createdAt: new Date().toISOString()
+    createdAt: card.createdAt || new Date().toISOString()
+  };
+}
+
+function collectReferencedMediaKeys(card: VocabularyCard): Set<string> {
+  const keys = new Set<string>();
+  if (card.mediaBlobKey) {
+    keys.add(card.mediaBlobKey);
+  }
+  for (const ctx of card.contexts ?? []) {
+    if (ctx.mediaBlobKey) {
+      keys.add(ctx.mediaBlobKey);
+    }
+  }
+  for (const enc of card.encounters ?? []) {
+    if (enc.mediaBlobKey) {
+      keys.add(enc.mediaBlobKey);
+    }
+  }
+  return keys;
+}
+
+function attachMediaKeyToIncomingCard(
+  card: VocabularyCard,
+  savedMediaKey: string | undefined
+): VocabularyCard {
+  const nextContexts =
+    savedMediaKey && card.contexts.length > 0
+      ? card.contexts.map((ctx, idx) =>
+          idx === 0 ? { ...ctx, mediaBlobKey: savedMediaKey } : ctx
+        )
+      : card.contexts;
+
+  const baseEncounters =
+    Array.isArray(card.encounters) && card.encounters.length > 0
+      ? card.encounters
+      : card.contextSentence
+        ? [buildEncounterFromCard(card, savedMediaKey)]
+        : [];
+  const nextEncounters =
+    savedMediaKey && baseEncounters.length > 0
+      ? baseEncounters.map((enc, idx) =>
+          idx === 0 ? { ...enc, mediaBlobKey: savedMediaKey } : enc
+        )
+      : baseEncounters;
+
+  return {
+    ...card,
+    contexts: nextContexts,
+    ...(nextEncounters.length > 0 ? { encounters: nextEncounters } : {}),
+    ...(savedMediaKey ? { mediaBlobKey: savedMediaKey } : {}),
+    screenshotBase64: savedMediaKey ? null : (card.screenshotBase64 ?? null)
+  };
+}
+
+function enforceLocalMediaCap(card: VocabularyCard): VocabularyCard {
+  let retainedMediaCount = 0;
+  const retainedMediaSet = new Set<string>();
+
+  const cappedContexts: WordContext[] = card.contexts.map((ctx): WordContext => {
+    if (!ctx.mediaBlobKey) {
+      return ctx;
+    }
+    if (retainedMediaSet.has(ctx.mediaBlobKey)) {
+      return ctx;
+    }
+    if (retainedMediaCount < MAX_CARD_MEDIA_BLOBS) {
+      retainedMediaCount += 1;
+      retainedMediaSet.add(ctx.mediaBlobKey);
+      return ctx;
+    }
+    const { mediaBlobKey: _evicted, ...withoutMedia } = ctx;
+    return withoutMedia;
+  });
+
+  const cappedEncounters: CardEncounter[] | undefined = card.encounters
+    ?.slice(0, MAX_ENCOUNTERS)
+    .map((enc): CardEncounter => {
+      if (!enc.mediaBlobKey || retainedMediaSet.has(enc.mediaBlobKey)) {
+        return enc;
+      }
+      if (retainedMediaCount < MAX_CARD_MEDIA_BLOBS) {
+        retainedMediaCount += 1;
+        retainedMediaSet.add(enc.mediaBlobKey);
+        return enc;
+      }
+      const { mediaBlobKey: _evicted, ...withoutMedia } = enc;
+      return withoutMedia;
+    });
+
+  const topMediaKey =
+    cappedContexts[0]?.mediaBlobKey ??
+    (card.mediaBlobKey && retainedMediaSet.has(card.mediaBlobKey)
+      ? card.mediaBlobKey
+      : undefined);
+
+  const { mediaBlobKey: _oldTopMedia, ...rest } = card;
+  return {
+    ...rest,
+    contexts: cappedContexts,
+    ...(cappedEncounters !== undefined ? { encounters: cappedEncounters } : {}),
+    ...(topMediaKey ? { mediaBlobKey: topMediaKey } : {})
   };
 }
 
@@ -1009,7 +1142,6 @@ export async function saveVocabularyCardAndGetCard(
 ): Promise<{ card: VocabularyCard; cards: VocabularyCard[] }> {
   await migrateLegacyStorageIfNeeded();
   return withStorageLock(STORAGE_LOCK_NAME, async () => {
-
     const incoming = ensureCardV3Fields(rawCard);
 
     let existing: VocabularyCard | null = null;
@@ -1024,9 +1156,6 @@ export async function saveVocabularyCardAndGetCard(
     } catch {
       existing = null;
     }
-
-    const isSameEncounter = (a: CardEncounter, bVideoId: string, bTs: number): boolean =>
-      a.videoId === bVideoId && Math.abs(a.timestampSec - bTs) < 3;
 
     let savedMediaKey: string | undefined = incoming.mediaBlobKey;
     if (incoming.screenshotBase64 && incoming.screenshotBase64.startsWith('data:image/')) {
@@ -1049,132 +1178,39 @@ export async function saveVocabularyCardAndGetCard(
       }
     }
 
-    let toStore: VocabularyCard;
-    const orphanedMediaKeys: string[] = [];
+    const incomingWithMedia = attachMediaKeyToIncomingCard(incoming, savedMediaKey);
+    const candidateMediaKeys = new Set<string>();
+    if (savedMediaKey) {
+      candidateMediaKeys.add(savedMediaKey);
+    }
 
+    let toStore: VocabularyCard;
     if (existing) {
       const normExisting = ensureCardV3Fields(existing);
-      const existingEncounters: CardEncounter[] = Array.isArray(normExisting.encounters) &&
-        normExisting.encounters.length > 0
-        ? [...normExisting.encounters]
-        : [
-            {
-              id: createEncounterId(),
-              surfaceWord: normExisting.word,
-              contextSentence: normExisting.contextSentence,
-              contextTranslation: normExisting.contextTranslation,
-              videoId: normExisting.videoId,
-              videoTitle: normExisting.videoTitle,
-              timestampSec: normExisting.timestampSec,
-              source: normExisting.source,
-              ...(normExisting.sourceLabel ? { sourceLabel: normExisting.sourceLabel } : {}),
-              ...(normExisting.sourceUrl ? { sourceUrl: normExisting.sourceUrl } : {}),
-              ...(normExisting.mediaBlobKey ? { mediaBlobKey: normExisting.mediaBlobKey } : {}),
-              createdAt: normExisting.createdAt
-            }
-          ];
-
-      const newEnc = buildEncounterFromCard(incoming, savedMediaKey);
-      const matchIdx = existingEncounters.findIndex((enc) =>
-        isSameEncounter(enc, newEnc.videoId, newEnc.timestampSec)
-      );
-
-      if (matchIdx >= 0) {
-        const prevEnc = existingEncounters[matchIdx];
-        if (prevEnc.mediaBlobKey && savedMediaKey && prevEnc.mediaBlobKey !== savedMediaKey) {
-          orphanedMediaKeys.push(prevEnc.mediaBlobKey);
-        }
-        existingEncounters[matchIdx] = {
-          ...prevEnc,
-          ...newEnc,
-          id: prevEnc.id,
-          mediaBlobKey: savedMediaKey ?? prevEnc.mediaBlobKey
-        };
-      } else {
-        existingEncounters.push(newEnc);
+      for (const key of collectReferencedMediaKeys(normExisting)) {
+        candidateMediaKeys.add(key);
       }
-
-      // Cap at MAX_ENCOUNTERS (keep newest) and collect evicted media keys
-      while (existingEncounters.length > MAX_ENCOUNTERS) {
-        const evicted = existingEncounters.shift();
-        if (evicted?.mediaBlobKey) {
-          orphanedMediaKeys.push(evicted.mediaBlobKey);
-        }
-      }
-
-      const nextMediaBlobKey = savedMediaKey ?? normExisting.mediaBlobKey;
-      const mergedSynonyms = mergeUniqueStrings(
-        normExisting.synonyms,
-        incoming.synonyms,
-        incoming.aiExplanation?.synonyms
-      ).filter(
-        (syn) =>
-          normalizeLemmaKey(syn) !== normExisting.normalizedLemma &&
-          syn.toLowerCase() !== incoming.word.toLowerCase()
-      );
-
-      toStore = {
-        ...normExisting,
-        word: incoming.word || normExisting.word,
-        lemma: incoming.lemma || normExisting.lemma,
-        normalizedLemma: normExisting.normalizedLemma,
-        surfaceForms: mergeUniqueStrings(normExisting.surfaceForms, incoming.surfaceForms, [
-          incoming.word,
-          incoming.lemma
-        ]),
-        synonyms: mergedSynonyms,
-        acceptedTranslations: mergeUniqueStrings(
-          normExisting.acceptedTranslations,
-          incoming.acceptedTranslations,
-          [incoming.translation, incoming.aiExplanation?.contextualTranslation ?? '']
-        ),
-        partOfSpeech: incoming.partOfSpeech ?? normExisting.partOfSpeech,
-        originDirection: incoming.originDirection ?? normExisting.originDirection,
-        encounters: existingEncounters,
-        translation: incoming.translation || normExisting.translation,
-        aiExplanation: incoming.aiExplanation ?? normExisting.aiExplanation,
-        contextSentence: incoming.contextSentence || normExisting.contextSentence,
-        contextTranslation: incoming.contextTranslation || normExisting.contextTranslation,
-        videoId: incoming.videoId || normExisting.videoId,
-        videoTitle: incoming.videoTitle || normExisting.videoTitle,
-        timestampSec: incoming.timestampSec,
-        source: incoming.source || normExisting.source,
-        sourceLabel: incoming.sourceLabel ?? normExisting.sourceLabel,
-        sourceUrl: incoming.sourceUrl ?? normExisting.sourceUrl,
-        sourceTitle: incoming.sourceTitle ?? incoming.videoTitle ?? normExisting.sourceTitle,
-        ...(nextMediaBlobKey ? { mediaBlobKey: nextMediaBlobKey } : {}),
-        screenshotBase64: savedMediaKey ? null : (incoming.screenshotBase64 ?? null),
-        // Preserve FSRS scheduling state!
-        fsrsState: normExisting.fsrsState
-      };
+      const merged = mergeWordEntry(normExisting, incomingWithMedia);
+      toStore = enforceLocalMediaCap({
+        ...merged,
+        id: normExisting.id,
+        screenshotBase64: savedMediaKey
+          ? null
+          : (incomingWithMedia.screenshotBase64 ?? normExisting.screenshotBase64 ?? null)
+      });
     } else {
-      const initialEncounters =
-        Array.isArray(incoming.encounters) && incoming.encounters.length > 0
-          ? incoming.encounters.slice(-MAX_ENCOUNTERS).map((enc, idx, arr) =>
-              idx === arr.length - 1 && savedMediaKey
-                ? { ...enc, mediaBlobKey: savedMediaKey }
-                : enc
-            )
-          : [buildEncounterFromCard(incoming, savedMediaKey)];
-
-      toStore = {
-        ...incoming,
-        encounters: initialEncounters,
-        ...(savedMediaKey ? { mediaBlobKey: savedMediaKey } : {}),
-        screenshotBase64: savedMediaKey ? null : (incoming.screenshotBase64 ?? null)
-      };
+      for (const key of collectReferencedMediaKeys(incomingWithMedia)) {
+        candidateMediaKeys.add(key);
+      }
+      toStore = enforceLocalMediaCap(incomingWithMedia);
     }
 
     await putVocabularyCardInDB(toStore);
 
     // Clean up evicted/replaced media blobs that are no longer referenced
-    if (orphanedMediaKeys.length > 0) {
-      const stillReferenced = new Set<string>();
-      if (toStore.mediaBlobKey) stillReferenced.add(toStore.mediaBlobKey);
-      for (const enc of toStore.encounters ?? []) {
-        if (enc.mediaBlobKey) stillReferenced.add(enc.mediaBlobKey);
-      }
-      for (const key of orphanedMediaKeys) {
+    if (candidateMediaKeys.size > 0) {
+      const stillReferenced = collectReferencedMediaKeys(toStore);
+      for (const key of candidateMediaKeys) {
         if (!stillReferenced.has(key)) {
           await deleteCardMedia(key).catch(() => undefined);
         }

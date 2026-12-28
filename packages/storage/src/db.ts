@@ -1,7 +1,9 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore } from 'idb';
 import {
   isValidTranslationText,
+  migrateCardContexts,
   type AIExplanation,
+  type LegacyVocabularyCardInput,
   type QuickTranslationResult,
   type SyncOutboxItem,
   type VocabularyCard,
@@ -107,7 +109,7 @@ interface LangAIDBSchema extends DBSchema {
 }
 
 export const DB_NAME = 'yt-lang-ai-cache';
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 export const SYNC_CURSOR_KEY = 'langai_sync_cursor';
 
 export const TRANSLATION_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -152,34 +154,41 @@ export function getDB(): Promise<IDBPDatabase<LangAIDBSchema>> {
             vocabStore.createIndex('langLemma', ['sourceLang', 'normalizedLemma']);
           }
 
-          if (oldVersion > 0 && oldVersion < 3) {
+          if (oldVersion > 0 && oldVersion < 6) {
             let cursor = await vocabStore.openCursor();
             while (cursor) {
-              const card = cursor.value;
-              const lemma = (card.lemma || card.word || '').trim();
-              const normalizedLemma =
-                card.normalizedLemma?.trim().toLowerCase() ||
-                normalizeLemmaKey(lemma || card.word);
-              const surfaceForms = mergeUniqueStrings(card.surfaceForms, [card.word, lemma]);
-              const synonyms = mergeUniqueStrings(card.synonyms, card.aiExplanation?.synonyms);
-              const acceptedTranslations = mergeUniqueStrings(card.acceptedTranslations, [
-                card.translation,
-                card.aiExplanation?.contextualTranslation ?? ''
-              ]);
-              const sourceLang = resolveCardSourceLang(
-                card.sourceLang,
-                `${card.contextSentence || ''} ${card.word || ''}`.trim()
-              );
+              const card = cursor.value as LegacyVocabularyCardInput;
+              let baseCard: LegacyVocabularyCardInput = card;
+              if (oldVersion < 3) {
+                const lemma = (card.lemma || card.word || '').trim();
+                const normalizedLemma =
+                  card.normalizedLemma?.trim().toLowerCase() ||
+                  normalizeLemmaKey(lemma || card.word);
+                const surfaceForms = mergeUniqueStrings(card.surfaceForms, [card.word, lemma]);
+                const synonyms = mergeUniqueStrings(card.synonyms, card.aiExplanation?.synonyms);
+                const acceptedTranslations = mergeUniqueStrings(card.acceptedTranslations, [
+                  card.translation,
+                  card.aiExplanation?.contextualTranslation ?? ''
+                ]);
+                const rawSentence =
+                  card.contextSentence || card.sentence || card.context || '';
+                const sourceLang = resolveCardSourceLang(
+                  card.sourceLang,
+                  `${rawSentence} ${card.word || ''}`.trim()
+                );
 
-              const upgraded: VocabularyCard = {
-                ...card,
-                lemma: lemma || card.word,
-                normalizedLemma,
-                surfaceForms,
-                synonyms,
-                acceptedTranslations,
-                sourceLang
-              };
+                baseCard = {
+                  ...card,
+                  lemma: lemma || card.word,
+                  normalizedLemma,
+                  surfaceForms,
+                  synonyms,
+                  acceptedTranslations,
+                  sourceLang
+                };
+              }
+
+              const upgraded: VocabularyCard = migrateCardContexts(baseCard);
               await cursor.update(upgraded);
               cursor = await cursor.continue();
             }
@@ -377,31 +386,63 @@ export async function deleteCardMedia(key: string): Promise<void> {
 // Vocabulary IndexedDB CRUD (O(1) single-card updates)
 // ---------------------------------------------------------------------------
 
+/**
+ * Idempotently scans all `vocabulary_cards` records in IndexedDB and ensures
+ * `contexts: WordContext[]` is populated without modifying FSRS progress.
+ */
+export async function migrateVocabularyCardsContextsInDB(): Promise<{
+  total: number;
+  migrated: number;
+}> {
+  const db = await getDB();
+  const tx = db.transaction('vocabulary_cards', 'readwrite');
+  let cursor = await tx.store.openCursor();
+  let total = 0;
+  let migrated = 0;
+
+  while (cursor) {
+    total += 1;
+    const raw = cursor.value as LegacyVocabularyCardInput;
+    const normalized = migrateCardContexts(raw);
+    if (JSON.stringify(raw) !== JSON.stringify(normalized)) {
+      await cursor.update(normalized);
+      migrated += 1;
+    }
+    cursor = await cursor.continue();
+  }
+
+  await tx.done;
+  return { total, migrated };
+}
+
 export async function getAllVocabularyCardsFromDB(): Promise<VocabularyCard[]> {
   const db = await getDB();
   const cards = await db.getAll('vocabulary_cards');
-  return cards.sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  );
+  return cards
+    .map((card) => migrateCardContexts(card))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
 export async function getVocabularyCardFromDB(id: string): Promise<VocabularyCard | null> {
   const db = await getDB();
-  return (await db.get('vocabulary_cards', id)) ?? null;
+  const found = await db.get('vocabulary_cards', id);
+  return found ? migrateCardContexts(found) : null;
 }
 
 export async function getVocabularyCardsByMediaIdFromDB(
   videoId: string
 ): Promise<VocabularyCard[]> {
   const db = await getDB();
-  return db.getAllFromIndex('vocabulary_cards', 'mediaId', videoId);
+  const cards = await db.getAllFromIndex('vocabulary_cards', 'mediaId', videoId);
+  return cards.map((card) => migrateCardContexts(card));
 }
 
 export async function getVocabularyCardsByLangFromDB(
   sourceLang: string
 ): Promise<VocabularyCard[]> {
   const db = await getDB();
-  return db.getAllFromIndex('vocabulary_cards', 'sourceLang', sourceLang);
+  const cards = await db.getAllFromIndex('vocabulary_cards', 'sourceLang', sourceLang);
+  return cards.map((card) => migrateCardContexts(card));
 }
 
 export async function getVocabularyCardByLangLemmaFromDB(
@@ -409,26 +450,30 @@ export async function getVocabularyCardByLangLemmaFromDB(
   normalizedLemma: string
 ): Promise<VocabularyCard | null> {
   const db = await getDB();
-  return (
-    (await db.getFromIndex('vocabulary_cards', 'langLemma', [sourceLang, normalizedLemma])) ??
-    null
-  );
+  const found = await db.getFromIndex('vocabulary_cards', 'langLemma', [
+    sourceLang,
+    normalizedLemma
+  ]);
+  return found ? migrateCardContexts(found) : null;
 }
 
 export async function getDueVocabularyCardsFromDB(
   now: Date = new Date()
 ): Promise<VocabularyCard[]> {
   const db = await getDB();
-  return db.getAllFromIndex(
+  const cards = await db.getAllFromIndex(
     'vocabulary_cards',
     'due',
     IDBKeyRange.upperBound(now.toISOString())
   );
+  return cards.map((card) => migrateCardContexts(card));
 }
 
-export async function putVocabularyCardInDB(card: VocabularyCard): Promise<void> {
+export async function putVocabularyCardInDB(
+  card: VocabularyCard | LegacyVocabularyCardInput
+): Promise<void> {
   const db = await getDB();
-  await db.put('vocabulary_cards', card);
+  await db.put('vocabulary_cards', migrateCardContexts(card));
 }
 
 export async function deleteVocabularyCardFromDB(cardId: string): Promise<void> {
@@ -441,6 +486,11 @@ export async function deleteVocabularyCardFromDB(cardId: string): Promise<void> 
   const mediaKeys = new Set<string>();
   if (existing?.mediaBlobKey) {
     mediaKeys.add(existing.mediaBlobKey);
+  }
+  for (const ctx of existing?.contexts ?? []) {
+    if (ctx.mediaBlobKey) {
+      mediaKeys.add(ctx.mediaBlobKey);
+    }
   }
   for (const enc of existing?.encounters ?? []) {
     if (enc.mediaBlobKey) {

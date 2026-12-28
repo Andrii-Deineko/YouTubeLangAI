@@ -13,6 +13,10 @@ import {
   cleanSubtitleText,
   detectLanguageFromLabel,
   detectLanguageFromLabelAndCues,
+  hasNonSubtitleCue,
+  isAllowedSubtitleTrackMeta,
+  isNonSubtitleCueText,
+  isNonSubtitleUrl,
   isSameBaseLang,
   normalizeLanguageCode,
   parseSubtitles,
@@ -204,14 +208,25 @@ export function resolveUniversalMediaIdentity(url: URL, doc: Document): MediaIde
   };
 }
 
-function extractCuesFromTextTrack(track: TextTrack): SubtitleCue[] {
+interface ExtractedTextTrackResult {
+  cues: SubtitleCue[];
+  invalid: boolean;
+}
+
+function extractCuesFromTextTrack(track: TextTrack): ExtractedTextTrackResult {
+  if (!isAllowedSubtitleTrackMeta({ kind: track.kind, label: track.label, id: track.id })) {
+    return { cues: [], invalid: true };
+  }
   const rawCues = track.cues;
-  if (!rawCues || rawCues.length === 0) return [];
+  if (!rawCues || rawCues.length === 0) return { cues: [], invalid: false };
   const cues: SubtitleCue[] = [];
   for (let i = 0; i < rawCues.length; i++) {
     const cue = rawCues[i] as (TextTrackCue & { text?: string }) | undefined;
     if (!cue || typeof cue.text !== 'string') continue;
     const text = cleanSubtitleText(cue.text);
+    if (isNonSubtitleCueText(cue.text) || isNonSubtitleCueText(text)) {
+      return { cues: [], invalid: true };
+    }
     if (!text) continue;
     const startTime = Number.isFinite(cue.startTime) ? cue.startTime : 0;
     const endTime = Number.isFinite(cue.endTime) ? Math.max(startTime + 0.2, cue.endTime) : startTime + 2;
@@ -223,7 +238,7 @@ function extractCuesFromTextTrack(track: TextTrack): SubtitleCue[] {
       tokens: tokenizeText(text)
     });
   }
-  return cues;
+  return { cues, invalid: false };
 }
 
 export class UniversalSessionController {
@@ -238,6 +253,7 @@ export class UniversalSessionController {
   private lastSubtitleLoadMs = 0;
   private activeNativeTrackUrl: string | null = null;
   private scannedTrackUrls = new Set<string>();
+  private invalidTrackUrls = new Set<string>();
   private hookedVideos = new WeakSet<HTMLVideoElement>();
 
   private resolveVideoId(): string {
@@ -267,12 +283,29 @@ export class UniversalSessionController {
     }));
   }
 
+  private markTrackInvalid(trackUrl: string): void {
+    if (!trackUrl) return;
+    this.invalidTrackUrls.add(trackUrl);
+    this.availableTracks = this.availableTracks.filter(
+      (t) => t.url !== trackUrl && !urlsMatchCaptionTrack(t.url, trackUrl)
+    );
+    if (this.selectedTrackUrl && urlsMatchCaptionTrack(this.selectedTrackUrl, trackUrl)) {
+      this.selectedTrackUrl = null;
+    }
+    if (this.activeNativeTrackUrl && urlsMatchCaptionTrack(this.activeNativeTrackUrl, trackUrl)) {
+      this.activeNativeTrackUrl = null;
+    }
+  }
+
   private normalizeIncomingTracks(tracks: readonly AvailableTrackOption[]): AvailableTrackOption[] {
     const seen = new Set<string>();
     const out: AvailableTrackOption[] = [];
     for (const tr of tracks) {
       const resolvedUrl = tr.url.startsWith('texttrack:') ? tr.url : resolveTrackUrl(tr.url);
       if (!resolvedUrl || seen.has(resolvedUrl)) continue;
+      if (this.invalidTrackUrls.has(resolvedUrl)) continue;
+      if (!resolvedUrl.startsWith('texttrack:') && isNonSubtitleUrl(resolvedUrl)) continue;
+      if (!isAllowedSubtitleTrackMeta({ label: tr.label }, { allowEmptyKind: true })) continue;
       seen.add(resolvedUrl);
       out.push({
         label: tr.label || tr.language || 'Subtitles',
@@ -397,18 +430,29 @@ export class UniversalSessionController {
         const idx = Number.parseInt(indexStr, 10);
         const video = this.findActiveVideo();
         const textTrack = video?.textTracks?.[idx];
-        if (textTrack) {
+        if (
+          textTrack &&
+          isAllowedSubtitleTrackMeta({
+            kind: textTrack.kind,
+            label: textTrack.label,
+            id: textTrack.id
+          })
+        ) {
           for (let i = 0; i < (video?.textTracks?.length ?? 0); i++) {
             const tr = video.textTracks[i];
-            if (tr) tr.mode = i === idx ? 'hidden' : 'disabled';
+            if (tr && isAllowedSubtitleTrackMeta({ kind: tr.kind, label: tr.label, id: tr.id })) {
+              tr.mode = i === idx ? 'hidden' : 'disabled';
+            }
           }
-          const cues = extractCuesFromTextTrack(textTrack);
-          if (cues.length > 0) {
+          const extracted = extractCuesFromTextTrack(textTrack);
+          if (extracted.invalid) {
+            this.markTrackInvalid(target.url);
+          } else if (extracted.cues.length > 0) {
             const detectedLang =
               detectLanguageFromLabel(textTrack.language || textTrack.label) ||
-              detectLanguageFromLabelAndCues(textTrack.label, cues, 'en');
+              detectLanguageFromLabelAndCues(textTrack.label, extracted.cues, 'en');
             this.selectedTrackUrl = target.url;
-            this.emitCuesToRunner(callbacks, cues, {
+            this.emitCuesToRunner(callbacks, extracted.cues, {
               url: target.url,
               label: target.label,
               detectedLang,
@@ -430,7 +474,10 @@ export class UniversalSessionController {
         const text = await fetchSubtitleContent(target.url);
         if (requestGen !== this.sessionGeneration || !text) return;
         const cues = parseSubtitles(text);
-        if (cues.length === 0) return;
+        if (cues.length === 0) {
+          this.markTrackInvalid(target.url);
+          return;
+        }
 
         const detectedLang =
           detectLanguageFromLabel(target.language !== 'auto' ? target.language : target.label) ||
@@ -465,6 +512,7 @@ export class UniversalSessionController {
       this.activeNativeTrackUrl = null;
       this.lastLoadedTrackSignature = '';
       this.scannedTrackUrls.clear();
+      this.invalidTrackUrls.clear();
       if (emitEmpty) {
         callbacks.onTracksLoaded({
           primaryCues: [],
@@ -535,11 +583,18 @@ export class UniversalSessionController {
         // 1. Inspect <track src="..."> elements (prefer mode === 'showing')
         const trackEls = Array.from(video.querySelectorAll<HTMLTrackElement>('track'));
         for (const el of trackEls) {
-          const kind = (el.kind || '').toLowerCase();
-          if (kind && kind !== 'subtitles' && kind !== 'captions') continue;
+          const kind = (el.kind || el.getAttribute('kind') || '').trim().toLowerCase();
+          if (
+            !isAllowedSubtitleTrackMeta(
+              { kind, label: el.label, id: el.id },
+              { allowEmptyKind: true }
+            )
+          ) {
+            continue;
+          }
           const rawSrc = el.src || el.getAttribute('src') || '';
           const url = resolveTrackUrl(rawSrc);
-          if (!url) continue;
+          if (!url || isNonSubtitleUrl(url) || this.invalidTrackUrls.has(url)) continue;
           const label = el.label || el.srclang || 'Subtitles';
           const lang =
             (el.srclang ? detectLanguageFromLabel(el.srclang) : '') ||
@@ -558,22 +613,29 @@ export class UniversalSessionController {
           }
         }
 
-        // 2. Inspect live video.textTracks (prioritize mode === 'showing' over textTracks[0])
+        // 2. Inspect live video.textTracks (strictly subtitles/captions, prioritize mode === 'showing')
         if (video.textTracks && video.textTracks.length > 0) {
           for (let i = 0; i < video.textTracks.length; i++) {
             const tr = video.textTracks[i];
             if (!tr) continue;
-            const kind = (tr.kind || '').toLowerCase();
-            if (kind && kind !== 'subtitles' && kind !== 'captions') continue;
+            if (!isAllowedSubtitleTrackMeta({ kind: tr.kind, label: tr.label, id: tr.id })) {
+              continue;
+            }
 
             const pseudoUrl = `texttrack:${i}`;
+            if (this.invalidTrackUrls.has(pseudoUrl)) continue;
+            const extracted = extractCuesFromTextTrack(tr);
+            if (extracted.invalid) {
+              this.markTrackInvalid(pseudoUrl);
+              continue;
+            }
+
             const label = tr.label || tr.language || `Track ${i + 1}`;
             const lang =
               (tr.language ? detectLanguageFromLabel(tr.language) : '') ||
               detectLanguageFromLabel(label) ||
               'auto';
             const isShowing = tr.mode === 'showing';
-            const cues = extractCuesFromTextTrack(tr);
 
             liveTextTracks.push({
               track: tr,
@@ -581,10 +643,10 @@ export class UniversalSessionController {
               label,
               lang,
               isShowing,
-              cues
+              cues: extracted.cues
             });
 
-            if (cues.length > 0 || isShowing) {
+            if (extracted.cues.length > 0 || isShowing) {
               const existing = discovered.find((d) => d.url === pseudoUrl);
               if (existing) {
                 if (isShowing) existing.active = true;
@@ -651,7 +713,7 @@ export class UniversalSessionController {
               this.activeNativeTrackUrl = showingDomTrack.url;
               this.selectedTrackUrl = showingDomTrack.url;
               if (isSwitch) this.userSelectedTrackUrl = null;
-              this.emitCuesToRunner(callbacks, cues, {
+                this.emitCuesToRunner(callbacks, cues, {
                 url: showingDomTrack.url,
                 label: showingDomTrack.label,
                 detectedLang,
@@ -660,6 +722,7 @@ export class UniversalSessionController {
               });
               return;
             }
+            this.markTrackInvalid(showingDomTrack.url);
           }
         }
       }
@@ -669,35 +732,40 @@ export class UniversalSessionController {
         const settings = await readSettingsSnapshot();
         if (requestGen !== this.sessionGeneration) return;
 
-        const urlTracks = discovered.filter((d) => !d.url.startsWith('texttrack:'));
-        if (urlTracks.length > 0) {
-          const chosen = this.chooseBestTrack(urlTracks, settings);
-          if (!this.scannedTrackUrls.has(chosen.url)) {
-            this.scannedTrackUrls.add(chosen.url);
-            const rawText = await fetchSubtitleContent(chosen.url);
-            if (requestGen !== this.sessionGeneration) return;
-            if (rawText) {
-              const cues = parseSubtitles(rawText);
-              if (cues.length > 0) {
-                const detectedLang =
-                  (chosen.language !== 'auto' ? detectLanguageFromLabel(chosen.language) : '') ||
-                  detectLanguageFromLabelAndCues(`${chosen.label} ${chosen.url}`, cues, 'en');
-                this.activeNativeTrackUrl = chosen.url;
-                this.selectedTrackUrl = chosen.url;
-                this.emitCuesToRunner(callbacks, cues, {
-                  url: chosen.url,
-                  label: chosen.label,
-                  detectedLang,
-                  source: 'track'
-                });
-                return;
-              }
-            }
+        let remainingUrlTracks = discovered.filter(
+          (d) =>
+            !d.url.startsWith('texttrack:') &&
+            !this.scannedTrackUrls.has(d.url) &&
+            !this.invalidTrackUrls.has(d.url)
+        );
+        while (remainingUrlTracks.length > 0) {
+          const chosen = this.chooseBestTrack(remainingUrlTracks, settings);
+          remainingUrlTracks = remainingUrlTracks.filter((t) => t.url !== chosen.url);
+          this.scannedTrackUrls.add(chosen.url);
+          const rawText = await fetchSubtitleContent(chosen.url);
+          if (requestGen !== this.sessionGeneration) return;
+          if (!rawText) continue;
+          const cues = parseSubtitles(rawText);
+          if (cues.length > 0) {
+            const detectedLang =
+              (chosen.language !== 'auto' ? detectLanguageFromLabel(chosen.language) : '') ||
+              detectLanguageFromLabelAndCues(`${chosen.label} ${chosen.url}`, cues, 'en');
+            this.activeNativeTrackUrl = chosen.url;
+            this.selectedTrackUrl = chosen.url;
+            this.emitCuesToRunner(callbacks, cues, {
+              url: chosen.url,
+              label: chosen.label,
+              detectedLang,
+              source: 'track'
+            });
+            return;
           }
+          this.markTrackInvalid(chosen.url);
         }
 
-        if (liveTextTracks.length > 0) {
-          const trackOptions: AvailableTrackOption[] = liveTextTracks.map((e) => ({
+        let remainingLiveTracks = liveTextTracks.filter((e) => !this.invalidTrackUrls.has(e.url));
+        while (remainingLiveTracks.length > 0) {
+          const trackOptions: AvailableTrackOption[] = remainingLiveTracks.map((e) => ({
             label: e.label,
             language: e.lang,
             url: e.url,
@@ -705,32 +773,38 @@ export class UniversalSessionController {
           }));
           const bestOption = this.chooseBestTrack(trackOptions, settings);
           const chosenEntry =
-            liveTextTracks.find((e) => e.url === bestOption.url) ?? liveTextTracks[0];
-          if (chosenEntry) {
-            if (chosenEntry.track.mode === 'disabled' && chosenEntry.cues.length === 0) {
-              try {
-                chosenEntry.track.mode = 'hidden';
-              } catch {
-                // Ignore read-only mode
-              }
+            remainingLiveTracks.find((e) => e.url === bestOption.url) ?? remainingLiveTracks[0];
+          remainingLiveTracks = remainingLiveTracks.filter((e) => e.url !== chosenEntry?.url);
+          if (!chosenEntry) break;
+
+          if (chosenEntry.track.mode === 'disabled' && chosenEntry.cues.length === 0) {
+            try {
+              chosenEntry.track.mode = 'hidden';
+            } catch {
+              // Ignore read-only mode
             }
-            const cues =
-              chosenEntry.cues.length > 0
-                ? chosenEntry.cues
-                : extractCuesFromTextTrack(chosenEntry.track);
-            if (cues.length > 0) {
-              const detectedLang =
-                detectLanguageFromLabel(chosenEntry.track.language || chosenEntry.track.label) ||
-                detectLanguageFromLabelAndCues(chosenEntry.track.label || '', cues, 'en');
-              this.activeNativeTrackUrl = chosenEntry.url;
-              this.selectedTrackUrl = chosenEntry.url;
-              this.emitCuesToRunner(callbacks, cues, {
-                url: chosenEntry.url,
-                label: chosenEntry.label || 'HTML5 Subtitles',
-                detectedLang,
-                source: 'texttrack'
-              });
-            }
+          }
+          const extracted =
+            chosenEntry.cues.length > 0
+              ? { cues: chosenEntry.cues, invalid: false }
+              : extractCuesFromTextTrack(chosenEntry.track);
+          if (extracted.invalid) {
+            this.markTrackInvalid(chosenEntry.url);
+            continue;
+          }
+          if (extracted.cues.length > 0) {
+            const detectedLang =
+              detectLanguageFromLabel(chosenEntry.track.language || chosenEntry.track.label) ||
+              detectLanguageFromLabelAndCues(chosenEntry.track.label || '', extracted.cues, 'en');
+            this.activeNativeTrackUrl = chosenEntry.url;
+            this.selectedTrackUrl = chosenEntry.url;
+            this.emitCuesToRunner(callbacks, extracted.cues, {
+              url: chosenEntry.url,
+              label: chosenEntry.label || 'HTML5 Subtitles',
+              detectedLang,
+              source: 'texttrack'
+            });
+            return;
           }
         }
       }
@@ -757,22 +831,29 @@ export class UniversalSessionController {
           if (!payload.primaryCues || payload.primaryCues.length === 0) {
             const settings = await readSettingsSnapshot();
             if (requestGen !== this.sessionGeneration) return;
-            const chosen = this.chooseBestTrack(normalized, settings);
-            const rawText = await fetchSubtitleContent(chosen.url);
-            if (requestGen !== this.sessionGeneration || !rawText) return;
-            const cues = parseSubtitles(rawText);
-            if (cues.length > 0) {
-              const detectedLang =
-                (chosen.language !== 'auto' ? detectLanguageFromLabel(chosen.language) : '') ||
-                detectLanguageFromLabelAndCues(`${chosen.label} ${chosen.url}`, cues, 'en');
-              this.selectedTrackUrl = chosen.url;
-              this.emitCuesToRunner(callbacks, cues, {
-                url: chosen.url,
-                label: chosen.label,
-                detectedLang,
-                source: payload.primaryMeta?.source || 'universal',
-                resetPrimaryCues: payload.resetPrimaryCues
-              });
+            let remaining = [...normalized];
+            while (remaining.length > 0) {
+              const chosen = this.chooseBestTrack(remaining, settings);
+              remaining = remaining.filter((t) => t.url !== chosen.url);
+              const rawText = await fetchSubtitleContent(chosen.url);
+              if (requestGen !== this.sessionGeneration) return;
+              if (!rawText) continue;
+              const cues = parseSubtitles(rawText);
+              if (cues.length > 0) {
+                const detectedLang =
+                  (chosen.language !== 'auto' ? detectLanguageFromLabel(chosen.language) : '') ||
+                  detectLanguageFromLabelAndCues(`${chosen.label} ${chosen.url}`, cues, 'en');
+                this.selectedTrackUrl = chosen.url;
+                this.emitCuesToRunner(callbacks, cues, {
+                  url: chosen.url,
+                  label: chosen.label,
+                  detectedLang,
+                  source: payload.primaryMeta?.source || 'universal',
+                  resetPrimaryCues: payload.resetPrimaryCues
+                });
+                return;
+              }
+              this.markTrackInvalid(chosen.url);
             }
             return;
           }
@@ -783,6 +864,16 @@ export class UniversalSessionController {
         const meta = payload.primaryMeta;
         const source = meta?.source || 'network';
         const trackUrl = meta?.url ? resolveTrackUrl(meta.url) : undefined;
+
+        if (
+          (trackUrl && (isNonSubtitleUrl(trackUrl) || this.invalidTrackUrls.has(trackUrl))) ||
+          hasNonSubtitleCue(payload.primaryCues)
+        ) {
+          if (trackUrl) {
+            this.markTrackInvalid(trackUrl);
+          }
+          return;
+        }
 
         // Guard against stray network .vtt/.srt responses overwriting the player's active track
         if (source === 'fetch' || source === 'xhr' || source === 'network') {
@@ -823,10 +914,14 @@ export class UniversalSessionController {
 
       if (payload.primaryMeta?.url) {
         const trackUrl = resolveTrackUrl(payload.primaryMeta.url);
+        if (isNonSubtitleUrl(trackUrl) || this.invalidTrackUrls.has(trackUrl)) return;
         const text = await fetchSubtitleContent(trackUrl);
         if (requestGen !== this.sessionGeneration || !text) return;
         const cues = parseSubtitles(text);
-        if (cues.length === 0) return;
+        if (cues.length === 0) {
+          this.markTrackInvalid(trackUrl);
+          return;
+        }
 
         const label = payload.primaryMeta.label || 'Subtitles';
         const explicitRaw = payload.primaryMeta.lang || payload.primaryMeta.language || '';

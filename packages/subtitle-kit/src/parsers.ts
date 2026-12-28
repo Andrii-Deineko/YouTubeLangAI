@@ -1,5 +1,6 @@
 import type { Json3Event, Json3Response, SubtitleCue } from '@langai/contracts';
 import { cleanSubtitleText, decodeHtmlEntities } from './htmlEntities';
+import { isNonSubtitleCueText } from './nonSubtitleFilter';
 import { splitLongCues } from './splitter';
 import { tokenizeCueText } from './tokenizer';
 
@@ -106,7 +107,11 @@ export function parseVtt(content: string, options?: ParseSubtitlesOptions): Subt
           i++;
         }
 
-        const text = cleanSubtitleText(textLines.join('\n'));
+        const rawCueText = textLines.join('\n');
+        const text = cleanSubtitleText(rawCueText);
+        if (isNonSubtitleCueText(rawCueText) || isNonSubtitleCueText(text)) {
+          return [];
+        }
         if (text && endTime > startTime) {
           const id = `cue_${cues.length}_${startTime.toFixed(2)}`;
           cues.push({
@@ -161,7 +166,11 @@ export function parseSrt(content: string, options?: ParseSubtitlesOptions): Subt
     const endTime = parseTimestampToSeconds(parts[1]);
 
     const textLines = lines.slice(timeLineIdx + 1);
-    const text = cleanSubtitleText(textLines.join('\n'));
+    const rawCueText = textLines.join('\n');
+    const text = cleanSubtitleText(rawCueText);
+    if (isNonSubtitleCueText(rawCueText) || isNonSubtitleCueText(text)) {
+      return [];
+    }
 
     if (text && endTime > startTime) {
       const id = `cue_${cues.length}_${startTime.toFixed(2)}`;
@@ -199,7 +208,11 @@ export function parseVttToJson3(vttText: string): Json3Response | null {
   while (match !== null) {
     const startMs = parseTimestampToMs(match[1], match[2], match[3], match[4]);
     const endMs = parseTimestampToMs(match[5], match[6], match[7], match[8]);
-    const text = cleanSubtitleText(match[9]);
+    const rawCueText = match[9];
+    const text = cleanSubtitleText(rawCueText);
+    if (isNonSubtitleCueText(rawCueText) || isNonSubtitleCueText(text)) {
+      return null;
+    }
     if (text && endMs > startMs) {
       events.push({
         tStartMs: startMs,
@@ -649,7 +662,11 @@ export function parseSubtitles(
     if (xmlCues.length > 0) return xmlCues;
   }
 
-  if (/^WEBVTT/i.test(clean) || (clean.includes('-->') && clean.includes('.'))) {
+  if (/^WEBVTT/i.test(clean)) {
+    return parseVtt(clean, options);
+  }
+
+  if (clean.includes('-->') && clean.includes('.')) {
     const vtt = parseVtt(clean, options);
     if (vtt.length > 0) return vtt;
   }

@@ -1,4 +1,5 @@
 import { isValidTranslationText, type Json3Response, type SubtitleCue } from '@langai/contracts';
+import { hasNonSubtitleCue } from './nonSubtitleFilter';
 import { detectAsrTrack, parseAsrEvents, parseStandardJson3Events } from './parsers';
 import { splitLongCues } from './splitter';
 import { tokenizeCueText } from './tokenizer';
@@ -31,6 +32,10 @@ export class SubtitleEngine {
 
   public loadCues(cues: SubtitleCue[], splitLong = true): SubtitleCue[] {
     this.isAsrTrack = false;
+    if (hasNonSubtitleCue(cues)) {
+      this.cues = [];
+      return this.cues;
+    }
     const sorted = cues
       .filter((c) => c && typeof c.startTime === 'number' && typeof c.endTime === 'number' && c.text)
       .sort((a, b) => a.startTime - b.startTime);
@@ -47,7 +52,7 @@ export class SubtitleEngine {
   }
 
   public upsertCues(cues: SubtitleCue[], splitLong = true): SubtitleCue[] {
-    if (!cues.length) return this.cues;
+    if (!cues.length || hasNonSubtitleCue(cues)) return this.cues;
     if (!splitLong) {
       this.isAsrTrack = false;
       for (const cue of cues) {

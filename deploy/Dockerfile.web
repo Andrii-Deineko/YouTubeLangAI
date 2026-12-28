@@ -9,6 +9,9 @@ ENV VITE_API_URL=${VITE_API_URL}
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/contracts/ ./packages/contracts/
+COPY packages/subtitle-kit/ ./packages/subtitle-kit/
+COPY packages/storage/ ./packages/storage/
+COPY packages/ui/ ./packages/ui/
 COPY packages/web-portal/ ./packages/web-portal/
 
 RUN pnpm install --frozen-lockfile --filter @langai/web-portal...

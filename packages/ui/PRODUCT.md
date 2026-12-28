@@ -57,7 +57,7 @@ Combines four capabilities rarely united without subscriptions or cloud lock-in:
 ## Brand Commitments
 
 - **Current working name:** `YouTube Lang AI` (in manifest and existing strings; workspace scope `@langai/*`), evolving toward a broader non-YouTube-exclusive brand name (undecided). New UI copy for universal features should avoid assuming YouTube is the only platform.
-- **Existing visual asset:** Vector logo at `assets/logo.svg` (and derived extension PNG icons `icon16.png`, `icon48.png`, `icon128.png`).
+- **Existing visual asset:** Vector logo at `public/logo.svg` and `assets/logo.svg` (and derived extension PNG icons `icon16.png`, `icon32.png`, `icon48.png`, `icon128.png`).
 - **UI language commitment:** First-class parity between English (`en`) and Ukrainian (`uk`).
 
 ## Evidence on Hand

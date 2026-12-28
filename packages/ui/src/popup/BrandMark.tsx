@@ -5,43 +5,29 @@ export interface BrandMarkProps {
 }
 
 /**
- * Minimalist geometric LA monogram emblem ("The Smoked-Glass Field Notebook"):
- * crisp rounded dark square with hairline outline and clean L + A strokes.
+ * Swiss-style Dual Monolith emblem:
+ * warm bone rounded square (#edeae2), two 180-degree interlocked #111111 brackets,
+ * and a floating #d94e34 terracotta crossbar suspended in negative space.
  */
 export function BrandMark({ className = 'h-8 w-8 shrink-0' }: BrandMarkProps): ReactElement {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 128 128"
+      viewBox="0 0 64 64"
+      fill="none"
       aria-hidden="true"
       className={className}
     >
-      <rect
-        x="4"
-        y="4"
-        width="120"
-        height="120"
-        rx="28"
-        fill="rgb(var(--ytai-bg-rgb, 13, 16, 22))"
-        stroke="var(--ytai-border, rgba(255, 255, 255, 0.18))"
-        strokeWidth="4"
+      <rect width="64" height="64" rx="14" fill="#edeae2" />
+      <polygon
+        points="24.5,10.5 33.5,10.5 33.5,19.5 29,19.5 19,39.5 29.5,39.5 22.5,53.5 14,53.5 14,31.5"
+        fill="#111111"
       />
-      <path
-        d="M31 36 V92 H58"
-        fill="none"
-        stroke="var(--ytai-text-primary, #f7f5f0)"
-        strokeWidth="9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+      <polygon
+        points="39.5,53.5 30.5,53.5 30.5,44.5 35,44.5 45,24.5 34.5,24.5 41.5,10.5 50,10.5 50,32.5"
+        fill="#111111"
       />
-      <path
-        d="M68 92 L82 36 L97 92 M73 74 H92"
-        fill="none"
-        stroke="var(--ytai-accent, #a5b4fc)"
-        strokeWidth="9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <polygon points="28,28 40,28 36,36 24,36" fill="#d94e34" />
     </svg>
   );
 }

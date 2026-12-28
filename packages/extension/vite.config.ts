@@ -39,6 +39,7 @@ function createExtensionManifest(): Record<string, unknown> {
       'Learn foreign languages on YouTube and streaming services with dual subtitles, contextual AI breakdown, FSRS flashcards, and Anki export.',
     icons: {
       '16': 'icons/icon16.png',
+      '32': 'icons/icon32.png',
       '48': 'icons/icon48.png',
       '128': 'icons/icon128.png'
     },
@@ -46,6 +47,7 @@ function createExtensionManifest(): Record<string, unknown> {
       default_popup: 'src/popup/index.html',
       default_icon: {
         '16': 'icons/icon16.png',
+        '32': 'icons/icon32.png',
         '48': 'icons/icon48.png',
         '128': 'icons/icon128.png'
       },

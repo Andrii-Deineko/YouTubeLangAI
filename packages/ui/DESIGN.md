@@ -137,7 +137,7 @@ components:
 
 LangAI UI pairs translucent smoked-glass panels (`backdrop-filter: blur(16px)`) with warm ivory ink, calm ambient depth, and delicate color-coded vocabulary mastery markers (`Coral` L1 / `Cyan` L2 / `Sage` L3). Surfaces recede over moving video so subtitles and word lookups never interrupt playback, then open into an airy, keyboard-accessible field notebook inside the browser popup, detached window, or fullscreen trainer.
 
-The system is strictly dark (`color-scheme: dark`), anchored by a minimalist geometric **`LA` monogram** emblem (no gradients, stars, or glow), flat divided setting sections (no nested "boxes in boxes"), and disciplined contrast (`>= 4.5:1` WCAG AA across all six dark themes). One theme accent leads focus; semantic hues appear strictly for vocabulary mastery tiers and FSRS recall outcomes.
+The system is strictly dark (`color-scheme: dark`), anchored by a Swiss-style geometric **Dual Monolith** emblem (`#edeae2` warm bone rounded tile, two interlocked `#111111` slanted monoliths, and a centered `#d94e34` terracotta crossbar — zero gradients, stars, letters, or glow), flat divided setting sections (no nested "boxes in boxes"), and disciplined contrast (`>= 4.5:1` WCAG AA across all six dark themes). One theme accent leads focus; semantic hues appear strictly for vocabulary mastery tiers and FSRS recall outcomes.
 
 **Key Characteristics:**
 - Translucent smoked-glass planes (`backdrop-filter: blur(16px)`) over a calm ambient dark canvas (`#0d1016`, pure black in OLED)
@@ -223,8 +223,8 @@ Translucent smoked planes (`--ytai-surface` + `backdrop-filter: blur(16px)`) flo
 
 ## Components
 
-### Brand Mark (`LA` Monogram)
-Minimalist geometric `LA` monogram (`BrandMark.tsx` & `assets/logo.svg`) inside a `28px`-radius dark rounded square with `1px`-scale hairline border, Warm Ivory `L`, and Indigo Mist `A` — zero gradients, zero stars, zero glow.
+### Brand Mark (Dual Monolith)
+Swiss-style geometric **Dual Monolith** (`BrandMark.tsx`, `public/logo.svg` & `assets/logo.svg`, `viewBox="0 0 64 64"`) on a `14px`-radius warm bone (`#edeae2`) tile with two 180°-symmetric interlocked `#111111` angular brackets and a floating `#d94e34` terracotta crossbar suspended in the central negative space — zero gradients, zero stars, zero letters, zero glow.
 
 ### Accessible `SegmentedTabs`
 Reusable WAI-ARIA tablist (`SegmentedTabs.tsx`) with `role="tablist"`, `role="tab"`, `aria-selected`, roving `tabIndex`, and `ArrowLeft` / `ArrowRight` / `Home` / `End` keyboard navigation across primary navigation, 4-tab Settings bar, and vocabulary status/source filters.

@@ -72,17 +72,20 @@ describe('Impeccable Wave 2 — minimal logo, export dropdown, clarity, typeset 
     expect(formatTimestamp(Number.NaN)).toBe('0:00');
   });
 
-  it('BrandMark renders minimalist LA monogram SVG without gradients or glow filters', async () => {
+  it('BrandMark renders Swiss Dual Monolith SVG without gradients, text, or glow filters', async () => {
     await act(async () => {
       root?.render(<BrandMark />);
     });
 
     const svg = hostEl.querySelector('svg');
     expect(svg).toBeTruthy();
+    expect(svg?.getAttribute('viewBox')).toBe('0 0 64 64');
     expect(svg?.querySelector('linearGradient')).toBeNull();
     expect(svg?.querySelector('filter')).toBeNull();
+    expect(svg?.querySelector('text')).toBeNull();
     expect(svg?.querySelectorAll('rect').length).toBe(1);
-    expect(svg?.querySelectorAll('path').length).toBe(2);
+    expect(svg?.querySelector('rect')?.getAttribute('fill')).toBe('#edeae2');
+    expect(svg?.querySelectorAll('polygon').length).toBe(3);
   });
 
   it('VocabularyList shows compact Export ▾ dropdown, formatted timestamps, and >=28px row buttons', async () => {

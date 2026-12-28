@@ -16,17 +16,10 @@ body {
   font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-.ytai-input {
-  background-color: rgba(var(--ytai-bg-rgb), 0.85);
-}
-
-.ytai-no-scrollbar {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.ytai-no-scrollbar::-webkit-scrollbar {
-  display: none;
+/* Consistent keyboard focus ring across all interactive popup controls */
+:where(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--ytai-accent);
+  outline-offset: 2px;
 }
 
 /* Hover-Marquee safety net for clipped button/tab/header labels */
@@ -76,6 +69,20 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ytai-marquee-wrap.is-clipped,
+  .ytai-marquee-btn:hover .ytai-marquee-wrap.is-clipped,
+  .ytai-marquee-btn:focus-visible .ytai-marquee-wrap.is-clipped,
+  .ytai-marquee-wrap.is-clipped:hover {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .ytai-marquee-wrap.is-clipped .ytai-marquee-track {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .ytai-marquee-btn:hover .ytai-marquee-wrap.is-clipped .ytai-marquee-track,
   .ytai-marquee-btn:focus-visible .ytai-marquee-wrap.is-clipped .ytai-marquee-track,
   .ytai-marquee-wrap.is-clipped:hover .ytai-marquee-track {

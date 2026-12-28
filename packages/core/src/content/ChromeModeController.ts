@@ -43,6 +43,12 @@ export class ChromeModeController {
   private observedContainer: HTMLElement | null = null;
   private mountCheckTimerId: number | null = null;
   private commandCheckTimers = new Map<'playback' | 'seek', number>();
+  private commandGenerations: Record<'playback' | 'seek', number> = {
+    playback: 0,
+    seek: 0
+  };
+  private lastPlaybackCommandName: 'play' | 'pause' | null = null;
+  private lastPlaybackCommandAt = 0;
   private lastInput: ChromeModeEvaluationInput | null = null;
   private disposed = false;
 
@@ -126,32 +132,59 @@ export class ChromeModeController {
     );
   }
 
+  public notifyCommandStarted(commandName: 'play' | 'pause' | 'seek'): void {
+    if (this.disposed) return;
+    const group: 'playback' | 'seek' = commandName === 'seek' ? 'seek' : 'playback';
+    this.commandGenerations[group] += 1;
+    const existingTimer = this.commandCheckTimers.get(group);
+    if (existingTimer !== undefined && typeof window !== 'undefined') {
+      window.clearTimeout(existingTimer);
+      this.commandCheckTimers.delete(group);
+    }
+    if (commandName === 'play' || commandName === 'pause') {
+      const now = Date.now();
+      if (
+        this.lastPlaybackCommandName !== null &&
+        this.lastPlaybackCommandName !== commandName &&
+        now - this.lastPlaybackCommandAt < 650
+      ) {
+        // Rapid opposite play/pause toggles (e.g. Space spam) are user bursts, not broken adapters
+        this.consecutiveCommandFailures = 0;
+      }
+      this.lastPlaybackCommandName = commandName;
+      this.lastPlaybackCommandAt = now;
+    }
+  }
+
   public verifyCommandEffect(
     commandName: 'play' | 'pause' | 'seek',
     video: HTMLVideoElement | null,
     expected: { paused?: boolean; targetTimeSec?: number; initialTimeSec?: number },
     isBuffering: () => boolean
   ): void {
+    const group: 'playback' | 'seek' = commandName === 'seek' ? 'seek' : 'playback';
+    this.commandGenerations[group] += 1;
+    const expectedGen = this.commandGenerations[group];
+    const existingTimer = this.commandCheckTimers.get(group);
+    if (existingTimer !== undefined && typeof window !== 'undefined') {
+      window.clearTimeout(existingTimer);
+      this.commandCheckTimers.delete(group);
+    }
+
     if (this.disposed || this.mode !== 'integrated' || !video || typeof window === 'undefined') {
       return;
     }
-    if (video.readyState < 2 || isBuffering()) {
+    if (video.readyState < 2 || isBuffering() || video.seeking || video.ended) {
       return;
-    }
-
-    const group: 'playback' | 'seek' = commandName === 'seek' ? 'seek' : 'playback';
-    const existingTimer = this.commandCheckTimers.get(group);
-    if (existingTimer !== undefined) {
-      window.clearTimeout(existingTimer);
-      this.commandCheckTimers.delete(group);
     }
 
     const timerId = window.setTimeout(() => {
       if (this.commandCheckTimers.get(group) === timerId) {
         this.commandCheckTimers.delete(group);
       }
+      if (this.commandGenerations[group] !== expectedGen) return;
       if (this.disposed || this.mode !== 'integrated' || !video.isConnected) return;
-      if (video.readyState < 2 || isBuffering()) return;
+      if (video.readyState < 2 || isBuffering() || video.seeking || video.ended) return;
 
       let succeeded = true;
       if (commandName === 'play' && expected.paused === false) {
@@ -191,6 +224,8 @@ export class ChromeModeController {
     this.emergencyFallbackReason = null;
     this.passthroughRequested = false;
     this.consecutiveCommandFailures = 0;
+    this.lastPlaybackCommandName = null;
+    this.lastPlaybackCommandAt = 0;
     this.clearCommandTimers();
     if (this.lastInput) {
       this.evaluate(this.lastInput);
@@ -201,6 +236,8 @@ export class ChromeModeController {
     this.emergencyFallbackReason = null;
     this.passthroughRequested = false;
     this.consecutiveCommandFailures = 0;
+    this.lastPlaybackCommandName = null;
+    this.lastPlaybackCommandAt = 0;
     this.clearCommandTimers();
   }
 
@@ -361,8 +398,13 @@ export class ChromeModeController {
 
       if (this.mode !== 'integrated') {
         if (this.mode === 'fallback_overlay' && this.fallbackReason === 'container-too-small') {
+          const hostReady = !this.lastInput.hostElement || this.lastInput.hostElement.isConnected;
           const rect = container.getBoundingClientRect();
-          if (rect.width >= MIN_INTEGRATED_WIDTH && rect.height >= MIN_INTEGRATED_HEIGHT) {
+          if (
+            hostReady &&
+            rect.width >= MIN_INTEGRATED_WIDTH &&
+            rect.height >= MIN_INTEGRATED_HEIGHT
+          ) {
             this.evaluate(this.lastInput);
           }
         }
@@ -373,7 +415,6 @@ export class ChromeModeController {
 
       if (hostElement && !hostElement.isConnected) {
         this.restoreNativeChrome(this.lastInput.player, this.lastInput.container);
-        this.stopWatchdog();
         this.mode = 'fallback_overlay';
         this.fallbackReason = 'container-too-small';
         this.callbacks.onLog?.(

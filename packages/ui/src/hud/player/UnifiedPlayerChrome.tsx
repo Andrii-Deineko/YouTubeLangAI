@@ -238,16 +238,25 @@ export function UnifiedPlayerChrome({
       scheduleIdleHide();
     };
 
+    const handleWindowLeave = (): void => {
+      setBarHovered(false);
+      onPlayerHoverChange?.(false);
+    };
+
     const target: EventTarget = playback.isFullscreen
       ? window
       : (playerContainer ?? window);
     target.addEventListener('pointermove', handleMove as EventListener, { passive: true });
     target.addEventListener('mousemove', handleMove as EventListener, { passive: true });
+    window.addEventListener('blur', handleWindowLeave);
+    document.documentElement?.addEventListener('mouseleave', handleWindowLeave);
     return () => {
       target.removeEventListener('pointermove', handleMove as EventListener);
       target.removeEventListener('mousemove', handleMove as EventListener);
+      window.removeEventListener('blur', handleWindowLeave);
+      document.documentElement?.removeEventListener('mouseleave', handleWindowLeave);
     };
-  }, [playback.isFullscreen, playerContainer, scheduleIdleHide]);
+  }, [onPlayerHoverChange, playback.isFullscreen, playerContainer, scheduleIdleHide]);
 
   useEffect(() => {
     return () => {
@@ -353,7 +362,15 @@ export function UnifiedPlayerChrome({
           setBarHovered(false);
           onPlayerHoverChange?.(false);
         }}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (e.detail > 0) {
+            const clickedBtn = (e.target as HTMLElement | null)?.closest?.('button');
+            if (clickedBtn instanceof HTMLElement) {
+              clickedBtn.blur();
+            }
+          }
+        }}
         onMouseDown={(e) => e.stopPropagation()}
         onMouseUp={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}

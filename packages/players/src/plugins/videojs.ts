@@ -9,6 +9,9 @@ import {
   cleanSubtitleText,
   detectLanguageFromLabel,
   detectLanguageFromLabelAndCues,
+  isAllowedSubtitleTrackMeta,
+  isNonSubtitleCueText,
+  isNonSubtitleUrl,
   tokenizeText
 } from '@langai/subtitle-kit';
 import { createCssCaptionSuppressor } from '../shared/cssSuppression';
@@ -120,14 +123,20 @@ function detectVideoJsContainer(root?: ParentNode): HTMLElement | null {
   return withVisibleVideo ?? containers[0] ?? null;
 }
 
-function extractCuesFromTrack(track: VideoJsTextTrackLike): SubtitleCue[] {
+function extractCuesFromTrack(track: VideoJsTextTrackLike): { cues: SubtitleCue[]; invalid: boolean } {
+  if (!isAllowedSubtitleTrackMeta({ kind: track.kind, label: track.label, id: track.id })) {
+    return { cues: [], invalid: true };
+  }
   const rawCues = track.cues;
-  if (!rawCues || rawCues.length === 0) return [];
+  if (!rawCues || rawCues.length === 0) return { cues: [], invalid: false };
   const cues: SubtitleCue[] = [];
   for (let i = 0; i < rawCues.length; i++) {
     const item = rawCues[i];
     if (!item || typeof item.text !== 'string') continue;
     const text = cleanSubtitleText(item.text);
+    if (isNonSubtitleCueText(item.text) || isNonSubtitleCueText(text)) {
+      return { cues: [], invalid: true };
+    }
     if (!text) continue;
     const startTime = typeof item.startTime === 'number' && Number.isFinite(item.startTime)
       ? item.startTime
@@ -143,7 +152,7 @@ function extractCuesFromTrack(track: VideoJsTextTrackLike): SubtitleCue[] {
       tokens: tokenizeText(text)
     });
   }
-  return cues;
+  return { cues, invalid: false };
 }
 
 function readTrackList(list: VideoJsTrackListLike | null | undefined): VideoJsTextTrackLike[] {
@@ -266,10 +275,17 @@ export const videojsPlugin: PlayerPlugin = {
         ];
 
         for (const tr of combined) {
-          const kind = (tr.kind ?? '').toLowerCase();
-          if (kind && kind !== 'subtitles' && kind !== 'captions') continue;
+          if (!isAllowedSubtitleTrackMeta({ kind: tr.kind, label: tr.label, id: tr.id })) {
+            continue;
+          }
 
           const url = tr.src ? new URL(tr.src, window.location.href).href : '';
+          if (url && isNonSubtitleUrl(url)) continue;
+
+          const extracted = extractCuesFromTrack(tr);
+          if (extracted.invalid) continue;
+          const cues = extracted.cues;
+
           const label = tr.label || tr.language || 'Captions';
           const lang =
             (tr.language ? detectLanguageFromLabel(tr.language) : '') ||
@@ -290,8 +306,6 @@ export const videojsPlugin: PlayerPlugin = {
               });
             }
           }
-
-          const cues = extractCuesFromTrack(tr);
 
           if (isShowing) {
             if (!showingTrack || cues.length > showingCues.length || (!showingUrl && url)) {

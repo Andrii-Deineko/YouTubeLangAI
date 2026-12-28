@@ -7,6 +7,20 @@ export interface ClozeSentenceProps {
   emptySentenceText: string;
 }
 
+const NON_SPACE_SCRIPT_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+
+export function buildClozeRegex(cleanWord: string): RegExp {
+  const escaped = cleanWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (NON_SPACE_SCRIPT_RE.test(cleanWord)) {
+    return new RegExp(`(${escaped})`, 'giu');
+  }
+  const startsWithLetter = /^\p{L}/u.test(cleanWord);
+  const endsWithLetter = /\p{L}$/u.test(cleanWord);
+  const prefix = startsWithLetter ? '(?<!\\p{L})' : '';
+  const suffix = endsWithLetter ? '(?!\\p{L})' : '';
+  return new RegExp(`${prefix}(${escaped})${suffix}`, 'giu');
+}
+
 export function ClozeSentence({
   sentence,
   targetWord,
@@ -29,8 +43,7 @@ export function ClozeSentence({
     return <span>{sentence}</span>;
   }
 
-  const escaped = cleanWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`(${escaped})`, 'gi');
+  const regex = buildClozeRegex(cleanWord);
   const parts = sentence.split(regex);
 
   if (parts.length === 1) {
@@ -53,14 +66,14 @@ export function ClozeSentence({
   return (
     <span>
       {parts.map((part, idx) =>
-        part.toLowerCase() === cleanWord.toLowerCase() ? (
+        idx % 2 === 1 ? (
           <span
             key={idx}
             className="mx-0.5 inline-block rounded-md border px-2 py-0.5 font-semibold transition"
             style={
               revealed
                 ? {
-                    backgroundColor: 'rgba(16, 185, 129, 0.18)',
+                    backgroundColor: 'rgba(var(--ytai-trainer-correct-rgb), 0.18)',
                     borderColor: 'var(--ytai-trainer-correct)',
                     color: 'var(--ytai-trainer-correct)'
                   }

@@ -93,15 +93,15 @@ describe('Deep-link timestamps, Service Worker VOCAB RPC, and bidirectional savi
     );
     expect(ytUrl).toBe('https://www.youtube.com/watch?v=abc&t=142s');
 
-    const urUrl = buildTimestampDeepLinkUrl(
-      { canonicalUrl: 'https://urplay.se/program/12345' },
+    const streamUrl = buildTimestampDeepLinkUrl(
+      { canonicalUrl: 'https://stream.example.org/program/12345' },
       95.4
     );
-    expect(urUrl).toBe('https://urplay.se/program/12345#langai_t=95');
-    expect(extractDeepLinkTimestamp(urUrl)).toBe(95);
+    expect(streamUrl).toBe('https://stream.example.org/program/12345#langai_t=95');
+    expect(extractDeepLinkTimestamp(streamUrl)).toBe(95);
     expect(extractDeepLinkTimestamp('#langai_t=42')).toBe(42);
     expect(extractDeepLinkTimestamp('#other=1&langai_t=300')).toBe(300);
-    expect(extractDeepLinkTimestamp('https://urplay.se/program/12345')).toBeNull();
+    expect(extractDeepLinkTimestamp('https://stream.example.org/program/12345')).toBeNull();
     expect(appendDeepLinkTimestamp('https://example.com/watch#old', 15)).toBe(
       'https://example.com/watch#langai_t=15'
     );
@@ -139,8 +139,8 @@ describe('Deep-link timestamps, Service Worker VOCAB RPC, and bidirectional savi
       videoTitle: 'player',
       timestampSec: 64,
       screenshotBase64: null,
-      source: 'hdrezka',
-      sourceLabel: 'HDRezka',
+      source: 'universal',
+      sourceLabel: 'Universal',
       sourceUrl: 'https://cdn-iframe.example/embed/xyz'
     });
 

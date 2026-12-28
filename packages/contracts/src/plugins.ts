@@ -102,7 +102,7 @@ export interface PlayerControlAdapter {
 }
 
 export interface PlayerPlugin {
-  readonly id: string; // 'youtube-html5' | 'netflix-cadmium' | 'jwplayer' | 'playerjs' | 'videojs' | 'plyr' | 'html5'
+  readonly id: string; // 'youtube-html5' | 'jwplayer' | 'playerjs' | 'videojs' | 'plyr' | 'html5'
   readonly displayName?: string; // e.g. 'PlayerJS' | 'JW Player' | 'Video.js' | 'Plyr' | 'HTML5 Video'
   readonly supportsChromeReplacement?: boolean;
   detectContainer(root?: ParentNode): HTMLElement | null;
@@ -123,8 +123,8 @@ export interface PlayerPlugin {
 
 export interface MediaIdentity {
   mediaId: string;          // stable video/episode ID
-  serviceId: string;        // 'youtube' | 'netflix' | 'urplay' | 'hdrezka' | 'hianime' | 'custom-cinema'
-  badgeLabel: string;       // short badge for vocabulary card ('YouTube', 'Netflix', 'UR Play', 'HDRezka')
+  serviceId: string;        // e.g. 'youtube' | 'universal'
+  badgeLabel: string;       // short badge for vocabulary card (e.g. 'YouTube', 'Universal')
   title: string;            // cleaned title without site suffixes
   canonicalUrl: string;     // full http(s) watch URL
   buildTimestampUrl?: (timestampSec: number) => string;

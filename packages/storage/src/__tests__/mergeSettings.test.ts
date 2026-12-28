@@ -68,30 +68,16 @@ describe('mergeSettings legacy migration', () => {
     expect('showTranslation' in explicit).toBe(false);
   });
 
-  it('migrates cinemaModuleEnabled and netflixModuleEnabled into enabledServices', () => {
-    const enabledBoth = mergeSettings({
-      cinemaModuleEnabled: true,
-      netflixModuleEnabled: true
+  it('merges enabledServices flags while preserving built-in youtube default', () => {
+    const merged = mergeSettings({
+      enabledServices: {
+        customStream: true
+      }
     });
-    expect(enabledBoth.enabledServices).toEqual({
+    expect(merged.enabledServices).toEqual({
       youtube: true,
-      urplay: true,
-      hdrezka: true,
-      hianime: true,
-      netflix: true
+      customStream: true
     });
-    expect('cinemaModuleEnabled' in enabledBoth).toBe(false);
-    expect('netflixModuleEnabled' in enabledBoth).toBe(false);
-
-    const disabledCinema = mergeSettings({
-      cinemaModuleEnabled: false,
-      netflixModuleEnabled: true
-    });
-    expect(disabledCinema.enabledServices.urplay).toBe(false);
-    expect(disabledCinema.enabledServices.hdrezka).toBe(false);
-    expect(disabledCinema.enabledServices.hianime).toBe(false);
-    expect(disabledCinema.enabledServices.netflix).toBe(true);
-    expect(disabledCinema.enabledServices.youtube).toBe(true);
   });
 
   it('merges keybindings with DEFAULT_KEYBINDINGS including quickSaveCard', () => {
@@ -151,22 +137,22 @@ describe('storage lock, FSRS, card factory, and export URL resolution', () => {
         translation: 'window',
         contextSentence: 'Titta ut genom fönstret.',
         contextTranslation: 'Look out the window.',
-        videoId: 'urplay-123',
+        videoId: 'stream-123',
         videoTitle: 'Svenska nyheter',
         timestampSec: 42,
         screenshotBase64: 'data:image/webp;base64,AAAA',
         sourceLang: 'sv',
         nativeLang: 'en',
-        source: 'urplay',
-        sourceLabel: 'UR Play',
-        sourceUrl: 'https://urplay.se/program/123?t=42'
+        source: 'universal',
+        sourceLabel: 'Stream',
+        sourceUrl: 'https://stream.example.org/program/123?t=42'
       },
       now
     );
 
-    expect(card.source).toBe('urplay');
-    expect(card.sourceLabel).toBe('UR Play');
-    expect(card.sourceUrl).toBe('https://urplay.se/program/123?t=42');
+    expect(card.source).toBe('universal');
+    expect(card.sourceLabel).toBe('Stream');
+    expect(card.sourceUrl).toBe('https://stream.example.org/program/123?t=42');
     expect(card.mediaBlobKey).toBe(`media:${card.id}`);
     expect(isCardDue(card, now)).toBe(true);
     expect(getDueCards([card], now)).toHaveLength(1);
@@ -181,20 +167,20 @@ describe('storage lock, FSRS, card factory, and export URL resolution', () => {
 
   it('uses card.sourceUrl for CSV and Telegram exports without YouTube fallback on non-YouTube cards', () => {
     const now = new Date('2026-01-01T10:00:00.000Z');
-    const urplayCard = createVocabularyCard(
+    const streamCard = createVocabularyCard(
       {
         word: 'lagom',
         translation: 'just enough',
         contextSentence: 'Det är lagom.',
         contextTranslation: 'That is just right.',
-        videoId: 'ur-999',
-        videoTitle: 'UR Play Show',
+        videoId: 'stream-999',
+        videoTitle: 'Nordic Show',
         timestampSec: 12,
         sourceLang: 'sv',
         nativeLang: 'en',
-        source: 'urplay',
-        sourceLabel: 'UR Play',
-        sourceUrl: 'https://urplay.se/program/999?t=12'
+        source: 'universal',
+        sourceLabel: 'Stream',
+        sourceUrl: 'https://stream.example.org/program/999?t=12'
       },
       now
     );
@@ -210,8 +196,8 @@ describe('storage lock, FSRS, card factory, and export URL resolution', () => {
         timestampSec: 100,
         sourceLang: 'ja',
         nativeLang: 'en',
-        source: 'hianime',
-        sourceLabel: 'HiAnime'
+        source: 'universal',
+        sourceLabel: 'Universal'
       },
       now
     );
@@ -232,18 +218,18 @@ describe('storage lock, FSRS, card factory, and export URL resolution', () => {
       now
     );
 
-    expect(resolveCardSourceUrl(urplayCard)).toBe('https://urplay.se/program/999?t=12');
+    expect(resolveCardSourceUrl(streamCard)).toBe('https://stream.example.org/program/999?t=12');
     expect(resolveCardSourceUrl(nonYoutubeWithoutUrl)).toBe('');
     expect(resolveCardSourceUrl(youtubeFallback)).toBe(
       'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=15s'
     );
 
-    const csv = generateVocabularyCsv([urplayCard, nonYoutubeWithoutUrl]);
-    expect(csv).toContain('https://urplay.se/program/999?t=12');
+    const csv = generateVocabularyCsv([streamCard, nonYoutubeWithoutUrl]);
+    expect(csv).toContain('https://stream.example.org/program/999?t=12');
     expect(csv).not.toContain('youtube.com/watch');
 
-    const tg = formatCardsForTelegram([urplayCard, nonYoutubeWithoutUrl]);
-    expect(tg).toContain('https://urplay.se/program/999?t=12');
+    const tg = formatCardsForTelegram([streamCard, nonYoutubeWithoutUrl]);
+    expect(tg).toContain('https://stream.example.org/program/999?t=12');
     expect(tg).not.toContain('youtube.com/watch');
   });
 

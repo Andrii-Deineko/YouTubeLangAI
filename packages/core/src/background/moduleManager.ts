@@ -705,6 +705,34 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
     }
   }
 
+  function isHostnameCoveredByStaticService(hostname: string): boolean {
+    const cleanHost = hostname.trim().toLowerCase().replace(/^www\./, '');
+    if (!cleanHost) return false;
+
+    for (const svc of services) {
+      if (svc.capabilities.dynamicModule) continue;
+      for (const pattern of svc.hostMatches) {
+        const hostMatch = pattern
+          .replace(/^(?:\*|https?):\/\//i, '')
+          .split('/')[0]
+          ?.toLowerCase();
+        if (!hostMatch || hostMatch === '*') continue;
+        if (hostMatch.startsWith('*.')) {
+          const base = hostMatch.slice(2).replace(/^www\./, '');
+          if (cleanHost === base || cleanHost.endsWith(`.${base}`)) {
+            return true;
+          }
+        } else {
+          const normalizedPattern = hostMatch.replace(/^www\./, '');
+          if (cleanHost === normalizedPattern || cleanHost.endsWith(`.${normalizedPattern}`)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   async function enableCustomDomain(
     hostnameOrUrl: string,
     options: EnableCustomDomainOptions = {}
@@ -715,6 +743,14 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
         success: false,
         domains: await readCustomDomains(),
         error: `Invalid domain: ${hostnameOrUrl}`
+      };
+    }
+
+    if (isHostnameCoveredByStaticService(hostname)) {
+      return {
+        success: false,
+        domains: await readCustomDomains(),
+        error: `Built-in dedicated service already handles ${hostname}`
       };
     }
 
@@ -891,6 +927,12 @@ export function createModuleManager(services: readonly ServicePlugin[]): ModuleM
     let dirty = false;
 
     for (const entry of existing) {
+      if (isHostnameCoveredByStaticService(entry.hostname)) {
+        await unregisterUniversalScriptsForDomain(entry.hostname);
+        dirty = true;
+        continue;
+      }
+
       let hasPerm = false;
       if (typeof chrome !== 'undefined' && chrome.permissions?.contains) {
         try {

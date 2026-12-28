@@ -1,3 +1,5 @@
+import { isAllowedSubtitleTrackMeta } from '@langai/subtitle-kit';
+
 /**
  * Checks whether a video element is connected to the DOM and visually non-collapsed.
  */
@@ -159,7 +161,9 @@ export function selectHtml5TextTrack(
     let matchedIndex = -1;
     for (let i = 0; i < tracks.length; i++) {
       const tr = tracks[i];
-      if (!tr) continue;
+      if (!tr || !isAllowedSubtitleTrackMeta({ kind: tr.kind, label: tr.label, id: tr.id })) {
+        continue;
+      }
       if (
         tr.id.toLowerCase() === target ||
         tr.language.toLowerCase() === target ||
@@ -173,7 +177,9 @@ export function selectHtml5TextTrack(
     if (matchedIndex !== -1) {
       for (let i = 0; i < tracks.length; i++) {
         const tr = tracks[i];
-        if (!tr) continue;
+        if (!tr || !isAllowedSubtitleTrackMeta({ kind: tr.kind, label: tr.label, id: tr.id })) {
+          continue;
+        }
         tr.mode = i === matchedIndex ? 'showing' : 'disabled';
       }
       matchedAny = true;

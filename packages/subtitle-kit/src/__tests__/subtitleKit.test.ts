@@ -10,6 +10,9 @@ import {
   detectAsrTrack,
   extractLangCodeFromUrl,
   getLanguageLabel,
+  isAllowedSubtitleTrackMeta,
+  isNonSubtitleCueText,
+  isNonSubtitleUrl,
   isSameLanguage,
   normalizeLanguageCode,
   normalizeWord,
@@ -20,6 +23,7 @@ import {
   parseSubtitles,
   parseTimedtextToJson3,
   parseVtt,
+  parseVttToJson3,
   resolveLanguagePair,
   splitLongCue,
   tokenizeCue,
@@ -368,5 +372,98 @@ describe('Language utilities', () => {
       isReversed: true,
       isSmartSwitched: false
     });
+  });
+});
+
+describe('Non-subtitle thumbnail/sprite filtering', () => {
+  it('rejects WebVTT sprite tracks with #xywh coordinates and image asset URLs', () => {
+    const urplaySpriteVtt = `WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+thumbnails.jpg#xywh=384,0,128,72
+
+00:00:05.000 --> 00:00:10.000
+https://cdn.site/sprite_01.webp#xywh=0,0,160,90
+`;
+
+    expect(parseVtt(urplaySpriteVtt)).toEqual([]);
+    expect(parseSubtitles(urplaySpriteVtt)).toEqual([]);
+    expect(parseVttToJson3(urplaySpriteVtt)).toBeNull();
+
+    const imageOnlyVtt = `WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+https://cdn.site/preview/frame_01.avif?sig=abc
+`;
+    expect(parseVtt(imageOnlyVtt)).toEqual([]);
+    expect(parseSubtitles(imageOnlyVtt)).toEqual([]);
+
+    expect(isNonSubtitleCueText('thumbnails.jpg#xywh=384,0,128,72')).toBe(true);
+    expect(isNonSubtitleCueText('https://cdn.site/sprite_01.webp#xywh=0,0,160,90')).toBe(true);
+    expect(isNonSubtitleCueText('frame_01.png')).toBe(true);
+    expect(isNonSubtitleCueText('Send me photo.jpg tomorrow.')).toBe(false);
+    expect(isNonSubtitleCueText('Välkommen till programmet!')).toBe(false);
+  });
+
+  it('rejects sprite cues inside SubtitleEngine so they never reach SubtitleOverlay or translator', () => {
+    const engine = new SubtitleEngine();
+    const loaded = engine.loadCues([
+      {
+        id: 'sprite-1',
+        startTime: 0,
+        endTime: 5,
+        text: 'thumbnails.jpg#xywh=384,0,128,72',
+        tokens: []
+      },
+      {
+        id: 'sprite-2',
+        startTime: 5,
+        endTime: 10,
+        text: 'https://cdn.site/sprite_01.webp#xywh=0,0,160,90',
+        tokens: []
+      }
+    ]);
+    expect(loaded).toEqual([]);
+    expect(engine.getCues()).toEqual([]);
+  });
+
+  it('validates track metadata kinds/labels/ids and preview-sprite URLs', () => {
+    expect(isAllowedSubtitleTrackMeta({ kind: 'subtitles', label: 'Svenska', id: 'sv' })).toBe(
+      true
+    );
+    expect(isAllowedSubtitleTrackMeta({ kind: 'captions', label: 'English', id: 'en-cc' })).toBe(
+      true
+    );
+    expect(isAllowedSubtitleTrackMeta({ kind: 'metadata', label: 'Svenska', id: 't0' })).toBe(
+      false
+    );
+    expect(isAllowedSubtitleTrackMeta({ kind: 'chapters', label: 'Chapters', id: 'ch' })).toBe(
+      false
+    );
+    expect(
+      isAllowedSubtitleTrackMeta({ kind: 'descriptions', label: 'Audio', id: 'desc' })
+    ).toBe(false);
+    expect(
+      isAllowedSubtitleTrackMeta({ kind: 'subtitles', label: 'Thumbnails', id: 't1' })
+    ).toBe(false);
+    expect(
+      isAllowedSubtitleTrackMeta({ kind: 'subtitles', label: 'Track 1', id: 'sprite_track' })
+    ).toBe(false);
+    expect(
+      isAllowedSubtitleTrackMeta({ kind: 'captions', label: 'Storyboard preview', id: 'sb' })
+    ).toBe(false);
+    expect(
+      isAllowedSubtitleTrackMeta({ kind: 'subtitles', label: 'Trickplay', id: 'tp' })
+    ).toBe(false);
+
+    expect(isNonSubtitleUrl('https://cdn.urplay.se/12345/thumbnails.vtt')).toBe(true);
+    expect(isNonSubtitleUrl('https://cdn.site/thumb_01.vtt')).toBe(true);
+    expect(isNonSubtitleUrl('https://cdn.site/sprite/main.vtt')).toBe(true);
+    expect(isNonSubtitleUrl('https://cdn.site/storyboard.vtt')).toBe(true);
+    expect(isNonSubtitleUrl('https://cdn.site/trickplay/index.m3u8')).toBe(true);
+    expect(isNonSubtitleUrl('https://cdn.site/tiles/001.vtt')).toBe(true);
+    expect(isNonSubtitleUrl('https://cdn.site/video.bif')).toBe(true);
+    expect(isNonSubtitleUrl('https://undertexter.ur.se/234567/sv.vtt')).toBe(false);
+    expect(isNonSubtitleUrl('https://cdn.example.test/subs/abif99/en.vtt')).toBe(false);
   });
 });

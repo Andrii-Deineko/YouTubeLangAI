@@ -1,0 +1,374 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T20:05:00+01:00",
+  "title": "Design System: LangAI UI",
+  "extensions": {
+    "colorMeta": {
+      "indigo-mist": {
+        "role": "primary",
+        "displayName": "Indigo Mist",
+        "canonical": "#a5b4fc",
+        "tonalRamp": [
+          "#1d204a",
+          "#2d3374",
+          "#434ca3",
+          "#626fd4",
+          "#8794f0",
+          "#a5b4fc",
+          "#cdd5fe",
+          "#eef1ff"
+        ]
+      },
+      "obsidian-ink": {
+        "role": "primary",
+        "displayName": "Obsidian Ink",
+        "canonical": "#0e1118",
+        "tonalRamp": [
+          "#0e1118",
+          "#171c27",
+          "#242b3b",
+          "#394359",
+          "#566380",
+          "#7f8da9",
+          "#b4bed2",
+          "#e6eaf2"
+        ]
+      },
+      "smoked-slate": {
+        "role": "neutral",
+        "displayName": "Smoked Slate",
+        "canonical": "rgba(28, 35, 48, 0.56)",
+        "tonalRamp": [
+          "#121620",
+          "#1c2330",
+          "#2b3548",
+          "#404e68",
+          "#5e708f",
+          "#8697b5",
+          "#b8c4d8",
+          "#e8edf5"
+        ]
+      },
+      "control-tint": {
+        "role": "neutral",
+        "displayName": "Control Tint",
+        "canonical": "rgba(255, 255, 255, 0.06)",
+        "tonalRamp": [
+          "#1c1e24",
+          "#2b2e37",
+          "#414552",
+          "#5d6272",
+          "#7e8496",
+          "#a4a9b8",
+          "#cdd1dc",
+          "#f1f3f7"
+        ]
+      },
+      "track-slate": {
+        "role": "neutral",
+        "displayName": "Track Slate",
+        "canonical": "rgba(148, 163, 184, 0.28)",
+        "tonalRamp": [
+          "#1d232c",
+          "#2d3644",
+          "#445063",
+          "#607087",
+          "#8192ab",
+          "#94a3b8",
+          "#c2ccd9",
+          "#edf1f6"
+        ]
+      },
+      "warm-ivory": {
+        "role": "neutral",
+        "displayName": "Warm Ivory",
+        "canonical": "#f7f5f0",
+        "tonalRamp": [
+          "#24221e",
+          "#3b3831",
+          "#5b574d",
+          "#807b6f",
+          "#a8a397",
+          "#ccc8bd",
+          "#e5e2da",
+          "#f7f5f0"
+        ]
+      },
+      "silver-mist": {
+        "role": "neutral",
+        "displayName": "Silver Mist",
+        "canonical": "#a1acbd",
+        "tonalRamp": [
+          "#1d222b",
+          "#2f3745",
+          "#485366",
+          "#66748c",
+          "#8493ab",
+          "#a1acbd",
+          "#cad1dc",
+          "#eef1f5"
+        ]
+      },
+      "hairline-veil": {
+        "role": "neutral",
+        "displayName": "Hairline Veil",
+        "canonical": "rgba(255, 255, 255, 0.13)",
+        "tonalRamp": [
+          "#1e2128",
+          "#313641",
+          "#4a5160",
+          "#687082",
+          "#8a92a4",
+          "#afb6c5",
+          "#d4d8e2",
+          "#f2f4f8"
+        ]
+      },
+      "mastery-coral": {
+        "role": "secondary",
+        "displayName": "Mastery Coral",
+        "canonical": "#fb923c",
+        "tonalRamp": [
+          "#3b1d09",
+          "#63310f",
+          "#944917",
+          "#c96620",
+          "#fb923c",
+          "#fdb474",
+          "#fed6b2",
+          "#fff3e6"
+        ]
+      },
+      "mastery-cyan": {
+        "role": "secondary",
+        "displayName": "Mastery Cyan",
+        "canonical": "#38bdf8",
+        "tonalRamp": [
+          "#0a293a",
+          "#104561",
+          "#176891",
+          "#2090c7",
+          "#38bdf8",
+          "#74d2fa",
+          "#b3e6fd",
+          "#eaf8ff"
+        ]
+      },
+      "mastery-sage": {
+        "role": "secondary",
+        "displayName": "Mastery Sage",
+        "canonical": "#34d399",
+        "tonalRamp": [
+          "#092e22",
+          "#104f3b",
+          "#187658",
+          "#22a279",
+          "#34d399",
+          "#6ee3b7",
+          "#b0f1d8",
+          "#e9fbf4"
+        ]
+      },
+      "feedback-amber": {
+        "role": "secondary",
+        "displayName": "Feedback Amber",
+        "canonical": "#fbbf24",
+        "tonalRamp": [
+          "#3b2a06",
+          "#63470a",
+          "#946a0f",
+          "#c99216",
+          "#fbbf24",
+          "#fcd466",
+          "#fde8ad",
+          "#fff8e5"
+        ]
+      },
+      "feedback-rose": {
+        "role": "secondary",
+        "displayName": "Feedback Rose",
+        "canonical": "#fb7185",
+        "tonalRamp": [
+          "#3d111a",
+          "#681d2c",
+          "#9c2b42",
+          "#d1415d",
+          "#fb7185",
+          "#fd9caa",
+          "#fec8d0",
+          "#ffeff1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Inspected WordPopup headwords, revealed card headwords, and completion titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Workspace header title, primary translation callouts, and cloze sentence copy."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default scale for tabs, settings rows, buttons, inputs, context quotes, and AI notes."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Word/due counters, utility buttons, alternative chips, and mastery strips."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Settings tabs, section kickers, POS tags, and due-count pills."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Language badges (EN, SV, UK), formatted timestamps, auto-pause countdowns, and typo diffs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating-overlay",
+        "value": "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+        "purpose": "SubtitleOverlay (hidden when bgAlpha <= 0), WordPopup, popovers, and fullscreen frame."
+      },
+      {
+        "name": "autopause-glow",
+        "value": "0 0 10px rgba(165, 180, 252, 0.38)",
+        "purpose": "Active countdown pill in SubtitleOverlay."
+      },
+      {
+        "name": "slider-thumb",
+        "value": "0 1px 4px rgba(0, 0, 0, 0.45)",
+        "purpose": ".ytai-range slider thumbs."
+      },
+      {
+        "name": "control-lift",
+        "value": "0 1px 2px 0 rgba(0, 0, 0, 0.05)",
+        "purpose": "Active nav pills and ToggleSwitch knobs."
+      }
+    ],
+    "motion": [
+      {
+        "name": "thumb-hover",
+        "value": "120ms ease",
+        "purpose": "Range slider thumb scale feedback (1.12x) on hover."
+      },
+      {
+        "name": "hud-blur-toggle",
+        "value": "150ms ease",
+        "purpose": "Active Listening blur/opacity reveal, ToggleSwitch knob slide, and countdown fade-in."
+      },
+      {
+        "name": "overlay-reposition",
+        "value": "200ms cubic-bezier(0, 0, 0.2, 1)",
+        "purpose": "SubtitleOverlay bottom offset and height transitions when player chrome shows or hides."
+      },
+      {
+        "name": "osd-pop",
+        "value": "700ms ease forwards",
+        "purpose": "UnifiedPlayerChrome on-screen feedback badge scale-in and dissolve."
+      },
+      {
+        "name": "hover-marquee",
+        "value": "2.8s ease-in-out infinite alternate",
+        "purpose": "Slow horizontal pan on clipped button/tab labels (disabled under prefers-reduced-motion: reduce)."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "popup-min",
+        "value": "420px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "popup-max",
+        "value": "760px"
+      },
+      {
+        "name": "fullscreen-container",
+        "value": "768px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Accent Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary focal action in smoked-glass panels, trainer prompts, and WordPopup footers.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><span>Save Word</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #a5b4fc; color: #0e1118; border: none; border-radius: 12px; padding: 8px 16px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 12px; font-weight: 600; line-height: 1.5; cursor: pointer; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: opacity 150ms ease; } .ds-btn-primary:hover { opacity: 0.9; } .ds-btn-primary:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }"
+    },
+    {
+      "name": "Accessible Segmented Tabs",
+      "kind": "nav",
+      "refersTo": "nav-tab-active",
+      "description": "Smoked-glass WAI-ARIA tablist with arrow-key navigation and due-review badge.",
+      "html": "<div role=\"tablist\" class=\"ds-nav\"><button type=\"button\" role=\"tab\" aria-selected=\"true\" class=\"ds-nav-tab ds-nav-tab-active\"><span>Trainer</span><span class=\"ds-nav-badge\">12</span></button><button type=\"button\" role=\"tab\" aria-selected=\"false\" class=\"ds-nav-tab\"><span>Vocabulary</span></button><button type=\"button\" role=\"tab\" aria-selected=\"false\" class=\"ds-nav-tab\"><span>Settings</span></button></div>",
+      "css": ".ds-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: rgba(28, 35, 48, 0.56); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.13); border-radius: 12px; padding: 4px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; } .ds-nav-tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: transparent; color: #a1acbd; border: 1px solid transparent; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; } .ds-nav-tab-active { background: rgba(165, 180, 252, 0.22); border-color: rgba(165, 180, 252, 0.36); color: #f7f5f0; } .ds-nav-badge { border-radius: 9999px; padding: 2px 6px; font-size: 10px; line-height: 1; background: rgba(165, 180, 252, 0.24); }"
+    },
+    {
+      "name": "Smoked-Glass Mastery Card",
+      "kind": "card",
+      "refersTo": "card-section",
+      "description": "Translucent smoked notebook row with Coral/Cyan/Sage mastery dot and subtle border tint.",
+      "html": "<div class=\"ds-vocab-card\"><div class=\"ds-vocab-row\"><span class=\"ds-dot-l2\"></span><strong>persevere</strong><span class=\"ds-lang\">EN</span></div><div class=\"ds-vocab-trans\">наполягати, не здаватися</div></div>",
+      "css": ".ds-vocab-card { width: 340px; background: rgba(28, 35, 48, 0.56); backdrop-filter: blur(16px); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 12px; padding: 14px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #f7f5f0; } .ds-vocab-row { display: flex; align-items: center; gap: 6px; font-size: 13px; } .ds-dot-l2 { width: 8px; height: 8px; border-radius: 9999px; background: #38bdf8; } .ds-lang { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.13); } .ds-vocab-trans { margin-top: 4px; font-size: 12px; font-weight: 600; color: #a5b4fc; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Smoked-Glass Field Notebook",
+    "overview": "LangAI UI pairs translucent smoked-glass panels (`backdrop-filter: blur(16px)`) with warm ivory ink, calm ambient depth, and delicate color-coded vocabulary mastery markers (`Coral` L1 / `Cyan` L2 / `Sage` L3). Surfaces recede over moving video so subtitles and word lookups never interrupt playback, then open into an airy, keyboard-accessible field notebook inside the browser popup, detached window, or fullscreen trainer.",
+    "keyCharacteristics": [
+      "Translucent smoked-glass planes (`backdrop-filter: blur(16px)`) over a calm ambient dark canvas (`#0d1016`, pure black in OLED)",
+      "Single-source `--ytai-*` tokens (`src/styles/themes.css`) driving 6 dark themes led by Midnight Glass",
+      "Delicate mastery coding (`Coral` L1 · `Cyan` L2 · `Sage` L3) on subtitle tokens, trainer stage pills, and vocabulary cards",
+      "Flat section containers with `1px` `divide-y` hairlines instead of nested bordered rows",
+      "Keyboard-first WAI-ARIA `SegmentedTabs`, visible `:focus-visible` rings, 6-second Undo soft-delete, and strict `en`/`uk` i18n parity"
+    ],
+    "rules": [
+      {
+        "name": "The One-Accent Focus Rule",
+        "body": "Only `--ytai-accent` marks active navigation, primary actions, and focus states per theme; never introduce competing hues.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cinema-Safe Darkness Rule",
+        "body": "Every theme preserves `color-scheme: dark` with low-glare backgrounds (`bgRgb` luminance below 20%).",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Mastery Coding Rule",
+        "body": "Coral, Cyan, Sage, Amber, and Rose appear strictly on vocabulary mastery marks, outcome banners, and FSRS grade controls—never decorative chrome.",
+        "section": "colors"
+      },
+      {
+        "name": "The Flat Smoked-Glass Plane Rule",
+        "body": "Use a single smoked section container with `divide-y` horizontal hairlines for grouped rows; never stack 3+ nested bordered cards, and never add decorative glows to the brand mark, cards, or buttons.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use `--ytai-*` custom properties from `src/styles/themes.css` across all backgrounds, surfaces, borders, text, and accents so all six dark themes stay synchronized.",
+      "Do flatten grouped settings rows with `divide-y` inside a single smoked-glass `<section>` instead of nesting bordered cards inside cards.",
+      "Do protect destructive actions with 6-second Undo toasts or inline 2-step confirmation guards, and debounce text inputs with unmount flush.",
+      "Do wrap constrained labels in `MarqueeText` and maintain strict `en` / `uk` parity (including 3-form Ukrainian pluralization).",
+      "Do reserve `--ytai-vocab-lvl-1..3` and `--ytai-trainer-*` colors strictly for vocabulary mastery states and FSRS outcomes."
+    ],
+    "donts": [
+      "Don't introduce bright white backgrounds, light-mode chrome, or decorative glows/gradients on the brand mark or cards.",
+      "Don't suppress `:focus-visible` outlines or omit `aria-label` / `htmlFor` bindings on controls.",
+      "Don't hardcode raw Tailwind palette colors where a `--ytai-*` token exists, or hardcode user-facing copy outside `src/i18n/translations.ts`.",
+      "Don't exceed Chrome MV3's `800x600` popup ceiling or introduce unscaled fixed widths that overflow at higher `popupScale` values."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "86f9fd7bb9d882dacd0bcd09a6085be280a2aa84331e56323f906edd3c5bf15a"
+  }
+}

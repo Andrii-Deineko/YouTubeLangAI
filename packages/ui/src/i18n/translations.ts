@@ -52,9 +52,15 @@ export interface UiTranslationStrings {
   ankiExportSuccess: (added: number, skipped: number) => string;
   ankiExportFailed: string;
 
-  // Settings — Platform Modules
-  platformModules: string;
-  modularSystem: string;
+  // Settings — Platforms & Sites
+  platformsAndSites: string;
+  universalEngineTitle: string;
+  universalEngineDesc: string;
+  enabledSitesTitle: string;
+  removeSiteBtn: string;
+  removeSiteAria: (hostname: string) => string;
+  noCustomSitesHint: string;
+  removeSiteFailed: (hostname: string) => string;
   builtInBadge: string;
   activeBadge: string;
   disabledBadge: string;
@@ -66,20 +72,23 @@ export interface UiTranslationStrings {
 
   // Settings — App Language
   appLanguageTitle: string;
-  appLanguageDesc: string;
 
   // Settings — Mini-Tabs & Group Headings
   subTabGeneral: string;
-  subTabStyle: string;
   subTabPlayer: string;
-  subTabKeys: string;
-  subTabIntegrations: string;
+  subTabAppearance: string;
+  subTabAiSync: string;
+  addLanguageBtn: string;
+  removeLanguageAria: (label: string) => string;
+  advancedPlaybackTitle: string;
+  trainerFiltersBtn: string;
+  trainerFiltersLangLabel: string;
+  trainerFiltersModeLabel: string;
+  trainerFiltersSourceLabel: string;
   livePreviewLabel: string;
   trackSizesTitle: string;
   typographyTitle: string;
   behaviorTogglesTitle: string;
-  primaryShort: string;
-  transShort: string;
   primaryTrackTitle: string;
   transTrackTitle: string;
   primaryTrackHint: string;
@@ -88,35 +97,19 @@ export interface UiTranslationStrings {
   resetTo17px: string;
 
   // Settings — Appearance & Subtitles
-  appearanceSubtitles: string;
   colorTheme: string;
   popupScaleTitle: string;
-  popupScaleHint: string;
   subtitleFontSize: string;
-  standardLabel: string;
   overlayOpacity: string;
-  transparentLabel: string;
-  solidLabel: string;
   activeListeningTitle: string;
   modeNormal: string;
-  modeNormalDesc: string;
   modeBlur: string;
-  modeBlurDesc: string;
   modeStealth: string;
-  modeStealthDesc: string;
   controlsScaleTitle: string;
-  controlsCompact: string;
-  controlsStandard: string;
-  controlsLarge: string;
-  controlsMax: string;
   subtitlePosition: string;
-  posCustom: (x: number, y: number) => string;
-  posDefault: string;
   resetBtn: string;
-  dragHint: string;
 
   // Settings — Languages & Behavior
-  langAndBehavior: string;
   translationDirection: string;
   reverseTag: string;
   smartSwitchTag: string;
@@ -130,7 +123,6 @@ export interface UiTranslationStrings {
   toggleDual: string;
   toggleAutoHide: string;
   toggleAltHold: string;
-  toggleAutoPauseCue: string;
   togglePauseOnWord: string;
   pauseTimerTitle: string;
   offLabel: string;
@@ -140,13 +132,11 @@ export interface UiTranslationStrings {
   // Settings — Hotkeys
   hotkeysTitle: string;
   hotkeysResetTitle: string;
-  keyConflict: string;
   pressKey: string;
   clearHotkey: string;
 
   // Settings — Translation Provider
   subtitleTranslationTitle: string;
-  subtitleTranslationDesc: string;
   myMemoryEmailLabel: string;
   myMemoryEmailPlaceholder: string;
   deeplKeyPlaceholder: string;
@@ -233,8 +223,6 @@ export interface UiTranslationStrings {
   wordClickPauseTitle: (on: boolean) => string;
   wordClickPauseOnDesc: string;
   wordClickPauseOffDesc: string;
-  fontSizeTitle: string;
-  transSizeTitle: string;
   fontFamilyTitle: string;
   fontWeightTitle: string;
   weightNormal: string;
@@ -317,7 +305,6 @@ export interface UiTranslationStrings {
   trainerClassicBadge: string;
   trainerCheckBtn: string;
   trainerHintLetterBtn: string;
-  trainerNextCardBtn: string;
   trainerTypeAnswerPlaceholder: string;
   trainerFillMissingPlaceholder: string;
   trainerExactFeedback: string;
@@ -327,7 +314,6 @@ export interface UiTranslationStrings {
   trainerAcceptAlternativeBtn: string;
   trainerTryAgainHint: string;
   trainerSynonymsLabel: string;
-  trainerRecommendedTag: string;
 
   // Speed & Adaptive Pause controls
   playbackSpeed: string;
@@ -342,9 +328,6 @@ export interface UiTranslationStrings {
   adaptivePauseDesc: string;
   adaptivePauseMultiplier: string;
   playbackRateFallbackHint: string;
-  keybindDecreaseSpeed: string;
-  keybindIncreaseSpeed: string;
-  keybindResetSpeed: string;
 
   // QuickWordCard
   quickCardTitle: string;
@@ -359,7 +342,6 @@ export interface UiTranslationStrings {
   loadingLexicon: string;
 
   // Cloud Account & Sync settings
-  tabCloud: string;
   cloudAccountTitle: string;
   cloudAccountDesc: string;
   emailLabel: string;
@@ -400,7 +382,6 @@ export interface UiTranslationStrings {
   playerRepeatCue: string;
   playerNextCue: string;
   playerQuality: string;
-  playerQualityAuto: string;
   playerPip: string;
   playerExitPip: string;
   playerTheater: string;
@@ -422,13 +403,94 @@ export interface UiTranslationStrings {
   iframeDetectedHint: (iframeHost: string) => string;
   allowIframeBtn: (iframeHost: string) => string;
   toggleSiteDomainLabel: (hostname: string) => string;
+
+  // Wave 2 — Export dropdown, plain-language metrics, onboarding & Trainer help
+  exportBtn: string;
+  exportMenuLabel: string;
+  exportingLabel: string;
+  selfHostedServerTitle: string;
+  reviewsMetricLabel: string;
+  retentionMetricLabel: string;
+  difficultyMetricLabel: string;
+  daysShort: string;
+  emptyLangDeckTitle: (lang: string) => string;
+  emptyLangDeckDesc: string;
+  switchToMixBtn: string;
+  quickStartStep1: string;
+  quickStartStep2: string;
+  quickStartStep3: string;
+  quickStartSettingsBtn: string;
+  trainerHelpTitle: string;
+  trainerHelpShortcutsHeading: string;
+  trainerHelpLevelsHeading: string;
+  trainerHelpShortcutReveal: string;
+  trainerHelpShortcutRecommend: string;
+  trainerHelpShortcutRate: string;
+  trainerHelpLevel1Desc: string;
+  trainerHelpLevel2Desc: string;
+  trainerHelpLevel3Desc: string;
+
+  // Wave 3 — Hardening, a11y, Undo, sort, guards & uk parity
+  stateNew: string;
+  stateLearning: string;
+  stateReview: string;
+  stateRelearning: string;
+  cardDeletedToast: (word: string) => string;
+  undoBtn: string;
+  loadWorkspaceError: string;
+  saveErrorBanner: string;
+  trainerRevealBtn: string;
+  trainerUndoBtn: string;
+  trainerHelpShortcutUndo: string;
+  clearSearchAria: string;
+  resetFiltersBtn: string;
+  emptyVocabListHint: string;
+  sortLabel: string;
+  sortNewest: string;
+  sortDueFirst: string;
+  sortAZ: string;
+  confirmActionBtn: string;
+  cancelBtn: string;
+  signOutLocalNote: string;
+  keyConflictWith: (actionTitle: string) => string;
+  recordingKeyAnnouncement: (actionTitle: string) => string;
+  moreIframes: (count: number) => string;
+  checkingSiteStatus: string;
+  disableSiteFailed: string;
+  minShort: string;
+  maxShort: string;
+  modelsFetchFailed: string;
+  llmConnectFailed: string;
+  connectionFailed: string;
+  authFailed: string;
+  primaryNavLabel: string;
+  settingsNavLabel: string;
+  sourceFilterNavLabel: string;
+  statusFilterNavLabel: string;
+}
+
+/**
+ * 3-form Ukrainian pluralization:
+ *  - 1, 21, 31... (excluding 11) -> one  ("1 слово")
+ *  - 2-4, 22-24... (excluding 12-14) -> few ("2 слова")
+ *  - 0, 5-20, 25-30... -> many ("5 слів")
+ */
+export function pluralizeUk(count: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(Math.trunc(count));
+  const mod100 = abs % 100;
+  const mod10 = abs % 10;
+  if (mod100 >= 11 && mod100 <= 14) return many;
+  if (mod10 === 1) return one;
+  if (mod10 >= 2 && mod10 <= 4) return few;
+  return many;
 }
 
 export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
   en: {
     // Popup navigation & header
     appTitle: 'YouTube Lang AI',
-    wordsDue: (words: number, due: number) => `${words} words · ${due} due for review`,
+    wordsDue: (words: number, due: number) =>
+      `${words} ${words === 1 ? 'word' : 'words'} · ${due} due for review`,
     fullscreen: 'Fullscreen',
     openFullscreenTrainer: 'Open fullscreen trainer',
     tallWindow: 'Tall',
@@ -460,7 +522,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     ratingHard: 'Hard',
     ratingGood: 'Good',
     ratingEasy: 'Easy',
-    searchPlaceholder: 'Search word, translation, sentence, video...',
+    searchPlaceholder: 'Search...',
     filterAll: 'All',
     filterDue: 'Due',
     filterNew: 'New',
@@ -481,9 +543,15 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
       `Anki export complete: ${added} added, ${skipped} duplicates skipped.`,
     ankiExportFailed: 'AnkiConnect export failed',
 
-    // Settings — Platform Modules
-    platformModules: 'Platform Modules',
-    modularSystem: 'Modular system',
+    // Settings — Platforms & Sites
+    platformsAndSites: 'Platforms & Sites',
+    universalEngineTitle: 'Universal Player Engine',
+    universalEngineDesc: 'PlayerJS · JW Player · Video.js · Plyr · HTML5',
+    enabledSitesTitle: 'Enabled Sites',
+    removeSiteBtn: 'Remove',
+    removeSiteAria: (hostname: string) => `Remove ${hostname}`,
+    noCustomSitesHint: 'No custom sites yet — open any site with video and click Enable above.',
+    removeSiteFailed: (hostname: string) => `Failed to remove ${hostname}`,
     builtInBadge: 'Built-in',
     activeBadge: 'Active',
     disabledBadge: 'Disabled',
@@ -496,20 +564,23 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
 
     // Settings — App Language
     appLanguageTitle: 'App Language',
-    appLanguageDesc: 'Interface language (system logs always remain in English)',
 
     // Settings — Mini-Tabs & Group Headings
     subTabGeneral: 'General',
-    subTabStyle: 'Style',
     subTabPlayer: 'Player',
-    subTabKeys: 'Hotkeys',
-    subTabIntegrations: 'AI · Anki',
+    subTabAppearance: 'Style & Keys',
+    subTabAiSync: 'AI & Sync',
+    addLanguageBtn: '+ Add language',
+    removeLanguageAria: (label: string) => `Remove ${label}`,
+    advancedPlaybackTitle: 'Advanced playback',
+    trainerFiltersBtn: 'Filters',
+    trainerFiltersLangLabel: 'Deck language',
+    trainerFiltersModeLabel: 'Review mode',
+    trainerFiltersSourceLabel: 'Platform source',
     livePreviewLabel: 'Live Preview',
     trackSizesTitle: 'Track Sizes (px)',
     typographyTitle: 'Typography & Backdrop',
     behaviorTogglesTitle: 'Player Behavior',
-    primaryShort: 'Orig',
-    transShort: 'Trns',
     primaryTrackTitle: 'Original',
     transTrackTitle: 'Translation',
     primaryTrackHint: 'Primary subtitle size (12–56px). Click number to reset to 20px.',
@@ -518,35 +589,19 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     resetTo17px: 'Reset to 17px',
 
     // Settings — Appearance & Subtitles
-    appearanceSubtitles: 'Appearance & Subtitles',
     colorTheme: 'Color Theme',
     popupScaleTitle: 'Widget Zoom',
-    popupScaleHint: 'Scales popup text and window independently of browser font size',
     subtitleFontSize: 'Subtitle Font Size',
-    standardLabel: 'Standard',
     overlayOpacity: 'Subtitle Backdrop Opacity',
-    transparentLabel: 'Transparent',
-    solidLabel: 'Solid',
     activeListeningTitle: 'Active Listening Mode',
     modeNormal: 'Normal',
-    modeNormalDesc: 'Always visible',
     modeBlur: 'Blur',
-    modeBlurDesc: 'Hover or Alt',
     modeStealth: 'Stealth',
-    modeStealthDesc: 'Hold Alt only',
     controlsScaleTitle: 'Player Controls Size',
-    controlsCompact: 'Compact (S · 85%)',
-    controlsStandard: 'Standard (M · 100%)',
-    controlsLarge: 'Large (L · 125%)',
-    controlsMax: 'Max (XL · 150%)',
     subtitlePosition: 'Subtitle Position',
-    posCustom: (x: number, y: number) => `Custom (${x}%, ${y}%)`,
-    posDefault: 'Bottom center (default)',
     resetBtn: 'Reset',
-    dragHint: 'Drag subtitle box',
 
     // Settings — Languages & Behavior
-    langAndBehavior: 'Languages & Player Behavior',
     translationDirection: 'Translation Direction',
     reverseTag: 'Reversed',
     smartSwitchTag: 'Smart',
@@ -561,7 +616,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     toggleDual: 'Show dual (translated) subtitles',
     toggleAutoHide: 'Auto-hide toolbar when inactive',
     toggleAltHold: 'Auto-pause while holding Alt (resume on release)',
-    toggleAutoPauseCue: 'Auto-pause at the end of every subtitle cue',
     togglePauseOnWord: 'Pause playback when clicking a word',
     pauseTimerTitle: 'Auto-Pause Resume Timer',
     offLabel: 'Off',
@@ -571,13 +625,11 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     // Settings — Hotkeys
     hotkeysTitle: 'Keyboard Shortcuts',
     hotkeysResetTitle: 'Reset all keyboard shortcuts to default',
-    keyConflict: 'Key conflict',
     pressKey: 'Press a key...',
     clearHotkey: 'Clear shortcut',
 
     // Settings — Translation Provider
     subtitleTranslationTitle: 'Subtitle Translation',
-    subtitleTranslationDesc: 'Shared provider across all video platforms',
     myMemoryEmailLabel: 'Contact email — optional',
     myMemoryEmailPlaceholder: 'Email for 50,000 chars/day quota',
     deeplKeyPlaceholder: 'Enter DeepL API Free key',
@@ -595,12 +647,12 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     notInList: 'not in list',
     refreshModels: 'Refresh models list (GET /models)',
     chooseBtn: 'Select',
-    fallbackModelLabel: 'Fallback Model (on 503 / 429)',
+    fallbackModelLabel: 'Backup Model',
     doNotUse: 'Do not use',
     currentTag: 'current',
     fallbackPlaceholder: 'Optional (e.g. gemini-3.8-flash-lite / gpt-4o)',
     fallbackHint:
-      'If the primary model is overloaded (503/429), requests automatically route to this model.',
+      'Used automatically if the primary model is temporarily busy or rate-limited.',
     resolvedEndpoint: 'Resolved endpoint:',
     testLlmBtn: 'Test LLM Connection',
     llmPermissionDenied: (origin: string) => `Host permission for ${origin} was denied.`,
@@ -610,7 +662,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     testAnkiBtn: 'Test AnkiConnect',
     ankiConnected: (version: number) => `Connected · AnkiConnect v${version}`,
     cacheCleared: 'Cache Cleared ✓',
-    clearCacheBtn: 'Clear IDB Cache',
+    clearCacheBtn: 'Clear Translation Cache',
 
     // PlayerControls
     disableExt: 'Disable Lang AI',
@@ -670,8 +722,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     wordClickPauseTitle: (on: boolean) => `Pause on word click: ${on ? 'On' : 'Off'}`,
     wordClickPauseOnDesc: 'Video pauses when you click a word. Click to disable.',
     wordClickPauseOffDesc: 'Video keeps playing when you click a word. Click to enable.',
-    fontSizeTitle: 'Subtitle Size',
-    transSizeTitle: 'Translation Size',
     fontFamilyTitle: 'Font',
     fontWeightTitle: 'Weight',
     weightNormal: 'Regular',
@@ -732,7 +782,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     learningLangsHint: 'Shown as quick pills when saving native words and in the Trainer selector.',
     toggleHighlightSavedWords: 'Highlight saved words in subtitles by mastery level',
     langFilterMix: 'Mix (all languages)',
-    langFilterAll: 'All languages',
+    langFilterAll: 'All langs',
     masteryNew: 'New',
     masteryLearning: 'Learning',
     masteryFamiliar: 'Familiar',
@@ -754,7 +804,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerClassicBadge: 'Classic Flip',
     trainerCheckBtn: 'Check',
     trainerHintLetterBtn: '+1 letter',
-    trainerNextCardBtn: 'Next (Enter)',
     trainerTypeAnswerPlaceholder: 'Type the word or phrase…',
     trainerFillMissingPlaceholder: 'Type missing letters…',
     trainerExactFeedback: 'Correct!',
@@ -765,7 +814,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerAcceptAlternativeBtn: 'Accept alternative',
     trainerTryAgainHint: 'Free retry — no penalty',
     trainerSynonymsLabel: 'Synonyms:',
-    trainerRecommendedTag: 'rec',
 
     // Speed & Adaptive Pause controls
     playbackSpeed: 'Playback Speed',
@@ -780,9 +828,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     adaptivePauseDesc: 'Scale auto-pause duration based on subtitle length',
     adaptivePauseMultiplier: 'Duration multiplier',
     playbackRateFallbackHint: 'Player restricts rate changes — adaptive auto-pause fallback active',
-    keybindDecreaseSpeed: 'Decrease playback speed',
-    keybindIncreaseSpeed: 'Increase playback speed',
-    keybindResetSpeed: 'Reset playback speed',
 
     // QuickWordCard
     quickCardTitle: 'Quick Word Card',
@@ -790,14 +835,13 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     pronunciation: 'Pronunciation',
     wordForms: 'Forms',
     synonymsLabel: 'Synonyms',
-    fsrsMetrics: 'FSRS',
+    fsrsMetrics: 'Memory',
     masteryLevel: 'LVL',
     nextReview: 'Next review',
     noAcademicEntry: 'Offline or no lexicon entry found',
     loadingLexicon: 'Loading lexicon...',
 
     // Cloud Account & Sync settings
-    tabCloud: 'Cloud',
     cloudAccountTitle: 'Cloud Account & Sync',
     cloudAccountDesc: 'Sign in to sync vocabulary cards, watch history, and access the academic lexicon',
     emailLabel: 'Email',
@@ -838,7 +882,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerRepeatCue: 'Repeat current subtitle cue',
     playerNextCue: 'Next subtitle cue',
     playerQuality: 'Video Quality',
-    playerQualityAuto: 'Auto',
     playerPip: 'Picture-in-Picture',
     playerExitPip: 'Exit Picture-in-Picture',
     playerTheater: 'Theater Mode',
@@ -858,14 +901,80 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerWaitingLabel: 'Active · waiting for video player',
     builtInPlatformActive: (serviceName: string) => `${serviceName} active`,
     iframeDetectedHint: (iframeHost: string) =>
-      `Cross-origin player iframe detected (${iframeHost})`,
+      `Embedded video player found on ${iframeHost}`,
     allowIframeBtn: (iframeHost: string) => `Allow ${iframeHost}`,
-    toggleSiteDomainLabel: (hostname: string) => `Toggle universal player on ${hostname}`
+    toggleSiteDomainLabel: (hostname: string) => `Toggle universal player on ${hostname}`,
+
+    // Wave 2 — Export dropdown, plain-language metrics, onboarding & Trainer help
+    exportBtn: 'Export',
+    exportMenuLabel: 'Export vocabulary',
+    exportingLabel: 'Exporting...',
+    selfHostedServerTitle: 'Self-hosted server (Advanced)',
+    reviewsMetricLabel: 'reviews',
+    retentionMetricLabel: 'retention',
+    difficultyMetricLabel: 'difficulty',
+    daysShort: 'd',
+    emptyLangDeckTitle: (lang: string) => `No cards in ${lang} yet`,
+    emptyLangDeckDesc: 'Switch back to all languages or save words while watching in this language.',
+    switchToMixBtn: 'Switch to Mix',
+    quickStartStep1: 'Open any video with subtitles',
+    quickStartStep2: 'Click an unfamiliar word or phrase to inspect it',
+    quickStartStep3: 'Save with S to build your spaced-repetition queue',
+    quickStartSettingsBtn: 'Set languages',
+    trainerHelpTitle: 'Trainer guide',
+    trainerHelpShortcutsHeading: 'Keyboard shortcuts',
+    trainerHelpLevelsHeading: 'Mastery stages (Auto)',
+    trainerHelpShortcutReveal: 'Reveal answer',
+    trainerHelpShortcutRecommend: 'Accept recommended rating',
+    trainerHelpShortcutRate: 'Rate Again / Hard / Good / Easy',
+    trainerHelpLevel1Desc: 'L1 · Recognition (multiple choice)',
+    trainerHelpLevel2Desc: 'L2 · Partial recall (first & last letters)',
+    trainerHelpLevel3Desc: 'L3 · Active recall (full word)',
+
+    // Wave 3 — Hardening, a11y, Undo, sort, guards & uk parity
+    stateNew: 'New',
+    stateLearning: 'Learning',
+    stateReview: 'Review',
+    stateRelearning: 'Relearning',
+    cardDeletedToast: (word: string) => `Deleted “${word}”`,
+    undoBtn: 'Undo',
+    loadWorkspaceError: 'Could not load your workspace from local storage.',
+    saveErrorBanner: 'Could not save changes. Please try again.',
+    trainerRevealBtn: 'Reveal',
+    trainerUndoBtn: 'Undo',
+    trainerHelpShortcutUndo: 'Undo last graded card',
+    clearSearchAria: 'Clear search',
+    resetFiltersBtn: 'Reset filters',
+    emptyVocabListHint: 'Save words while watching videos to build your personal field notebook.',
+    sortLabel: 'Sort cards',
+    sortNewest: 'Newest',
+    sortDueFirst: 'Due first',
+    sortAZ: 'A–Z',
+    confirmActionBtn: 'Confirm',
+    cancelBtn: 'Cancel',
+    signOutLocalNote: 'Your saved vocabulary stays on this device.',
+    keyConflictWith: (actionTitle: string) => `Conflicts with: ${actionTitle}`,
+    recordingKeyAnnouncement: (actionTitle: string) =>
+      `Recording shortcut for ${actionTitle}. Press a key or Escape to cancel.`,
+    moreIframes: (count: number) => `+${count} more`,
+    checkingSiteStatus: 'Checking active tab…',
+    disableSiteFailed: 'Failed to disable site',
+    minShort: 'min',
+    maxShort: 'max',
+    modelsFetchFailed: 'Failed to load available models',
+    llmConnectFailed: 'LLM connection failed',
+    connectionFailed: 'Connection failed',
+    authFailed: 'Authentication failed',
+    primaryNavLabel: 'Primary sections',
+    settingsNavLabel: 'Settings sections',
+    sourceFilterNavLabel: 'Platform sources',
+    statusFilterNavLabel: 'Vocabulary status'
   },
   uk: {
     // Popup navigation & header
     appTitle: 'YouTube Lang AI',
-    wordsDue: (words: number, due: number) => `${words} слів · ${due} на повторення`,
+    wordsDue: (words: number, due: number) =>
+      `${words} ${pluralizeUk(words, 'слово', 'слова', 'слів')} · ${due} на повторення`,
     fullscreen: 'На весь екран',
     openFullscreenTrainer: 'Відкрити тренажер на весь екран',
     tallWindow: 'Високе вікно',
@@ -883,8 +992,10 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     emptyVocabSaveBtn: 'У словник',
     emptyVocabOrPress: 'або натисніть',
     allCaughtUp: 'Усе повторено!',
-    completedReviews: (count: number) => `Повторено карток за сесію: ${count}. `,
-    savedCardsCount: (count: number) => `У цій колоді збережено карток: ${count}.`,
+    completedReviews: (count: number) =>
+      `Пройдено ${count} ${pluralizeUk(count, 'повторення', 'повторення', 'повторень')} за сесію. `,
+    savedCardsCount: (count: number) =>
+      `У цій колоді ${count} ${pluralizeUk(count, 'збережена картка', 'збережені картки', 'збережених карток')}.`,
     practiceAllAnyway: 'Повторити всі картки',
     freePractice: 'Вільна практика',
     dueQueue: 'Черга повторення',
@@ -896,7 +1007,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     ratingHard: 'Важко',
     ratingGood: 'Добре',
     ratingEasy: 'Легко',
-    searchPlaceholder: 'Пошук слова, перекладу, речення, відео...',
+    searchPlaceholder: 'Пошук...',
     filterAll: 'Усі',
     filterDue: 'До повтору',
     filterNew: 'Нові',
@@ -917,9 +1028,16 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
       `Експорт до Anki завершено: додано ${added}, пропущено дублікатів ${skipped}.`,
     ankiExportFailed: 'Помилка експорту AnkiConnect',
 
-    // Settings — Platform Modules
-    platformModules: 'Модулі платформ',
-    modularSystem: 'Модульна система',
+    // Settings — Platforms & Sites
+    platformsAndSites: 'Платформи та сайти',
+    universalEngineTitle: 'Universal Player Engine',
+    universalEngineDesc: 'PlayerJS · JW Player · Video.js · Plyr · HTML5',
+    enabledSitesTitle: 'Підключені сайти',
+    removeSiteBtn: 'Видалити',
+    removeSiteAria: (hostname: string) => `Видалити ${hostname}`,
+    noCustomSitesHint:
+      'Ще немає підключених сайтів — відкрийте будь-який сайт із відео та натисніть «Увімкнути» зверху.',
+    removeSiteFailed: (hostname: string) => `Не вдалося видалити ${hostname}`,
     builtInBadge: 'Вбудовано',
     activeBadge: 'Активний',
     disabledBadge: 'Вимкнено',
@@ -932,20 +1050,23 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
 
     // Settings — App Language
     appLanguageTitle: 'Мова застосунку',
-    appLanguageDesc: 'Мова інтерфейсу (системні логи завжди англійською)',
 
     // Settings — Mini-Tabs & Group Headings
     subTabGeneral: 'Загальні',
-    subTabStyle: 'Стиль',
     subTabPlayer: 'Плеєр',
-    subTabKeys: 'Клавіші',
-    subTabIntegrations: 'AI · Anki',
+    subTabAppearance: 'Стиль і клавіші',
+    subTabAiSync: 'AI і хмара',
+    addLanguageBtn: '+ Додати мову',
+    removeLanguageAria: (label: string) => `Видалити ${label}`,
+    advancedPlaybackTitle: 'Розширене відтворення',
+    trainerFiltersBtn: 'Фільтри',
+    trainerFiltersLangLabel: 'Мова колоди',
+    trainerFiltersModeLabel: 'Режим тренування',
+    trainerFiltersSourceLabel: 'Джерело',
     livePreviewLabel: 'Живий перегляд',
     trackSizesTitle: 'Розмір доріжок (px)',
     typographyTitle: 'Типографіка та підкладка',
     behaviorTogglesTitle: 'Поведінка плеєра',
-    primaryShort: 'Ориг',
-    transShort: 'Пер.',
     primaryTrackTitle: 'Оригінал',
     transTrackTitle: 'Переклад',
     primaryTrackHint: 'Розмір основної доріжки (12–56px). Клік по числу — скинути на 20px.',
@@ -954,35 +1075,19 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     resetTo17px: 'Скинути на 17px',
 
     // Settings — Appearance & Subtitles
-    appearanceSubtitles: 'Оформлення та субтитри',
     colorTheme: 'Кольорова тема',
     popupScaleTitle: 'Масштаб віджета',
-    popupScaleHint: 'Масштабує вікно й текст незалежно від шрифту браузера',
     subtitleFontSize: 'Розмір шрифту субтитрів',
-    standardLabel: 'Стандарт',
     overlayOpacity: 'Прозорість підкладки субтитрів',
-    transparentLabel: 'Прозорий',
-    solidLabel: 'Щільний',
     activeListeningTitle: 'Режим тренування слуху (Active Listening)',
     modeNormal: 'Звичайний',
-    modeNormalDesc: 'Завжди видимі',
     modeBlur: 'Розмиття',
-    modeBlurDesc: 'Наведення або Alt',
-    modeStealth: 'Скритий',
-    modeStealthDesc: 'Лише клавіша Alt',
+    modeStealth: 'Прихований',
     controlsScaleTitle: 'Розмір верхньої панелі',
-    controlsCompact: 'Компактний (S · 85%)',
-    controlsStandard: 'Стандартний (M · 100%)',
-    controlsLarge: 'Великий (L · 125%)',
-    controlsMax: 'Максимальний (XL · 150%)',
     subtitlePosition: 'Позиція субтитрів',
-    posCustom: (x: number, y: number) => `Зміщено (${x}%, ${y}%)`,
-    posDefault: 'По центру знизу (за замовчуванням)',
     resetBtn: 'Скинути',
-    dragHint: 'Перетягуйте мишею',
 
     // Settings — Languages & Behavior
-    langAndBehavior: 'Мови та керування плеєром',
     translationDirection: 'Напрямок перекладу',
     reverseTag: 'Реверс',
     smartSwitchTag: 'Розумний',
@@ -997,7 +1102,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     toggleDual: 'Показувати подвійні (перекладені) субтитри',
     toggleAutoHide: 'Автоприховування панелі при бездіяльності',
     toggleAltHold: 'Автопауза при утриманні Alt (продовження при відпусканні)',
-    toggleAutoPauseCue: 'Автопауза в кінці кожної репліки субтитрів',
     togglePauseOnWord: 'Пауза при кліку на слово (для перекладу)',
     pauseTimerTitle: 'Таймер зняття автопаузи',
     offLabel: 'Вимк',
@@ -1007,13 +1111,11 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     // Settings — Hotkeys
     hotkeysTitle: 'Гарячі клавіші',
     hotkeysResetTitle: 'Скинути всі гарячі клавіші за замовчуванням',
-    keyConflict: 'Конфлікт клавіш',
     pressKey: 'Натисніть клавішу...',
     clearHotkey: 'Очистити клавішу',
 
     // Settings — Translation Provider
     subtitleTranslationTitle: 'Переклад субтитрів',
-    subtitleTranslationDesc: 'Спільний провайдер для всіх відеоплатформ',
     myMemoryEmailLabel: 'Контактний email — необовʼязково',
     myMemoryEmailPlaceholder: 'Email для ліміту 50 000 символів/день',
     deeplKeyPlaceholder: 'Введіть ключ DeepL API Free',
@@ -1031,12 +1133,12 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     notInList: 'немає у списку',
     refreshModels: 'Оновити список моделей (GET /models)',
     chooseBtn: 'Обрати',
-    fallbackModelLabel: 'Резервна модель (при 503 / 429)',
+    fallbackModelLabel: 'Резервна модель',
     doNotUse: 'Не використовувати',
     currentTag: 'поточна',
     fallbackPlaceholder: 'Опціонально (напр. gemini-3.8-flash-lite / gpt-4o)',
     fallbackHint:
-      'Якщо основна модель перевантажена (503/429), запит автоматично піде на цю модель.',
+      'Використовується автоматично, якщо основна модель тимчасово перевантажена.',
     resolvedEndpoint: 'Кінцевий URL:',
     testLlmBtn: 'Перевірити підключення LLM',
     llmPermissionDenied: (origin: string) => `Дозвіл доступу до хоста ${origin} відхилено.`,
@@ -1046,7 +1148,7 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     testAnkiBtn: 'Перевірити AnkiConnect',
     ankiConnected: (version: number) => `Підключено · AnkiConnect v${version}`,
     cacheCleared: 'Кеш очищено ✓',
-    clearCacheBtn: 'Очистити IDB кеш',
+    clearCacheBtn: 'Очистити кеш перекладів',
 
     // PlayerControls
     disableExt: 'Вимкнути Lang AI',
@@ -1108,8 +1210,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     wordClickPauseTitle: (on: boolean) => `Пауза при кліку по слову: ${on ? 'Увімк' : 'Вимк'}`,
     wordClickPauseOnDesc: 'Відео ставиться на паузу при кліку на слово. Натисніть, щоб вимкнути.',
     wordClickPauseOffDesc: 'Відео продовжує грати при кліку на слово. Натисніть, щоб увімкнути.',
-    fontSizeTitle: 'Розмір субтитрів',
-    transSizeTitle: 'Розмір перекладу',
     fontFamilyTitle: 'Шрифт',
     fontWeightTitle: 'Накреслення',
     weightNormal: 'Звичайний',
@@ -1193,18 +1293,16 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     trainerClassicBadge: 'Картка',
     trainerCheckBtn: 'Перевірити',
     trainerHintLetterBtn: '+1 літера',
-    trainerNextCardBtn: 'Далі (Enter)',
     trainerTypeAnswerPlaceholder: 'Введіть слово або фразу…',
     trainerFillMissingPlaceholder: 'Заповніть пропущені літери…',
     trainerExactFeedback: 'Правильно!',
-    trainerTypoFeedback: 'Майже вірно (опечатка) — рекомендовано «Важко»',
+    trainerTypoFeedback: 'Майже правильно (одрук) — рекомендовано «Важко»',
     trainerWrongFeedback: 'Неточно — картку додано ще раз у цю сесію',
     trainerSynonymFeedback: (synonym: string, firstLetter: string) =>
-      `«${synonym}» — вірний синонім! Спробуйте збережене слово на літеру «${firstLetter}…».`,
+      `«${synonym}» — правильний синонім! Спробуйте збережене слово на літеру «${firstLetter}…».`,
     trainerAcceptAlternativeBtn: 'Прийняти альтернативу',
     trainerTryAgainHint: 'Безкоштовна повторна спроба',
     trainerSynonymsLabel: 'Синоніми:',
-    trainerRecommendedTag: 'рек',
 
     // Speed & Adaptive Pause controls
     playbackSpeed: 'Швидкість відтворення',
@@ -1219,9 +1317,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     adaptivePauseDesc: 'Розраховує тривалість автопаузи залежно від довжини субтитра',
     adaptivePauseMultiplier: 'Множник тривалості',
     playbackRateFallbackHint: 'Плеєр обмежує зміну швидкості — активний адаптивний автопауз',
-    keybindDecreaseSpeed: 'Зменшити швидкість відтворення',
-    keybindIncreaseSpeed: 'Збільшити швидкість відтворення',
-    keybindResetSpeed: 'Скинути швидкість відтворення',
 
     // QuickWordCard
     quickCardTitle: 'Швидка картка слова',
@@ -1229,14 +1324,13 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     pronunciation: 'Вимова',
     wordForms: 'Форми',
     synonymsLabel: 'Синоніми',
-    fsrsMetrics: 'FSRS',
+    fsrsMetrics: 'Памʼять',
     masteryLevel: 'РІВ',
     nextReview: 'Наступний повтор',
     noAcademicEntry: 'Офлайн або статтю словника не знайдено',
     loadingLexicon: 'Завантаження словника...',
 
     // Cloud Account & Sync settings
-    tabCloud: 'Хмара',
     cloudAccountTitle: 'Хмарний акаунт і синхронізація',
     cloudAccountDesc: 'Увійдіть для синхронізації словника, історії перегляду та доступу до академічного словника',
     emailLabel: 'Електронна пошта',
@@ -1277,7 +1371,6 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerRepeatCue: 'Повторити поточну репліку',
     playerNextCue: 'Наступна репліка',
     playerQuality: 'Якість відео',
-    playerQualityAuto: 'Авто',
     playerPip: 'Картинка в картинці',
     playerExitPip: 'Вийти з картинки в картинці',
     playerTheater: 'Режим кінотеатру',
@@ -1297,12 +1390,93 @@ export const UI_TRANSLATIONS: Record<UiLanguage, UiTranslationStrings> = {
     playerWaitingLabel: 'Активно · очікування відеоплеєра',
     builtInPlatformActive: (serviceName: string) => `Активний модуль: ${serviceName}`,
     iframeDetectedHint: (iframeHost: string) =>
-      `Знайдено плеєр у зовнішньому iframe (${iframeHost})`,
+      `Знайдено вбудований відеоплеєр на ${iframeHost}`,
     allowIframeBtn: (iframeHost: string) => `Дозволити ${iframeHost}`,
-    toggleSiteDomainLabel: (hostname: string) => `Перемкнути універсальний плеєр на ${hostname}`
+    toggleSiteDomainLabel: (hostname: string) => `Перемкнути універсальний плеєр на ${hostname}`,
+
+    // Wave 2 — Export dropdown, plain-language metrics, onboarding & Trainer help
+    exportBtn: 'Експорт',
+    exportMenuLabel: 'Експорт словника',
+    exportingLabel: 'Експорт...',
+    selfHostedServerTitle: 'Власний сервер (Додатково)',
+    reviewsMetricLabel: 'повторень',
+    retentionMetricLabel: 'стійкість',
+    difficultyMetricLabel: 'складність',
+    daysShort: 'д',
+    emptyLangDeckTitle: (lang: string) => `Ще немає карток для «${lang}»`,
+    emptyLangDeckDesc: 'Перемкніться на всі мови або збережіть слова під час перегляду цією мовою.',
+    switchToMixBtn: 'Показати всі мови',
+    quickStartStep1: 'Відкрийте будь-яке відео із субтитрами',
+    quickStartStep2: 'Клікніть по незнайомому слову чи фразі для перекладу',
+    quickStartStep3: 'Натисніть S, щоб додати слово в чергу повторень',
+    quickStartSettingsBtn: 'Налаштувати мови',
+    trainerHelpTitle: 'Довідка тренажера',
+    trainerHelpShortcutsHeading: 'Клавіші керування',
+    trainerHelpLevelsHeading: 'Рівні засвоєння (Авто)',
+    trainerHelpShortcutReveal: 'Показати відповідь',
+    trainerHelpShortcutRecommend: 'Прийняти рекомендовану оцінку',
+    trainerHelpShortcutRate: 'Оцінити: Знову / Важко / Добре / Легко',
+    trainerHelpLevel1Desc: 'L1 · Впізнавання (вибір із 4 варіантів)',
+    trainerHelpLevel2Desc: 'L2 · Частковий ввід (перша й остання літери)',
+    trainerHelpLevel3Desc: 'L3 · Активне пригадування (повне слово)',
+
+    // Wave 3 — Hardening, a11y, Undo, sort, guards & uk parity
+    stateNew: 'Нове',
+    stateLearning: 'Вивчається',
+    stateReview: 'Повторення',
+    stateRelearning: 'Повторне вивчення',
+    cardDeletedToast: (word: string) => `Видалено «${word}»`,
+    undoBtn: 'Скасувати',
+    loadWorkspaceError: 'Не вдалося завантажити дані з локального сховища.',
+    saveErrorBanner: 'Не вдалося зберегти зміни. Спробуйте ще раз.',
+    trainerRevealBtn: 'Показати',
+    trainerUndoBtn: 'Назад',
+    trainerHelpShortcutUndo: 'Скасувати останню оцінку',
+    clearSearchAria: 'Очистити пошук',
+    resetFiltersBtn: 'Скинути фільтри',
+    emptyVocabListHint: 'Зберігайте слова під час перегляду відео, щоб наповнити свій словник.',
+    sortLabel: 'Сортування карток',
+    sortNewest: 'Найновіші',
+    sortDueFirst: 'Спочатку до повтору',
+    sortAZ: 'А–Я',
+    confirmActionBtn: 'Підтвердити',
+    cancelBtn: 'Скасувати',
+    signOutLocalNote: 'Збережений словник залишиться на цьому пристрої.',
+    keyConflictWith: (actionTitle: string) => `Конфлікт із: ${actionTitle}`,
+    recordingKeyAnnouncement: (actionTitle: string) =>
+      `Запис клавіші для «${actionTitle}». Натисніть клавішу або Escape для скасування.`,
+    moreIframes: (count: number) => `ще +${count}`,
+    checkingSiteStatus: 'Перевірка активної вкладки…',
+    disableSiteFailed: 'Не вдалося вимкнути сайт',
+    minShort: 'мін',
+    maxShort: 'макс',
+    modelsFetchFailed: 'Не вдалося завантажити список моделей',
+    llmConnectFailed: 'Помилка підключення до LLM',
+    connectionFailed: 'Помилка підключення',
+    authFailed: 'Помилка автентифікації',
+    primaryNavLabel: 'Основні розділи',
+    settingsNavLabel: 'Розділи налаштувань',
+    sourceFilterNavLabel: 'Джерела платформ',
+    statusFilterNavLabel: 'Статус словника'
   }
 };
 
 export function getUiStrings(lang?: UiLanguage): UiTranslationStrings {
   return lang === 'uk' ? UI_TRANSLATIONS.uk : UI_TRANSLATIONS.en;
+}
+
+export function getLocalizedCardStateLabel(state: number, lang?: UiLanguage): string {
+  const t = getUiStrings(lang);
+  switch (state) {
+    case 0:
+      return t.stateNew;
+    case 1:
+      return t.stateLearning;
+    case 2:
+      return t.stateReview;
+    case 3:
+      return t.stateRelearning;
+    default:
+      return t.stateNew;
+  }
 }

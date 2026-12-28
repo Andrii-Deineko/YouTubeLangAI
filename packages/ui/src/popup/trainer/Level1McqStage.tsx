@@ -51,6 +51,7 @@ export function Level1McqStage({
         <button
           key={`${opt.text}-${idx}`}
           type="button"
+          title={opt.text}
           disabled={disabled}
           onClick={() => onSelect(opt)}
           style={{
@@ -60,7 +61,7 @@ export function Level1McqStage({
           }}
           className="group flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition hover:border-[var(--ytai-accent)] hover:bg-[rgba(var(--ytai-accent-rgb),0.14)] disabled:opacity-50 cursor-pointer"
         >
-          <span className="truncate">{opt.text}</span>
+          <span className="line-clamp-2 break-words leading-snug">{opt.text}</span>
           <span
             className="shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px]"
             style={{

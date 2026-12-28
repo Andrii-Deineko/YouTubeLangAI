@@ -8,6 +8,9 @@ import {
 import {
   detectLanguageFromLabel,
   detectLanguageFromLabelAndCues,
+  isAllowedSubtitleTrackMeta,
+  isNonSubtitleUrl,
+  isNonSubtitleVttContent,
   isSameBaseLang,
   parseSubtitles
 } from '@langai/subtitle-kit';
@@ -93,11 +96,11 @@ function isJwOffEntry(item: JwCaptionEntry | undefined): boolean {
 
 function isCaptionPlaylistTrack(tr: JwPlaylistTrack | undefined): tr is JwPlaylistTrack {
   if (!tr || typeof tr.file !== 'string' || !tr.file.trim()) return false;
-  const kind = (tr.kind ?? '').trim().toLowerCase();
-  if (kind && kind !== 'captions' && kind !== 'subtitles' && kind !== 'text') {
-    return false;
-  }
-  return true;
+  if (isNonSubtitleUrl(tr.file)) return false;
+  return isAllowedSubtitleTrackMeta(
+    { kind: tr.kind, label: tr.label },
+    { allowEmptyKind: true, allowTextKind: true }
+  );
 }
 
 function resolveJwActiveCaption(
@@ -168,8 +171,17 @@ function findShowingDomTrackUrl(): string | null {
     const trackEls = Array.from(document.querySelectorAll<HTMLTrackElement>('video track, track'));
     for (const tr of trackEls) {
       if (tr.track?.mode === 'showing') {
+        const kind = (tr.kind || tr.getAttribute('kind') || '').trim().toLowerCase();
+        if (
+          !isAllowedSubtitleTrackMeta(
+            { kind, label: tr.label, id: tr.id },
+            { allowEmptyKind: true }
+          )
+        ) {
+          continue;
+        }
         const src = tr.src || tr.getAttribute('src') || '';
-        if (src) return src;
+        if (src && !isNonSubtitleUrl(src)) return src;
       }
     }
   } catch {
@@ -398,6 +410,7 @@ export const jwplayerPlugin: PlayerPlugin = {
     ): void => {
       try {
         const resolvedUrl = new URL(track.url, window.location.href).href;
+        if (isNonSubtitleUrl(resolvedUrl)) return;
         if (!forceReset && resolvedUrl === lastPostedSubUrl) return;
         lastPostedSubUrl = resolvedUrl;
         const reqGen = navGeneration;
@@ -410,6 +423,9 @@ export const jwplayerPlugin: PlayerPlugin = {
           .then((res) => (res.ok ? res.text() : ''))
           .then((rawText) => {
             if (disposed || reqGen !== navGeneration) return;
+            if (rawText && isNonSubtitleVttContent(rawText)) {
+              return;
+            }
             if (isValidCueBody(rawText)) {
               const cues = parseSubtitles(rawText);
               if (cues.length > 0) {
@@ -486,6 +502,15 @@ export const jwplayerPlugin: PlayerPlugin = {
         const candidates: CandidateCaptionTrack[] = [];
         const addCandidate = (candidate: CandidateCaptionTrack): void => {
           if (!candidate.url || typeof candidate.url !== 'string') return;
+          if (isNonSubtitleUrl(candidate.url)) return;
+          if (
+            !isAllowedSubtitleTrackMeta(
+              { kind: candidate.kind, label: candidate.label },
+              { allowEmptyKind: true, allowTextKind: true }
+            )
+          ) {
+            return;
+          }
           const existing = candidates.find((c) => urlsMatchCaptionTrack(c.url, candidate.url));
           if (existing) {
             if (candidate.active) existing.active = true;
@@ -736,8 +761,17 @@ export const jwplayerPlugin: PlayerPlugin = {
         const candidates: CandidateCaptionTrack[] = [];
         let showingUrl: string | null = null;
         for (const tr of Array.from(trackEls)) {
+          const kind = (tr.kind || tr.getAttribute('kind') || '').trim().toLowerCase();
+          if (
+            !isAllowedSubtitleTrackMeta(
+              { kind, label: tr.label, id: tr.id },
+              { allowEmptyKind: true }
+            )
+          ) {
+            continue;
+          }
           const src = tr.src || tr.getAttribute('src') || '';
-          if (!src) continue;
+          if (!src || isNonSubtitleUrl(src)) continue;
           const isShowing = tr.track?.mode === 'showing';
           if (isShowing && !showingUrl) {
             showingUrl = src;
@@ -746,7 +780,7 @@ export const jwplayerPlugin: PlayerPlugin = {
             url: src,
             label: tr.label || undefined,
             language: tr.srclang || undefined,
-            kind: tr.kind || undefined,
+            kind: kind || undefined,
             active: isShowing,
             isDefault: Boolean(tr.default)
           });

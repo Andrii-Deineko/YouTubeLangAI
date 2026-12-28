@@ -580,7 +580,7 @@ export function WordPopup({
       ref={popupRef}
       className="pointer-events-auto absolute z-30 flex flex-col overflow-hidden w-[380px] sm:w-[420px] max-w-[calc(100%-24px)] rounded-2xl p-3 sm:p-3.5 shadow-2xl transition-all"
       style={{
-        backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.96)',
+        backgroundColor: 'rgba(var(--ytai-bg-rgb), 0.9)',
         borderColor: 'var(--ytai-border)',
         borderWidth: '1px',
         borderStyle: 'solid',
@@ -755,7 +755,9 @@ export function WordPopup({
               <span>{t.translating}</span>
             </div>
           ) : quickError ? (
-            <div className="text-xs text-rose-400">{quickError}</div>
+            <div className="text-xs" style={{ color: 'var(--ytai-trainer-error)' }} role="alert">
+              {quickError}
+            </div>
           ) : quickResult ? (
             <div>
               <div className="flex items-center justify-between gap-2">

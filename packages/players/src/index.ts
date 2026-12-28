@@ -26,6 +26,7 @@ export { isVideoVisible } from './shared/dom';
 export {
   getNativeFetch,
   isNetworkInterceptorInstalled,
+  isSubtitleCandidateUrl,
   isValidCueBody,
   subscribeNetworkSubtitles
 } from './probes/networkInterceptor';

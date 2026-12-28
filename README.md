@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/logo.svg" alt="YouTube Lang AI Logo" width="96" height="96" />
+  <img src="./assets/logo.svg" alt="YouTube Lang AI — Dual Monolith Logo" width="96" height="96" />
   <h1>YouTube Lang AI</h1>
   <p><strong>Contextual AI Subtitles, Active Listening &amp; FSRS Vocabulary Trainer for YouTube</strong></p>
 

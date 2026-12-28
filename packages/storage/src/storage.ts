@@ -257,16 +257,6 @@ function parseLLMConfig(obj: Record<string, unknown>): LLMConfig {
 function parseEnabledServices(obj: Record<string, unknown>): Record<string, boolean> {
   const enabledServices: Record<string, boolean> = { ...DEFAULT_SETTINGS.enabledServices };
 
-  if (typeof obj.cinemaModuleEnabled === 'boolean') {
-    enabledServices.urplay = obj.cinemaModuleEnabled;
-    enabledServices.hdrezka = obj.cinemaModuleEnabled;
-    enabledServices.hianime = obj.cinemaModuleEnabled;
-  }
-
-  if (typeof obj.netflixModuleEnabled === 'boolean') {
-    enabledServices.netflix = obj.netflixModuleEnabled;
-  }
-
   const rawServices = asRecord(obj.enabledServices);
   for (const [serviceId, enabled] of Object.entries(rawServices)) {
     if (typeof enabled === 'boolean') {
@@ -672,18 +662,15 @@ function inferLegacyCardSource(rawCard: Record<string, unknown>): {
         ? rawCard.sourceLabel.trim()
         : src === 'youtube'
           ? 'YouTube'
-          : src === 'netflix'
-            ? 'Netflix'
+          : src === 'universal'
+            ? 'Universal'
             : src;
     return { source: src, sourceLabel: label };
   }
 
   const videoId = typeof rawCard.videoId === 'string' ? rawCard.videoId : '';
-  if (videoId.includes('rezka')) return { source: 'hdrezka', sourceLabel: 'HDRezka' };
-  if (videoId.includes('anime')) return { source: 'hianime', sourceLabel: 'HiAnime' };
-  if (videoId.includes('netflix')) return { source: 'netflix', sourceLabel: 'Netflix' };
-  if (videoId.includes('cinema') || videoId.includes('/')) {
-    return { source: 'cinema', sourceLabel: 'Cinema' };
+  if (videoId.includes('/')) {
+    return { source: 'universal', sourceLabel: 'Universal' };
   }
   return { source: 'youtube', sourceLabel: 'YouTube' };
 }

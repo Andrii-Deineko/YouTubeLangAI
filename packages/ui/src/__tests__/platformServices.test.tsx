@@ -253,12 +253,12 @@ describe('@langai/ui PlatformServicesProvider, WordPopup, QuickWordCard, and cle
       translation: 'вікно',
       contextSentence: 'Öppna fönstret.',
       contextTranslation: 'Відчини вікно.',
-      videoId: 'ur-10',
-      videoTitle: 'UR Play',
+      videoId: 'stream-10',
+      videoTitle: 'Stream Show',
       timestampSec: 12,
       sourceLang: 'sv',
       nativeLang: 'uk',
-      source: 'urplay'
+      source: 'universal'
     });
 
     await act(async () => {
@@ -340,12 +340,25 @@ describe('@langai/ui PlatformServicesProvider, WordPopup, QuickWordCard, and cle
     });
     await flushAsyncEffects();
 
-    const searchInput = hostEl.querySelector('input[type="text"]');
-    const langSelect = hostEl.querySelector('select');
+    const searchInput = hostEl.querySelector<HTMLInputElement>('input[type="text"]');
+    const selects = Array.from(hostEl.querySelectorAll('select'));
     const statusTabs = Array.from(hostEl.querySelectorAll('button[role="tab"]'));
 
-    expect(searchInput).toBeTruthy();
-    expect(langSelect).toBeTruthy();
+    expect(searchInput?.placeholder).toBe('Search...');
+    expect(selects).toHaveLength(3);
+    expect(selects[0]?.textContent).toContain('All langs');
+    expect(Array.from(selects[1]?.options ?? []).map((o) => o.text)).toEqual([
+      'All',
+      'Due',
+      'New',
+      'Learning',
+      'Review'
+    ]);
+    expect(Array.from(selects[2]?.options ?? []).map((o) => o.text)).toEqual([
+      'Newest',
+      'Due first',
+      'A–Z'
+    ]);
     expect(statusTabs.map((b) => b.textContent)).toEqual([
       'All',
       'Due',

@@ -134,6 +134,7 @@ export interface VideoControllerCallbacks {
   onPlaybackStateChange?: (snapshot: PlayerPlaybackSnapshot) => void;
   isIntegratedChromeActive?: () => boolean;
   isPlayerHoveredOrFocused?: () => boolean;
+  onIntegratedCommandStarted?: (commandName: 'play' | 'pause' | 'seek') => void;
   onIntegratedCommandError?: (commandName: string, error: unknown) => void;
   onIntegratedCommandIssued?: (
     commandName: 'play' | 'pause' | 'seek',
@@ -162,6 +163,8 @@ export class VideoController {
   private controlAdapter: PlayerControlAdapter | null = null;
   private playerContainer: HTMLElement | null = null;
   private buffering = false;
+  private playbackCommandSeq = 0;
+  private suppressedMediaKeyCodes = new Set<string>();
   private externalMetadata: PlayerMetadataPayload = {};
 
   constructor(callbacks: VideoControllerCallbacks) {
@@ -180,6 +183,16 @@ export class VideoController {
       { capture: true, signal: controller.signal }
     );
     window.addEventListener(
+      'keypress',
+      (e: KeyboardEvent) => {
+        if (e.code && this.suppressedMediaKeyCodes.has(e.code)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      },
+      { capture: true, signal: controller.signal }
+    );
+    window.addEventListener(
       'keyup',
       (e: KeyboardEvent) => this.handleKeyUp(e),
       { capture: true, signal: controller.signal }
@@ -187,6 +200,7 @@ export class VideoController {
     window.addEventListener(
       'blur',
       () => {
+        this.suppressedMediaKeyCodes.clear();
         if (this.isHoldingKey) {
           this.isHoldingKey = false;
           this.callbacks.onAltKeyChange(false);
@@ -474,17 +488,32 @@ export class VideoController {
   public async play(): Promise<boolean> {
     if (!this.video) return false;
     this.clearPauseTimer();
+    const seq = ++this.playbackCommandSeq;
+    this.callbacks.onIntegratedCommandStarted?.('play');
     try {
       if (this.controlAdapter) {
         const result = await this.controlAdapter.play();
-        this.callbacks.onIntegratedCommandIssued?.('play', { paused: false });
+        if (seq === this.playbackCommandSeq) {
+          this.callbacks.onIntegratedCommandIssued?.('play', { paused: false });
+        }
         return result;
       }
       await this.video.play();
-      this.callbacks.onIntegratedCommandIssued?.('play', { paused: false });
+      if (seq === this.playbackCommandSeq) {
+        this.callbacks.onIntegratedCommandIssued?.('play', { paused: false });
+      }
       return true;
     } catch (err) {
-      if (this.callbacks.isIntegratedChromeActive?.() && this.controlAdapter) {
+      // Rapid Space play/pause toggles abort in-flight video.play() promises; never treat AbortError as a fatal adapter failure
+      const isBenignAbort =
+        (typeof DOMException !== 'undefined' && err instanceof DOMException && err.name === 'AbortError') ||
+        (typeof err === 'object' && err !== null && (err as { name?: unknown }).name === 'AbortError');
+      if (
+        !isBenignAbort &&
+        seq === this.playbackCommandSeq &&
+        this.callbacks.isIntegratedChromeActive?.() &&
+        this.controlAdapter
+      ) {
         this.callbacks.onIntegratedCommandError?.('play', err);
       }
       return false;
@@ -494,6 +523,8 @@ export class VideoController {
   public pause(): void {
     if (!this.video) return;
     this.clearPauseTimer();
+    this.playbackCommandSeq += 1;
+    this.callbacks.onIntegratedCommandStarted?.('pause');
     try {
       if (this.controlAdapter) {
         this.controlAdapter.pause();
@@ -718,6 +749,7 @@ export class VideoController {
     this.clearPauseTimer();
     const initialTimeSec = this.video.currentTime;
     const clamped = Math.max(0, timeSec);
+    this.callbacks.onIntegratedCommandStarted?.('seek');
     try {
       if (this.controlAdapter) {
         this.controlAdapter.seekTo(clamped);
@@ -1200,6 +1232,7 @@ export class VideoController {
       if (e.code === 'Space' && this.isInteractiveControlEvent(e)) {
         return;
       }
+      this.suppressedMediaKeyCodes.add(e.code);
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.repeat) {
@@ -1213,6 +1246,7 @@ export class VideoController {
     }
 
     if (e.code === 'ArrowLeft') {
+      this.suppressedMediaKeyCodes.add(e.code);
       e.preventDefault();
       e.stopImmediatePropagation();
       this.stepTime(-5);
@@ -1220,6 +1254,7 @@ export class VideoController {
     }
 
     if (e.code === 'ArrowRight') {
+      this.suppressedMediaKeyCodes.add(e.code);
       e.preventDefault();
       e.stopImmediatePropagation();
       this.stepTime(5);
@@ -1227,6 +1262,7 @@ export class VideoController {
     }
 
     if (e.code === 'KeyJ') {
+      this.suppressedMediaKeyCodes.add(e.code);
       e.preventDefault();
       e.stopImmediatePropagation();
       this.stepTime(-10);
@@ -1234,6 +1270,7 @@ export class VideoController {
     }
 
     if (e.code === 'KeyL') {
+      this.suppressedMediaKeyCodes.add(e.code);
       e.preventDefault();
       e.stopImmediatePropagation();
       this.stepTime(10);
@@ -1244,6 +1281,7 @@ export class VideoController {
       const allowVolumeKeys =
         isDocumentFullscreen() || Boolean(this.callbacks.isPlayerHoveredOrFocused?.());
       if (allowVolumeKeys && this.video) {
+        this.suppressedMediaKeyCodes.add(e.code);
         e.preventDefault();
         e.stopImmediatePropagation();
         const delta = e.code === 'ArrowUp' ? 0.05 : -0.05;
@@ -1254,6 +1292,7 @@ export class VideoController {
     }
 
     if (e.code === 'KeyM') {
+      this.suppressedMediaKeyCodes.add(e.code);
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.repeat) {
@@ -1263,6 +1302,7 @@ export class VideoController {
     }
 
     if (e.code === 'KeyF') {
+      this.suppressedMediaKeyCodes.add(e.code);
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.repeat) {
@@ -1272,6 +1312,12 @@ export class VideoController {
   }
 
   private handleKeyUp(e: KeyboardEvent): void {
+    if (e.code && this.suppressedMediaKeyCodes.has(e.code)) {
+      this.suppressedMediaKeyCodes.delete(e.code);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     const keybindings = this.callbacks.getKeybindings
       ? this.callbacks.getKeybindings()
       : DEFAULT_KEYBINDINGS;

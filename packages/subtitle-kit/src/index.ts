@@ -19,6 +19,16 @@ export {
 } from './splitter';
 
 export {
+  isNonSubtitleCueText,
+  hasNonSubtitleCue,
+  isNonSubtitleVttContent,
+  isNonSubtitleUrl,
+  isAllowedSubtitleTrackMeta,
+  type TrackFilterMeta,
+  type TrackFilterOptions
+} from './nonSubtitleFilter';
+
+export {
   parseTimestampToSeconds,
   parseVtt,
   parseSrt,

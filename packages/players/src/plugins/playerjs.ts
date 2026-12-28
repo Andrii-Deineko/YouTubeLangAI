@@ -16,6 +16,8 @@ import {
   cleanSubtitleText,
   convertSubtitleLnsToPlayerJs,
   detectLanguageFromLabelAndCues,
+  isNonSubtitleUrl,
+  isNonSubtitleVttContent,
   parsePlayerJsSubtitleString,
   parseSubtitles,
   unescapeString
@@ -873,7 +875,9 @@ export const playerjsPlugin: PlayerPlugin = {
 
     const emitPlayerJsManifest = (playerJsString: string, resetPrevious: boolean): void => {
       if (disposed) return;
-      const tracks = parsePlayerJsSubtitleString(playerJsString, window.location?.href);
+      const tracks = parsePlayerJsSubtitleString(playerJsString, window.location?.href).filter(
+        (t) => !isNonSubtitleUrl(t.url)
+      );
       if (tracks.length === 0) {
         if (resetPrevious) {
           ctx.emitTracks({ resetPrimaryCues: true, availableTracks: [] });
@@ -902,6 +906,9 @@ export const playerjsPlugin: PlayerPlugin = {
           .then((res) => (res.ok ? res.text() : ''))
           .then((rawText) => {
             if (disposed || reqGen !== navGeneration) return;
+            if (rawText && isNonSubtitleVttContent(rawText)) {
+              return;
+            }
             if (isValidCueBody(rawText)) {
               const cues = parseSubtitles(rawText);
               if (cues.length > 0) {

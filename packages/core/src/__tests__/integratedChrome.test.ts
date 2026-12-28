@@ -10,8 +10,10 @@ import {
 import {
   ChromeModeController,
   VideoController,
+  initContentRunner,
   type ChromeModeEvaluationInput
 } from '../index';
+import { createModuleManager } from '../background/moduleManager';
 
 interface EventTargetMock {
   addEventListener: (
@@ -692,5 +694,261 @@ describe('VideoController integrated playback & hotkeys', () => {
     expect(videoObj.volume).toBeCloseTo(0.55, 2);
 
     controller.destroy();
+  });
+
+  it('ignores benign AbortError and stale play() resolutions during rapid Space spam', async () => {
+    const { winTarget } = stubNodeWindowAndDocument();
+    const videoTarget = createEventTargetMock();
+    const onCommandError = vi.fn();
+    const onCommandIssued = vi.fn();
+
+    let resolvePlay!: (val: boolean) => void;
+    let rejectAbortPlay!: (err: unknown) => void;
+    let playCallCount = 0;
+
+    const videoObj = {
+      paused: true,
+      ended: false,
+      currentTime: 10,
+      duration: 120,
+      volume: 1,
+      muted: false,
+      playbackRate: 1,
+      readyState: 4,
+      isConnected: true,
+      buffered: { length: 0, start: () => 0, end: () => 0 },
+      play: vi.fn(async () => undefined),
+      pause: vi.fn(),
+      addEventListener: videoTarget.addEventListener,
+      removeEventListener: videoTarget.removeEventListener
+    };
+
+    const controller = new VideoController({
+      onTimeUpdate: () => {},
+      onSeeked: () => {},
+      onAltKeyChange: () => {},
+      onRepeatCue: () => true,
+      onPreviousCue: () => true,
+      onNextCue: () => true,
+      onSaveActiveWord: () => false,
+      hasCues: () => false,
+      isAdShowing: () => false,
+      isPopupOpen: () => false,
+      onClosePopup: () => {},
+      shouldPauseOnAltHold: () => false,
+      isOverlayEnabled: () => true,
+      isIntegratedChromeActive: () => true,
+      onIntegratedCommandError: onCommandError,
+      onIntegratedCommandIssued: onCommandIssued
+    });
+
+    controller.setControlAdapter({
+      play: vi.fn(
+        () =>
+          new Promise<boolean>((resolve, reject) => {
+            playCallCount += 1;
+            if (playCallCount === 1) {
+              resolvePlay = resolve;
+            } else {
+              rejectAbortPlay = reject;
+            }
+          })
+      ),
+      pause: vi.fn(() => {
+        videoObj.paused = true;
+      }),
+      togglePlay: vi.fn(async () => true),
+      seekTo: vi.fn(() => true),
+      setVolume: vi.fn(),
+      setMuted: vi.fn()
+    });
+    controller.attach(videoObj as unknown as HTMLVideoElement);
+
+    // 1) Rapid play -> pause where play resolves AFTER pause: stale play must not emit onIntegratedCommandIssued
+    const playPromise1 = controller.play();
+    controller.pause();
+    resolvePlay(true);
+    await playPromise1;
+
+    expect(onCommandError).not.toHaveBeenCalled();
+    expect(onCommandIssued).toHaveBeenCalledTimes(1);
+    expect(onCommandIssued).toHaveBeenCalledWith('pause', { paused: true });
+
+    // 2) Interrupted play rejecting with AbortError must NOT trigger emergency command error
+    const playPromise2 = controller.play();
+    rejectAbortPlay(new DOMException('The play() request was interrupted by a call to pause()', 'AbortError'));
+    await playPromise2;
+
+    expect(onCommandError).not.toHaveBeenCalled();
+
+    // Verify window listener stays alive and suppresses Space keyup so native player never double-toggles
+    const spaceEvt = createKeyEvent('Space');
+    winTarget.dispatch('keydown', spaceEvt);
+    expect(spaceEvt.defaultPrevented).toBe(true);
+
+    const spaceKeyUpEvt = createKeyEvent('Space');
+    winTarget.dispatch('keyup', spaceKeyUpEvt);
+    expect(spaceKeyUpEvt.defaultPrevented).toBe(true);
+    expect(spaceKeyUpEvt.propagationStopped).toBe(true);
+
+    controller.destroy();
+  });
+
+  it('keeps integrated chrome mode stable across rapid Space pause/play spam with async play() promises', async () => {
+    vi.useFakeTimers();
+    const { winTarget } = stubNodeWindowAndDocument();
+    const videoTarget = createEventTargetMock();
+    const chromeController = new ChromeModeController({ onModeChange: () => {} });
+    const { el: container } = createMockContainer(1280, 720);
+
+    const pendingPlays: Array<(ok: boolean) => void> = [];
+    const videoObj = {
+      isConnected: true,
+      duration: 300,
+      currentTime: 25,
+      paused: false,
+      ended: false,
+      seeking: false,
+      volume: 1,
+      muted: false,
+      playbackRate: 1,
+      readyState: 4,
+      disablePictureInPicture: false,
+      buffered: { length: 1, start: () => 0, end: () => 60 },
+      getBoundingClientRect: () => ({ width: 1280, height: 720 }),
+      addEventListener: videoTarget.addEventListener,
+      removeEventListener: videoTarget.removeEventListener
+    };
+
+    chromeController.evaluate({
+      settings: { ...DEFAULT_SETTINGS, enabled: true, playerUiMode: 'auto' },
+      service: createMockService(true),
+      player: createMockPlayer(),
+      container,
+      video: videoObj as unknown as HTMLVideoElement,
+      hostElement: { isConnected: true } as unknown as HTMLElement,
+      isAdShowing: false,
+      currentUrl: new URL('https://example.com/watch?v=123')
+    });
+    expect(chromeController.getMode()).toBe('integrated');
+
+    const controller = new VideoController({
+      onTimeUpdate: () => {},
+      onSeeked: () => {},
+      onAltKeyChange: () => {},
+      onRepeatCue: () => false,
+      onPreviousCue: () => false,
+      onNextCue: () => false,
+      onSaveActiveWord: () => false,
+      hasCues: () => true,
+      isAdShowing: () => false,
+      isPopupOpen: () => false,
+      onClosePopup: () => {},
+      shouldPauseOnAltHold: () => false,
+      isOverlayEnabled: () => true,
+      isIntegratedChromeActive: () => chromeController.getMode() === 'integrated',
+      onIntegratedCommandStarted: (cmd) => chromeController.notifyCommandStarted(cmd),
+      onIntegratedCommandError: (cmd, err) => chromeController.reportCommandException(cmd, err),
+      onIntegratedCommandIssued: (cmd, expected) => {
+        chromeController.verifyCommandEffect(
+          cmd,
+          videoObj as unknown as HTMLVideoElement,
+          expected,
+          () => controller.isBuffering()
+        );
+      }
+    });
+
+    controller.setControlAdapter({
+      play: () => {
+        // HTML5 spec: play() flips video.paused to false synchronously while Promise awaits media pipeline
+        videoObj.paused = false;
+        return new Promise<boolean>((resolve) => {
+          pendingPlays.push(resolve);
+        });
+      },
+      pause: () => {
+        videoObj.paused = true;
+      },
+      togglePlay: async () => true,
+      seekTo: () => true,
+      setVolume: () => {},
+      setMuted: () => {}
+    });
+    controller.attach(videoObj as unknown as HTMLVideoElement);
+
+    // Simulate rapid Space presses where play() resolves >250ms asynchronously (overlapping the 400ms health check)
+    for (let i = 0; i < 6; i++) {
+      // Press Space -> Pause
+      winTarget.dispatch('keydown', createKeyEvent('Space'));
+      winTarget.dispatch('keyup', createKeyEvent('Space'));
+      vi.advanceTimersByTime(180);
+
+      // Press Space -> Play (flips video.paused = false synchronously, resolves 300ms later, past the 400ms mark!)
+      winTarget.dispatch('keydown', createKeyEvent('Space'));
+      winTarget.dispatch('keyup', createKeyEvent('Space'));
+      vi.advanceTimersByTime(260);
+      expect(chromeController.getMode()).toBe('integrated');
+
+      while (pendingPlays.length > 0) {
+        pendingPlays.shift()?.(true);
+      }
+      await Promise.resolve();
+      vi.advanceTimersByTime(120);
+    }
+
+    vi.advanceTimersByTime(1000);
+    expect(chromeController.getMode()).toBe('integrated');
+    expect(chromeController.getFallbackReason()).toBeNull();
+
+    controller.destroy();
+    chromeController.destroy();
+  });
+
+  it('prevents universal Player-First adapter from overriding or registering on static dedicated services', async () => {
+    stubNodeWindowAndDocument();
+    (window as unknown as Record<string, unknown>).location = {
+      href: 'https://www.video-host.test/watch?v=1',
+      hostname: 'www.video-host.test'
+    };
+    const dedicatedDestroySpy = vi.fn();
+    const dedicatedService: ServicePlugin = {
+      ...createMockService(true),
+      id: 'dedicated-video',
+      hostMatches: ['*://*.video-host.test/*', '*://video-host.test/*'],
+      capabilities: {
+        cueSeeking: true,
+        nativeTranslatedTrack: false,
+        dynamicModule: false,
+        integratedPlayerChrome: true
+      },
+      initIsolatedSession: () => dedicatedDestroySpy
+    };
+    const universalService: ServicePlugin = {
+      ...createMockService(false),
+      id: 'universal',
+      hostMatches: [],
+      capabilities: {
+        cueSeeking: true,
+        nativeTranslatedTrack: false,
+        dynamicModule: true,
+        integratedPlayerChrome: false
+      }
+    };
+
+    const cleanupDedicated = initContentRunner(dedicatedService);
+    const cleanupUniversal = initContentRunner(universalService);
+    expect(
+      (window as unknown as Record<string, unknown>).__LANGAI_PRIMARY_SERVICE_ID__
+    ).toBe('dedicated-video');
+
+    cleanupUniversal();
+    expect(dedicatedDestroySpy).not.toHaveBeenCalled();
+
+    const mgr = createModuleManager([dedicatedService]);
+    const res = await mgr.enableCustomDomain('www.video-host.test');
+    expect(res.success).toBe(false);
+
+    cleanupDedicated();
   });
 });

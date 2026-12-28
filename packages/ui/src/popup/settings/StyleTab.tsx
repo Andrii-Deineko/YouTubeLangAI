@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactElement } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type ReactElement } from 'react';
 import { Lock, Minus, Plus, RotateCcw } from 'lucide-react';
 import {
   DEFAULT_SUBTITLE_BOX_SIZE,
@@ -16,11 +16,11 @@ import { MarqueeText } from '../MarqueeText';
 import { ToggleSwitch } from '../ToggleSwitch';
 import {
   activePillStyle,
-  innerCardStyle,
   mutedTextStyle,
   primaryTextStyle,
   sectionCardStyle,
-  segmentedTrackStyle
+  segmentedTrackStyle,
+  statusErrorStyle
 } from './styles';
 
 export interface StyleTabProps {
@@ -30,6 +30,17 @@ export interface StyleTabProps {
 
 export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactElement {
   const t = getUiStrings(settings.uiLanguage);
+  const [pendingReset, setPendingReset] = useState<'size' | 'style' | null>(null);
+  const fontSelectId = useId();
+  const backdropSliderId = useId();
+  const staticBoxId = useId();
+
+  useEffect(() => {
+    if (!pendingReset) return;
+    const timer = window.setTimeout(() => setPendingReset(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [pendingReset]);
+
   const currentTheme = THEMES[settings.theme] || THEMES['midnight-glass'];
   const currentFontSize = settings.subtitleFontSize ?? 20;
   const currentTransFontSize =
@@ -62,14 +73,17 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
           borderColor: 'var(--ytai-border)',
           minHeight: '5.75rem',
           background:
-            'radial-gradient(circle at 22% 28%, rgba(var(--ytai-accent-rgb), 0.16), transparent 52%), linear-gradient(180deg, #11131a 0%, #090a0e 100%)'
+            'radial-gradient(circle at 22% 28%, rgba(var(--ytai-accent-rgb), 0.16), transparent 52%), linear-gradient(180deg, rgba(var(--ytai-bg-rgb), 0.96) 0%, rgba(0, 0, 0, 0.98) 100%)'
         }}
       >
-        <span className="absolute left-2.5 top-2 font-mono text-[0.5625rem] uppercase tracking-wider text-white/55">
+        <span
+          className="absolute left-2.5 top-2 font-mono text-[0.625rem] uppercase tracking-wider"
+          style={mutedTextStyle}
+        >
           {t.livePreviewLabel}
         </span>
         <span
-          className="absolute right-2.5 top-2 rounded-full border px-1.5 py-0.5 font-mono text-[0.5625rem]"
+          className="absolute right-2.5 top-2 rounded-full border px-1.5 py-0.5 font-mono text-[0.625rem]"
           style={{
             backgroundColor: 'var(--ytai-control-bg)',
             borderColor: 'var(--ytai-border)',
@@ -104,7 +118,7 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
           <div
             className="mt-0.5 leading-snug opacity-95"
             style={{
-              color: currentTheme.textSecondary,
+              color: currentTheme.subtitleSecondary,
               fontSize: `${Math.min(18, Math.max(10, Math.round(currentTransFontSize * 0.72)))}px`,
               ...previewOutlineStyle
             }}
@@ -115,7 +129,7 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
       </div>
 
       {/* Color Theme 2x3 Visual Swatch Grid */}
-      <section className="space-y-2 rounded-2xl border p-3" style={sectionCardStyle}>
+      <section className="space-y-2 rounded-2xl border p-3.5" style={sectionCardStyle}>
         <div
           className="text-[0.6875rem] font-semibold uppercase tracking-wider"
           style={mutedTextStyle}
@@ -129,9 +143,10 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
               <button
                 key={meta.id}
                 type="button"
+                aria-pressed={active}
                 title={meta.tagline}
                 onClick={() => void onUpdateSettings({ theme: meta.id })}
-                className="ytai-marquee-btn flex min-w-0 items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition cursor-pointer hover:opacity-90"
+                className="ytai-marquee-btn flex h-8 min-w-0 items-center gap-1.5 rounded-xl border px-2 text-left transition cursor-pointer hover:opacity-90"
                 style={{
                   backgroundColor: `rgb(${meta.bgRgb})`,
                   borderColor: active ? 'var(--ytai-accent)' : meta.border,
@@ -151,51 +166,54 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
         </div>
       </section>
 
-      {/* Independent Track Sizes (px) */}
-      <section className="space-y-2 rounded-2xl border p-3" style={sectionCardStyle}>
+      {/* Independent Track Sizes (flat divided rows — no nested box borders) */}
+      <section className="rounded-2xl border px-3.5 py-2.5" style={sectionCardStyle}>
         <div
-          className="text-[0.6875rem] font-semibold uppercase tracking-wider"
+          className="mb-1 text-[0.6875rem] font-semibold uppercase tracking-wider"
           style={mutedTextStyle}
         >
           {t.trackSizesTitle}
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="divide-y" style={{ borderColor: 'var(--ytai-border)' }}>
           <div
-            className="flex items-center justify-between gap-1 rounded-xl border px-2 py-1.5"
-            style={innerCardStyle}
+            className="flex items-center justify-between gap-2 py-2 first:pt-1"
+            style={{ borderColor: 'var(--ytai-border)' }}
           >
-            <span className="truncate text-[0.6875rem] font-medium" style={primaryTextStyle}>
+            <span className="truncate text-xs font-medium" style={primaryTextStyle}>
               {t.primaryTrackTitle}
             </span>
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
+                aria-label={`${t.primaryTrackTitle} -2px`}
                 disabled={currentFontSize <= 12}
                 onClick={() => {
                   const next = Math.max(12, currentFontSize - 2);
                   void onUpdateSettings({ subtitleFontSize: next });
                 }}
-                className="ytai-control-btn flex h-6 w-6 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
+                className="ytai-control-btn flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
               >
                 <Minus className="h-3 w-3" />
               </button>
               <button
                 type="button"
                 title={t.resetTo20px}
+                aria-label={`${t.primaryTrackTitle}: ${currentFontSize}px (${t.resetTo20px})`}
                 onClick={() => void onUpdateSettings({ subtitleFontSize: 20 })}
-                className="w-7 text-center font-mono text-[0.6875rem] font-bold cursor-pointer hover:opacity-80"
+                className="h-7 w-8 text-center font-mono text-[0.6875rem] font-bold cursor-pointer hover:opacity-80"
                 style={{ color: 'var(--ytai-accent)' }}
               >
                 {currentFontSize}
               </button>
               <button
                 type="button"
+                aria-label={`${t.primaryTrackTitle} +2px`}
                 disabled={currentFontSize >= 56}
                 onClick={() => {
                   const next = Math.min(56, currentFontSize + 2);
                   void onUpdateSettings({ subtitleFontSize: next });
                 }}
-                className="ytai-control-btn flex h-6 w-6 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
+                className="ytai-control-btn flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
               >
                 <Plus className="h-3 w-3" />
               </button>
@@ -203,41 +221,44 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
           </div>
 
           <div
-            className="flex items-center justify-between gap-1 rounded-xl border px-2 py-1.5"
-            style={innerCardStyle}
+            className="flex items-center justify-between gap-2 py-2 last:pb-0"
+            style={{ borderColor: 'var(--ytai-border)' }}
           >
-            <span className="truncate text-[0.6875rem] font-medium" style={mutedTextStyle}>
+            <span className="truncate text-xs font-medium" style={mutedTextStyle}>
               {t.transTrackTitle}
             </span>
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
+                aria-label={`${t.transTrackTitle} -2px`}
                 disabled={currentTransFontSize <= 12}
                 onClick={() => {
                   const next = Math.max(12, currentTransFontSize - 2);
                   void onUpdateSettings({ translationFontSize: next });
                 }}
-                className="ytai-control-btn flex h-6 w-6 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
+                className="ytai-control-btn flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
               >
                 <Minus className="h-3 w-3" />
               </button>
               <button
                 type="button"
                 title={t.resetTo17px}
+                aria-label={`${t.transTrackTitle}: ${currentTransFontSize}px (${t.resetTo17px})`}
                 onClick={() => void onUpdateSettings({ translationFontSize: 17 })}
-                className="w-7 text-center font-mono text-[0.6875rem] font-bold cursor-pointer hover:opacity-80"
+                className="h-7 w-8 text-center font-mono text-[0.6875rem] font-bold cursor-pointer hover:opacity-80"
                 style={{ color: 'var(--ytai-accent)' }}
               >
                 {currentTransFontSize}
               </button>
               <button
                 type="button"
+                aria-label={`${t.transTrackTitle} +2px`}
                 disabled={currentTransFontSize >= 48}
                 onClick={() => {
                   const next = Math.min(48, currentTransFontSize + 2);
                   void onUpdateSettings({ translationFontSize: next });
                 }}
-                className="ytai-control-btn flex h-6 w-6 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
+                className="ytai-control-btn flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
               >
                 <Plus className="h-3 w-3" />
               </button>
@@ -247,7 +268,7 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
       </section>
 
       {/* Typography & Backdrop */}
-      <section className="space-y-2.5 rounded-2xl border p-3" style={sectionCardStyle}>
+      <section className="space-y-3 rounded-2xl border p-3.5" style={sectionCardStyle}>
         <div
           className="text-[0.6875rem] font-semibold uppercase tracking-wider"
           style={mutedTextStyle}
@@ -257,10 +278,15 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
 
         <div className="grid grid-cols-[1.35fr_0.95fr] gap-2">
           <div>
-            <div className="mb-1 text-[0.625rem] font-medium" style={mutedTextStyle}>
+            <label
+              htmlFor={fontSelectId}
+              className="mb-1 block text-[0.625rem] font-medium"
+              style={mutedTextStyle}
+            >
               {t.fontFamilyTitle}
-            </div>
+            </label>
             <select
+              id={fontSelectId}
               value={currentFontFamily}
               onChange={(e) => void onUpdateSettings({ fontFamily: e.target.value as FontFamily })}
               style={{
@@ -269,7 +295,7 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
                 color: 'var(--ytai-text-primary)',
                 fontFamily: FONT_FAMILY_STACKS[currentFontFamily]
               }}
-              className="h-[1.875rem] w-full rounded-xl border px-2 text-[0.6875rem] font-medium focus:outline-none cursor-pointer"
+              className="h-8 w-full rounded-xl border px-2 text-[0.6875rem] font-medium cursor-pointer"
             >
               {FONT_FAMILY_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id} style={{ fontFamily: opt.stack }}>
@@ -298,9 +324,10 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => void onUpdateSettings({ fontWeight: opt.id })}
                     style={active ? activePillStyle : mutedTextStyle}
-                    className={`rounded-lg py-1 text-[0.6875rem] transition cursor-pointer ${
+                    className={`h-7 rounded-lg text-[0.6875rem] transition cursor-pointer ${
                       opt.id === 'bold' ? 'font-bold' : ''
                     } ${
                       active
@@ -337,9 +364,10 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => void onUpdateSettings({ textOutline: opt.id })}
                     style={active ? activePillStyle : mutedTextStyle}
-                    className={`rounded-lg py-1 text-[0.625rem] transition cursor-pointer ${
+                    className={`h-7 rounded-lg text-[0.625rem] transition cursor-pointer ${
                       active
                         ? 'font-semibold shadow-sm'
                         : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
@@ -357,13 +385,14 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
               className="mb-1 flex items-center justify-between text-[0.625rem] font-medium"
               style={mutedTextStyle}
             >
-              <span>{t.backdropTitle}</span>
-              <span className="font-mono font-bold" style={{ color: 'var(--ytai-accent)' }}>
+              <label htmlFor={backdropSliderId}>{t.backdropTitle}</label>
+              <span className="font-mono font-bold tabular-nums" style={{ color: 'var(--ytai-accent)' }}>
                 {currentBackdropOpacity}%
               </span>
             </div>
             <div className="flex h-7 items-center">
               <input
+                id={backdropSliderId}
                 type="range"
                 min={0}
                 max={100}
@@ -380,10 +409,13 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
         </div>
 
         <div
-          className="space-y-2 border-t pt-2.5"
+          className="divide-y border-t pt-1"
           style={{ borderColor: 'var(--ytai-border)' }}
         >
-          <div className="flex items-center justify-between gap-2">
+          <div
+            className="flex items-center justify-between gap-2 py-2"
+            style={{ borderColor: 'var(--ytai-border)' }}
+          >
             <span className="text-[0.6875rem] font-medium" style={mutedTextStyle}>
               {t.controlsScaleTitle}
             </span>
@@ -404,9 +436,10 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
                   <button
                     key={item.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => void onUpdateSettings({ controlsScale: item.id })}
                     style={active ? activePillStyle : mutedTextStyle}
-                    className={`rounded-lg px-2 py-0.5 text-[0.6875rem] transition cursor-pointer ${
+                    className={`h-7 rounded-lg px-2 text-[0.6875rem] transition cursor-pointer ${
                       active ? 'font-bold shadow-sm' : 'hover:bg-[rgba(var(--ytai-accent-rgb),0.14)]'
                     }`}
                   >
@@ -418,10 +451,10 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
           </div>
 
           <div
-            className="flex items-center justify-between rounded-xl border px-2.5 py-1.5"
-            style={innerCardStyle}
+            className="flex items-center justify-between py-2"
+            style={{ borderColor: 'var(--ytai-border)' }}
           >
-            <div className="flex items-center gap-1.5">
+            <label htmlFor={staticBoxId} className="flex items-center gap-1.5 cursor-pointer">
               <Lock
                 className="h-3.5 w-3.5 shrink-0"
                 style={{
@@ -433,8 +466,10 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
               <span className="font-medium" style={primaryTextStyle}>
                 {t.staticBoxTitle}
               </span>
-            </div>
+            </label>
             <ToggleSwitch
+              id={staticBoxId}
+              ariaLabel={t.staticBoxTitle}
               checked={Boolean(settings.subtitleBoxFixed)}
               onChange={(next) =>
                 void onUpdateSettings({
@@ -448,43 +483,91 @@ export function StyleTab({ settings, onUpdateSettings }: StyleTabProps): ReactEl
             />
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <button
-              type="button"
-              onClick={() =>
-                void onUpdateSettings({
-                  subtitlePosition: null,
-                  subtitleBoxFixed: false,
-                  subtitleBoxSize: null,
-                  subtitleBoxCompact: false
-                })
-              }
-              style={{ borderColor: 'var(--ytai-border)' }}
-              className="ytai-control-btn flex flex-1 items-center justify-center gap-1 rounded-xl border px-2.5 py-1.5 text-[0.6875rem] font-medium transition cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>{t.resetSizeBtn}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void onUpdateSettings({
-                  subtitleFontSize: 20,
-                  translationFontSize: 17,
-                  translationScale: 0.85,
-                  fontFamily: 'sans',
-                  fontWeight: 'normal',
-                  textOutline: 'shadow',
-                  backdropOpacity: 80,
-                  controlsScale: 'md'
-                })
-              }
-              style={{ borderColor: 'var(--ytai-border)' }}
-              className="ytai-control-btn flex flex-1 items-center justify-center gap-1 rounded-xl border px-2.5 py-1.5 text-[0.6875rem] font-medium transition cursor-pointer"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>{t.resetStyleBtn}</span>
-            </button>
+          <div
+            className="flex items-center justify-between gap-2 pt-2.5"
+            style={{ borderColor: 'var(--ytai-border)' }}
+          >
+            {pendingReset === 'size' ? (
+              <div className="flex flex-1 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingReset(null);
+                    void onUpdateSettings({
+                      subtitlePosition: null,
+                      subtitleBoxFixed: false,
+                      subtitleBoxSize: null,
+                      subtitleBoxCompact: false
+                    });
+                  }}
+                  style={statusErrorStyle}
+                  className="flex h-8 flex-1 items-center justify-center rounded-xl border px-2 text-[0.6875rem] font-semibold transition cursor-pointer"
+                >
+                  {t.confirmActionBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingReset(null)}
+                  style={{ borderColor: 'var(--ytai-border)' }}
+                  className="ytai-control-btn flex h-8 items-center justify-center rounded-xl border px-2 text-[0.6875rem] transition cursor-pointer"
+                >
+                  {t.cancelBtn}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPendingReset('size')}
+                style={{ borderColor: 'var(--ytai-border)' }}
+                className="ytai-control-btn flex h-8 flex-1 items-center justify-center gap-1 rounded-xl border px-2.5 text-[0.6875rem] font-medium transition cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>{t.resetSizeBtn}</span>
+              </button>
+            )}
+
+            {pendingReset === 'style' ? (
+              <div className="flex flex-1 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingReset(null);
+                    void onUpdateSettings({
+                      subtitleFontSize: 20,
+                      translationFontSize: 17,
+                      translationScale: 0.85,
+                      fontFamily: 'sans',
+                      fontWeight: 'normal',
+                      textOutline: 'shadow',
+                      backdropOpacity: 80,
+                      controlsScale: 'md'
+                    });
+                  }}
+                  style={statusErrorStyle}
+                  className="flex h-8 flex-1 items-center justify-center rounded-xl border px-2 text-[0.6875rem] font-semibold transition cursor-pointer"
+                >
+                  {t.confirmActionBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingReset(null)}
+                  style={{ borderColor: 'var(--ytai-border)' }}
+                  className="ytai-control-btn flex h-8 items-center justify-center rounded-xl border px-2 text-[0.6875rem] transition cursor-pointer"
+                >
+                  {t.cancelBtn}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPendingReset('style')}
+                style={{ borderColor: 'var(--ytai-border)' }}
+                className="ytai-control-btn flex h-8 flex-1 items-center justify-center gap-1 rounded-xl border px-2.5 text-[0.6875rem] font-medium transition cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>{t.resetStyleBtn}</span>
+              </button>
+            )}
           </div>
         </div>
       </section>

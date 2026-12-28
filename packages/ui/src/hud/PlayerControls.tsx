@@ -173,6 +173,7 @@ export function PlayerControls({
 }: PlayerControlsProps): ReactElement {
   const [isHovered, setIsHovered] = useState(false);
   const [fallbackIdle, setFallbackIdle] = useState(false);
+  const [pointerWakeActive, setPointerWakeActive] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenPopoverId>('none');
 
@@ -355,6 +356,7 @@ export function PlayerControls({
 
     let currentVideo = findVideo();
     let idleTimerId: number | null = null;
+    let wakeTimerId: number | null = null;
 
     const scheduleIdleHide = (): void => {
       if (isControlsHidden !== undefined) return;
@@ -367,6 +369,18 @@ export function PlayerControls({
           setFallbackIdle(true);
         }, 3000);
       }
+    };
+
+    const wakeToolbarOnMove = (): void => {
+      if (wakeTimerId !== null) {
+        window.clearTimeout(wakeTimerId);
+      }
+      setPointerWakeActive(true);
+      wakeTimerId = window.setTimeout(() => {
+        wakeTimerId = null;
+        setPointerWakeActive(false);
+      }, 2800);
+      scheduleIdleHide();
     };
 
     const onPlay = (): void => {
@@ -409,23 +423,43 @@ export function PlayerControls({
       observer.observe(playerEl, { childList: true, subtree: true });
     }
 
+    let lastMoveMs = 0;
     const onActivity = (): void => {
-      scheduleIdleHide();
+      const now = Date.now();
+      if (now - lastMoveMs < 80) return;
+      lastMoveMs = now;
+      wakeToolbarOnMove();
     };
-    if (isControlsHidden === undefined) {
-      playerEl?.addEventListener('pointermove', onActivity, { passive: true });
-      playerEl?.addEventListener('pointerdown', onActivity, { passive: true });
-    }
+
+    const onWindowLeave = (): void => {
+      // Clear hover/wake cleanly when pointer leaves the window without ever disabling the HUD
+      setIsHovered(false);
+      if (wakeTimerId !== null) {
+        window.clearTimeout(wakeTimerId);
+        wakeTimerId = null;
+      }
+      setPointerWakeActive(false);
+    };
+
+    playerEl?.addEventListener('pointermove', onActivity, { passive: true });
+    playerEl?.addEventListener('mousemove', onActivity, { passive: true });
+    playerEl?.addEventListener('pointerdown', onActivity, { passive: true });
+    window.addEventListener('blur', onWindowLeave);
+    document.documentElement?.addEventListener('mouseleave', onWindowLeave);
 
     return () => {
       observer?.disconnect();
       if (idleTimerId !== null) {
         window.clearTimeout(idleTimerId);
       }
-      if (isControlsHidden === undefined) {
-        playerEl?.removeEventListener('pointermove', onActivity);
-        playerEl?.removeEventListener('pointerdown', onActivity);
+      if (wakeTimerId !== null) {
+        window.clearTimeout(wakeTimerId);
       }
+      playerEl?.removeEventListener('pointermove', onActivity);
+      playerEl?.removeEventListener('mousemove', onActivity);
+      playerEl?.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('blur', onWindowLeave);
+      document.documentElement?.removeEventListener('mouseleave', onWindowLeave);
       if (currentVideo) {
         currentVideo.removeEventListener('play', onPlay);
         currentVideo.removeEventListener('pause', onPause);
@@ -433,7 +467,15 @@ export function PlayerControls({
     };
   }, [playerContainer, isControlsHidden]);
 
-  const effectiveAutohide = isControlsHidden !== undefined ? isControlsHidden : fallbackIdle;
+  // When player autohide flips to hidden (e.g. .ytp-autohide), drop stale wake state so bar hides cleanly
+  useEffect(() => {
+    if (isControlsHidden) {
+      setPointerWakeActive(false);
+    }
+  }, [isControlsHidden]);
+
+  const effectiveAutohide =
+    isControlsHidden !== undefined ? isControlsHidden && !pointerWakeActive : fallbackIdle;
   const shouldAutoHide = settings.autoHideControls ?? true;
   const isVisible =
     !shouldAutoHide ||
@@ -591,7 +633,16 @@ export function PlayerControls({
           ? 'pointer-events-auto relative flex items-center select-none'
           : 'pointer-events-none absolute right-3 top-3 z-50 flex max-w-[calc(100%-24px)] flex-col items-end gap-2 select-none'
       }
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        // Release focus after pointer clicks on toolbar buttons so Space controls video playback instead of re-clicking them
+        if (e.detail > 0) {
+          const clickedBtn = (e.target as HTMLElement | null)?.closest?.('button');
+          if (clickedBtn instanceof HTMLElement) {
+            clickedBtn.blur();
+          }
+        }
+      }}
       onMouseDown={(e) => e.stopPropagation()}
       onMouseUp={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
@@ -625,7 +676,10 @@ export function PlayerControls({
         <button
           type="button"
           title={settings.enabled ? t.disableExt : t.enableExt}
-          onClick={() => onUpdateSettings({ enabled: !settings.enabled })}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onUpdateSettings({ enabled: !settings.enabled });
+          }}
           style={
             settings.enabled
               ? activeStyle

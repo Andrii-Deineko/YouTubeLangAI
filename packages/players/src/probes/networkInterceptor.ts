@@ -1,6 +1,9 @@
 import {
   convertSubtitleLnsToPlayerJs,
   detectLanguageFromLabel,
+  isAllowedSubtitleTrackMeta,
+  isNonSubtitleUrl,
+  isNonSubtitleVttContent,
   isSameBaseLang,
   normalizeLanguageCode,
   unescapeString
@@ -91,12 +94,17 @@ export function getNativeFetch(): typeof window.fetch {
 }
 
 /**
- * Checks whether a URL looks like a subtitle track request rather than media/assets.
+ * Checks whether a URL looks like a subtitle track request rather than media/assets or preview sprites.
  */
-function isSubtitleCandidateUrl(rawUrl: string): boolean {
+export function isSubtitleCandidateUrl(rawUrl: string): boolean {
   if (!rawUrl) return false;
+  if (isNonSubtitleUrl(rawUrl)) return false;
   const lowerUrl = rawUrl.toLowerCase();
-  if (/\.(m3u8|mpd|mp4|m4s|ts|aac|mp3|webm|jpg|jpeg|png|webp|svg|woff2?)(\?|$)/.test(lowerUrl)) {
+  if (
+    /\.(m3u8|mpd|mp4|m4s|ts|aac|mp3|webm|jpg|jpeg|png|webp|avif|gif|svg|woff2?|bif)(\?|$)/i.test(
+      lowerUrl
+    )
+  ) {
     return false;
   }
   return (
@@ -111,12 +119,14 @@ function isSubtitleCandidateUrl(rawUrl: string): boolean {
 }
 
 /**
- * Checks whether a fetched text payload contains WebVTT/SRT cue markers.
+ * Checks whether a fetched text payload contains valid WebVTT/SRT subtitle cues
+ * (excluding thumbnail/sprite WebVTT tracks).
  */
 export function isValidCueBody(rawText: string): boolean {
   if (!rawText) return false;
   const clean = rawText.replace(/^\uFEFF/, '').trimStart();
-  return clean.includes('-->') || clean.startsWith('WEBVTT');
+  if (!clean.includes('-->') && !clean.startsWith('WEBVTT')) return false;
+  return !isNonSubtitleVttContent(clean);
 }
 
 /**
@@ -233,13 +243,16 @@ export function pickBestCaptionTrack(
 ): CandidateCaptionTrack | null {
   const valid = tracks.filter((t) => {
     if (!t.url || typeof t.url !== 'string') return false;
+    if (isNonSubtitleUrl(t.url)) return false;
     const lbl = (t.label ?? '').trim().toLowerCase();
     if (lbl === 'off' || lbl === 'av' || lbl === 'none') return false;
-    if (t.kind && !['captions', 'subtitles', 'text', ''].includes(t.kind.toLowerCase())) {
-      const lowerKind = t.kind.toLowerCase();
-      if (lowerKind === 'thumbnails' || lowerKind === 'chapters') {
-        return false;
-      }
+    if (
+      !isAllowedSubtitleTrackMeta(
+        { kind: t.kind, label: t.label },
+        { allowEmptyKind: true, allowTextKind: true }
+      )
+    ) {
+      return false;
     }
     return (
       t.url.includes('.vtt') ||
